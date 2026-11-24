@@ -43,6 +43,8 @@ version is the first 16 hex digits of the SHA-256 of every file's path and hash,
 | `@huggingface/transformers` 4.2.0 (bundled in the worker) | Apache-2.0 | worker 561 kB | |
 | `onnxruntime-web` 1.26.0-dev.20260416-b7804b056c (bundled JS) | MIT | | |
 
+The worker verifies the six `embed/` files against the size and SHA-256 pins in the publisher manifest before caching or using them. It also verifies cached copies on read. A mismatch explains which file failed.
+
 About 24 MB of model is downloaded from the model source once, only when Roberta first needs it, and kept by the browser's Cache API. The 13 MB runtime
 is the app's own code: it is the two `ort/` files above, loaded from the app's own release folder (not part of the saved shell, fetched on first use and kept
 like the voice runtime). The model source is a data-only host, so it must not hold them; `EMBEDDING_WASM_BASE` in `embedding-config.mjs` says where they are.
