@@ -25,8 +25,13 @@ await bootVault();
 const $ = id => document.getElementById(id);
 // Where the model files come from is the configured model source (runtime/providers/app-config.mjs, docs/APP-CONFIG.md); the catalog reads it, so there is nothing to pass here.
 const posture = sourcePosture(window.SITE_CONFIG?.modelSourcePosture, window.APP_CONFIG?.modelSources);
+let ownerSourceBinding = null;
 function sourceCredential(endpoint) {
   const source = readPersonalSources(appLocal).find((entry) => entry.credential && entry.base === endpoint);
+  if (ownerSourceBinding?.endpoint === endpoint &&
+      (source?.id !== ownerSourceBinding.sourceId || app.epoch !== ownerSourceBinding.epoch)) {
+    return {refused:true};
+  }
   const token = source && app.modelSourceToken(endpoint, source.id);
   return token ? {headers:{Authorization:`Bearer ${token}`}} : {refused:true};
 }
@@ -148,8 +153,13 @@ async function installOwnerModel(file, {sourceId, endpoint, route, acceptedTerms
     });
     check();
     if (!selectedSource()) throw new Error('The selected owner source changed. Review and accept the terms again.');
-    const result = await host.provider().storage('wllama','install',options);
-    if (!result.ok) throw new Error('The owner model could not be verified and saved.');
+    ownerSourceBinding = {endpoint,sourceId,epoch:app.epoch};
+    try {
+      const result = await host.provider().storage('wllama','install',options);
+      if (!result.ok) throw new Error('The owner model could not be verified and saved.');
+    } finally {
+      ownerSourceBinding = null;
+    }
     await write({...manifest,ownerAcceptance:acceptedTerms},ownerKey);
   });
 }
