@@ -60,3 +60,9 @@ Checked on 2026-11-02 from the model cards and repositories. The cards are the m
   1. Part of the training audio is synthetic speech produced by "closed TTS models from large providers". The card does not name the providers, and the terms of use of those providers (which may restrict using their output to train other models) were not read. UNVERIFIED whether those terms allow what was done or restrict downstream use.
   2. Two datasets are CC BY (attribution required). The card does not say whether the licence of the trained weights is affected by that; the weights are declared Apache-2.0.
   3. The card's data statement is the author's own and is not backed by a dataset list in the card (it links a separate `VOICES.md` for the voices, which was not read: UNVERIFIED).
+
+## Resource profile validator
+
+The Platform resource-profile validator is pinned at 0.1.0-draft.7 in
+`vendor.lock.json`. The unchanged browser module validates model descriptors
+locally. Its AGPL-3.0 licence accompanies the vendored source and release copy.

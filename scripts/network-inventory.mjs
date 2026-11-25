@@ -12,7 +12,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 export const INVENTORY_FILE = 'docs/evidence/split/network-origins.json';
-const ROOTS = ['index.html', 'local-models.js', 'local-models.css', 'conversation-messages.mjs', 'chat', 'runtime', 'brand'];
+const ROOTS = ['index.html', 'local-models.js', 'local-models.css', 'conversation-messages.mjs', 'chat', 'runtime', 'brand', 'vendor/resource-profiles-validator'];
 const CODE = /\.(mjs|js|html|css|json|svg)$/;
 const SKIP_FILE = /vectors/; // embedding data for the intent router
 const HOST = /\b(?:https?|wss?):\/\/([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(?::\d+)?/g;

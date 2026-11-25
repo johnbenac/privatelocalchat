@@ -11,6 +11,10 @@ import {createModelHost} from './runtime/providers/model-host.mjs';
 import {gatherEnv} from './runtime/providers/capability-probe.mjs';
 import {bootVault,app,appLocal,appSession,createWriteMode} from './chat/vault/vault-store.mjs';
 import {PERSONAL_SOURCE_KEY,localModelSource,readPersonalSources,runtimeSources,savePersonalSourceEdit} from './chat/models/personal-sources.mjs';
+import {validateProfile} from './vendor/resource-profiles-validator/contracts/resource-profiles/0.1.0-draft.7/validate.mjs';
+import {ownerGgufManifest} from './chat/models/private-model-profile.mjs';
+import {ownerModelInstallOptions} from './chat/models/owner-model-install.mjs';
+import {ownerModelTermsKey} from './chat/models/owner-model-terms.mjs';
 import {probeModelSource} from './chat/models/source-probe.mjs';
 import {sourcePosture} from './chat/models/source-posture.mjs';
 import {ensureSourceNotice} from './chat/models/source-notice.mjs';
@@ -27,15 +31,31 @@ function sourceCredential(endpoint) {
   return token ? {headers:{Authorization:`Bearer ${token}`}} : {refused:true};
 }
 const privateKey = 'plc.privateGguf.v1';
+const ownerKey = 'plc.privateGguf.v2';
 const privateRuntime = async () => {
   const response = await fetch(new URL('./runtime/private-gguf-runtime.json',import.meta.url));
   if (!response.ok) throw new Error('The pinned model runtime description is unavailable.');
   return response.json();
 };
+function readOwnerRegistration(storage) {
+  const raw = storage.getItem(ownerKey);
+  return raw === "null" ? null : raw;
+}
+async function readRegisteredModel(raw) {
+  const saved = JSON.parse(raw ?? "null");
+  if (saved?.ownerAcceptance) {
+    const manifest = ownerGgufManifest(saved.descriptor,{runtime:await privateRuntime(),validateProfile});
+    if (saved.ownerAcceptance !== await ownerModelTermsKey(manifest.descriptor)) {
+      throw new Error('The saved owner model acknowledgement does not match its terms.');
+    }
+    return {...manifest, ownerAcceptance:saved.ownerAcceptance};
+  }
+  return readPrivateGguf(raw);
+}
 let privateManifest = null, privateModelIssue = null;
 let modelCatalog = legacyCatalog();
 try {
-  const saved = readPrivateGguf(appLocal.getItem(privateKey));
+  const saved = await readRegisteredModel(readOwnerRegistration(appLocal) ?? appLocal.getItem(privateKey));
   if (saved) {
     modelCatalog = catalogWithPrivateGguf(modelCatalog,saved,{runtime:await privateRuntime(),origin:location.origin});
     privateManifest = saved;
@@ -58,19 +78,21 @@ async function withPrivateModelWrite(run) {
       if (app.active && !app.exclusive) throw new Error('Open the vault in its writable tab.');
     };
     check();
-    const expected = appLocal.getItem(privateKey);
-    const write = async manifest => {
+    const currentKey = readOwnerRegistration(appLocal) === null ? privateKey : ownerKey;
+    const expected = appLocal.getItem(currentKey);
+    const write = async (manifest, key = currentKey) => {
       check();
       const next = JSON.stringify(manifest);
+      const prior = key === currentKey ? expected : appLocal.getItem(key);
       if (app.active) {
         const mode = createWriteMode(app,{feature:'private-model'});
-        const receipt = await mode.putKV(privateKey,expected,next,{operationId:crypto.randomUUID()});
+        const receipt = await mode.putKV(key,prior,next,{operationId:crypto.randomUUID()});
         if (receipt.status !== 'committed' || !mode.isCurrent()) throw new Error('The private model change could not be confirmed.');
-        app.adopt([privateKey]);
+        app.adopt([key]);
       } else {
-        appLocal.setItem(privateKey,next);
+        appLocal.setItem(key,next);
       }
-      if (appLocal.getItem(privateKey) !== next) throw new Error('The private model change could not be saved.');
+      if (appLocal.getItem(key) !== next) throw new Error('The private model change could not be saved.');
     };
     return run({expected, check, write});
   });
@@ -79,7 +101,8 @@ async function withPrivateModelWrite(run) {
 async function importPrivateModel(file, descriptorFile) {
   return withPrivateModelWrite(async ({expected,check,write}) => {
     if (!env?.opfs || !cpuOk('light')) throw new Error('Private GGUF import needs desktop CPU/WASM and browser file storage.');
-    const existing = readPrivateGguf(expected);
+    const existing = await readRegisteredModel(expected);
+    if (existing?.ownerAcceptance) throw new Error("Remove the owner model before importing a private file.");
     const runtime = await privateRuntime();
     if (descriptorFile && descriptorFile.size > 16384) throw new Error('The private model descriptor is too large.');
     const {manifest,source} = descriptorFile
@@ -104,9 +127,36 @@ async function importPrivateModel(file, descriptorFile) {
   });
 }
 
+async function inspectOwnerModel(file) {
+  if (!file || file.size > 16384) throw new Error('Select an owner model descriptor of at most 16 KiB.');
+  const descriptor = JSON.parse(await file.text());
+  const manifest = ownerGgufManifest(descriptor,{runtime:await privateRuntime(),validateProfile});
+  return {manifest, termsKey:await ownerModelTermsKey(manifest.descriptor)};
+}
+
+async function installOwnerModel(file, {sourceId, endpoint, route, acceptedTerms}) {
+  return withPrivateModelWrite(async ({expected,check,write}) => {
+    if (!env?.opfs || !cpuOk('light')) throw new Error('Owner GGUF installation needs desktop CPU/WASM and browser file storage.');
+    if (await readRegisteredModel(expected)) throw new Error('Remove the registered model before adding an owner model.');
+    const {manifest} = await inspectOwnerModel(file);
+    const selectedSource = () => readPersonalSources(appLocal).find(entry =>
+      entry.id === sourceId && entry.base === endpoint && entry.credential);
+    const source = selectedSource();
+    if (!source) throw new Error('The selected owner source changed. Review and accept the terms again.');
+    const options = await ownerModelInstallOptions(manifest,{
+      source, posture, route, acceptedTerms, runtime:await privateRuntime(), origin:location.origin,
+    });
+    check();
+    if (!selectedSource()) throw new Error('The selected owner source changed. Review and accept the terms again.');
+    const result = await host.provider().storage('wllama','install',options);
+    if (!result.ok) throw new Error('The owner model could not be verified and saved.');
+    await write({...manifest,ownerAcceptance:acceptedTerms},ownerKey);
+  });
+}
+
 async function removePrivateModel() {
   return withPrivateModelWrite(async ({expected,check,write}) => {
-    const registered = readPrivateGguf(expected);
+    const registered = await readRegisteredModel(expected);
     if (!privateTier || registered?.descriptor.resource.id !== privateManifest.descriptor.resource.id) {
       throw new Error('The private model registration changed. Reload before removing it.');
     }
@@ -333,8 +383,11 @@ window.plcUpdateGuard={
 };
 window.localModels={
   importPrivateModel,
+  inspectOwnerModel,
+  installOwnerModel,
   async exportPrivateModelProfile() {
-    const manifest = readPrivateGguf(appLocal.getItem(privateKey));
+    const manifest = await readRegisteredModel(readOwnerRegistration(appLocal) ?? appLocal.getItem(privateKey));
+    if (manifest?.ownerAcceptance) return manifest.descriptor;
     if (!manifest) throw new Error('There is no private model registration to export.');
     return exportPrivateGgufProfile(manifest,await privateRuntime());
   },

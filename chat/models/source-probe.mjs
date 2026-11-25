@@ -1,11 +1,17 @@
 import { legacyCatalog, OFFICIAL_SOURCES } from "../../runtime/providers/catalog.mjs";
 import { candidatesFor, fetchVerified, normalizeSources } from "../../runtime/providers/sources-core.mjs";
-import { runtimeSources } from "./personal-sources.mjs";
+import { isRelativeModelPath, runtimeSources } from "./personal-sources.mjs";
 
-export async function probeModelSource(source, { posture, requestCredential, signal, fetcher = fetch }) {
-  const catalog = legacyCatalog();
-  const pinned = catalog.tierFiles("default", OFFICIAL_SOURCES).find(({ path }) => path === "mlc-chat-config.json");
-  const file = { ...pinned, rel: catalog.relFor("default", pinned) };
+export async function probeModelSource(source, { posture, requestCredential, signal, fetcher = fetch, artifact, terms, acceptedTerms }) {
+  if (terms?.gated && (!terms.acceptance || terms.acceptance !== acceptedTerms)) {
+    throw Object.assign(new Error("Accept the model owner's terms before testing the source."), { code:"model-terms-acceptance-required" });
+  }
+  if (artifact && (!Number.isSafeInteger(artifact.bytes) || artifact.bytes < 1 ||
+      typeof artifact.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(artifact.sha256) ||
+      !isRelativeModelPath(artifact.rel))) {
+    throw Object.assign(new Error("Select a pinned artifact with a path inside the model source."), { code:"source-artifact-invalid" });
+  }
+  const file = artifact ?? defaultProbeArtifact();
   const sources = normalizeSources(runtimeSources([source]));
   const [entry] = sources;
   const range = `bytes=0-${file.bytes - 1}`;
@@ -41,4 +47,10 @@ export async function probeModelSource(source, { posture, requestCredential, sig
     },
   });
   return { bytes:checked.blob.size, sha256:file.sha256, source:checked.servedBy };
+}
+
+function defaultProbeArtifact() {
+  const catalog = legacyCatalog();
+  const pinned = catalog.tierFiles("default", OFFICIAL_SOURCES).find(({ path }) => path === "mlc-chat-config.json");
+  return { ...pinned, rel: catalog.relFor("default", pinned) };
 }

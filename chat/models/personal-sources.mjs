@@ -1,5 +1,10 @@
 import { normalizeSources } from "../../runtime/providers/sources-core.mjs";
 
+export function isRelativeModelPath(path) {
+  return typeof path === "string" && path.split("/").every(segment =>
+    /^[a-zA-Z0-9._-]+$/.test(segment) && segment !== "." && segment !== "..");
+}
+
 function sourceError(code, message) {
   return Object.assign(new Error(message), { name: "SourceError", code });
 }

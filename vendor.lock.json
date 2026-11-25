@@ -207,6 +207,24 @@
     {
       "files": {
         "LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+        "contracts/resource-profiles/0.1.0-draft.7/RULES.md": "d988bcf22121a0213558ff2739151a19a42b306d5ced12b8ce2a06169062f44c",
+        "contracts/resource-profiles/0.1.0-draft.7/validate.mjs": "83faf4b101a112f3d48a2dfce868de75a4439255fec05b4d23a95d7bddfb6487"
+      },
+      "license": "AGPL-3.0-only",
+      "name": "resource-profiles-validator",
+      "owner": "platform",
+      "package": {
+        "file": "resource-profiles-validator-0.1.0-draft.7.tar.gz",
+        "sha256": "9d8295044cbaeaa5a270cc76d61794f284f188e171a2c22d5dd3822208c64385",
+        "type": "generic"
+      },
+      "path": "vendor/resource-profiles-validator",
+      "tree_sha256": "5f4733df392c4331c4ead4c9fd0acc9d9ca3e980891db5cab61c4c1e9cc94bcc",
+      "version": "0.1.0-draft.7"
+    },
+    {
+      "files": {
+        "LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
         "README.md": "38e098942dc422c57065b6120f3bc7ab3701dd91ff19f1ef585ba49aefdbce39",
         "VENDORING.md": "b0a21fb9e7ad8778031276d7e6d11c2802492cdb88e9e266851bc7792d29ff9d",
         "vendor_check.py": "c949eea2a3935c0a763de43685f6b8e452448bf4adada27767bb6b4473cf8145"

@@ -6,6 +6,8 @@
  ],
  "visibleFiles": [],
  "exceptions": [
+  {"rule": "other-app-names", "paths": ["releases/*/vendor/resource-profiles-validator/contracts/resource-profiles/0.1.0-draft.7/validate.mjs"], "why": "The verbatim validator comment describes an alternate digest notation.", "match": "Cyberplanetary"},
+  {"rule": "programme-internal-name", "paths": ["releases/*/vendor/resource-profiles-validator/contracts/resource-profiles/0.1.0-draft.7/validate.mjs"], "why": "The immutable descriptor wire identifier is data and names no service dependency.", "match": "cosmoshot/resource-profile/0"},
   {
    "rule": "programme-internal-name",
    "paths": ["releases/*/chat/models/private-model-profile.mjs"],
@@ -225,7 +227,8 @@
    "paths": [
     "LICENSE",
     "releases/*/runtime/voice-loop/LICENSE",
-    "releases/*/runtime/providers/LICENSE"
+    "releases/*/runtime/providers/LICENSE",
+    "releases/*/vendor/resource-profiles-validator/LICENSE"
    ],
    "why": "Addresses in the text of the GNU General Public License."
   },

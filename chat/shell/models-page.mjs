@@ -318,6 +318,63 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
         button.disabled = false;
       }
     }}) : null;
+    const ownerFile = h("input", {type:"file", accept:".json", "aria-label":"Owner model descriptor"});
+    const ownerSources = h("select", {"aria-label":"Owner model source"});
+    const ownerPath = h("input", {type:"text", "aria-label":"Owner model artifact path"});
+    const ownerTerms = h("div", {role:"status"});
+    const acceptOwner = h("input", {type:"checkbox", disabled:true});
+    let ownerPreview, ownerConfirmation;
+    const installOwner = h("button", {type:"button", text:"Install owner model", disabled:true, onclick:async()=>{
+      installOwner.disabled = true;
+      try {
+        if (!ownerConfirmation || ownerConfirmation.sourceId !== ownerSources.value ||
+            ownerConfirmation.route !== ownerPath.value) throw new Error("Review the selected owner source and accept the terms again.");
+        await lm().installOwnerModel(ownerFile.files[0], ownerConfirmation);
+        status.textContent = "Owner model verified and saved.";
+        reload.hidden = false;
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        installOwner.disabled = !ownerConfirmation;
+      }
+    }});
+    const clearOwnerConfirmation = () => {
+      ownerConfirmation = null;
+      acceptOwner.checked = false;
+      installOwner.disabled = true;
+    };
+    ownerSources.addEventListener("change", clearOwnerConfirmation);
+    ownerPath.addEventListener("input", clearOwnerConfirmation);
+    acceptOwner.addEventListener("change", () => {
+      const source = lm().modelSources().find(entry => entry.id === ownerSources.value && entry.credential);
+      if (!acceptOwner.checked || !ownerPreview || !source || !ownerPath.value) return clearOwnerConfirmation();
+      ownerConfirmation = {sourceId:source.id, endpoint:source.base, route:ownerPath.value, acceptedTerms:ownerPreview.termsKey};
+      installOwner.disabled = false;
+    });
+    ownerFile.addEventListener("change", async () => {
+      const file = ownerFile.files[0];
+      ownerPreview = null;
+      clearOwnerConfirmation();
+      acceptOwner.disabled = true;
+      ownerTerms.replaceChildren();
+      ownerSources.replaceChildren(...lm().modelSources().filter(source => source.credential).map(source =>
+        h("option", {value:source.id, text:source.label})));
+      if (!file) return;
+      try {
+        const preview = await lm().inspectOwnerModel(file);
+        if (ownerFile.files[0] !== file) return;
+        const {licence, ownerUrl, redistribution, acceptance, useRestrictions = []} = preview.manifest.descriptor.rights;
+        ownerTerms.append(h("p", {text:licence}), h("p", {text:"Redistribution: " + redistribution}),
+          h("a", {href:ownerUrl, text:"Model owner", target:"_blank", rel:"noopener noreferrer"}),
+          h("p", {text:acceptance.summaryText}),
+          ...useRestrictions.map(text => h("p", {text})),
+          h("a", {href:acceptance.termsUrl, text:"Read the terms", target:"_blank", rel:"noopener noreferrer"}));
+        ownerPreview = preview;
+        acceptOwner.disabled = false;
+      } catch (error) {
+        if (ownerFile.files[0] === file) status.textContent = error.message;
+      }
+    });
     sourceSection.append(h("p", { class: "hint-text", text: "Language model downloads use the first personal source in this list. Remove all personal sources to use the operator’s source." }), list, form,
       chooseFiles("Select local model files", { multiple:true }),
       chooseFiles("Select a model folder", { webkitdirectory:true }),
@@ -338,7 +395,9 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
         lm().selectSourceFiles(null);
         status.textContent = "Local selection cleared.";
       }}),
-      h("div", {}, privateFile, descriptorFile, importGguf, exportDescriptor, removeGguf, reload), status);
+      h("div", {}, privateFile, descriptorFile, importGguf, exportDescriptor, removeGguf, reload),
+      h("div", {}, ownerFile, ownerSources, ownerPath, ownerTerms,
+        h("label", {}, acceptOwner, "I accept the owner’s terms"), installOwner), status);
     try { paint(); status.textContent = lm()?.privateModelIssue?.() ?? ""; } catch { status.textContent = "The saved model source list could not be read."; }
   }
   w.append(offlineNote, langSection, offlineSection, providerSection, voiceSection, otherSection, memSection, sourceSection);

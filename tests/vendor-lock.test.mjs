@@ -16,7 +16,7 @@ const lock=JSON.parse(readFileSync('vendor.lock.json','utf8'));
 test('the lock pins every component by an exact version and a package SHA-256',()=>{
   assert.equal(lock.schema,'aiofourown-vendor-lock/1');
   const byName=Object.fromEntries(lock.components.map((c)=>[c.name,c]));
-  assert.deepEqual(Object.keys(byName).sort(),['authored-profiles','delivery-tooling','model-runtime','vendor-check','voice-loop']);
+  assert.deepEqual(Object.keys(byName).sort(),['authored-profiles','delivery-tooling','model-runtime','resource-profiles-validator','vendor-check','voice-loop']);
   for(const [name,owner,vendored] of [['authored-profiles','cosmogenitor','vendor/authored-profiles'],['model-runtime','plc','runtime/providers'],['vendor-check','devops','tools/vendor-check'],['delivery-tooling','devops','tools/delivery-tooling'],['voice-loop','plc','runtime/voice-loop']]){
     const c=byName[name];
     assert.equal(c.owner,owner);assert.equal(c.path,vendored);
@@ -25,6 +25,11 @@ test('the lock pins every component by an exact version and a package SHA-256',(
     assert.match(c.package.sha256,/^[0-9a-f]{64}$/);
     assert.equal(c.package.file,`${name}-${c.version}.tar.gz`);
   }
+  const validator = byName['resource-profiles-validator'];
+  assert.equal(validator.owner,'platform');
+  assert.equal(validator.version,'0.1.0-draft.7');
+  assert.equal(validator.path,'vendor/resource-profiles-validator');
+  assert.match(validator.package.sha256,/^[0-9a-f]{64}$/);
 });
 
 test('every vendored file matches its pin: nothing edited, added or removed in runtime/providers, tools/vendor-check or vendor/authored-profiles',()=>{
