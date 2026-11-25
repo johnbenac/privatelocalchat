@@ -73,6 +73,7 @@ function startActor(config) {
   child.stdout.on('data', (chunk) => { buffer += chunk; let at; while ((at = buffer.indexOf('\n')) >= 0) { try { actor.messages.push(JSON.parse(buffer.slice(0, at))); } catch { /* not ours */ } buffer = buffer.slice(at + 1); } });
   child.stderr.on('data', (chunk) => { actor.stderr += chunk; });
   actor.exit = new Promise((resolve) => child.once('exit', (code, signal) => { actor.exited = { code, signal }; resolve(actor.exited); }));
+  actor.closed = new Promise((resolve) => child.once('close', resolve));
   actor.has = (type) => actor.messages.some((m) => m.t === type);
   actor.go = () => child.stdin.write('go\n');
   actor.releaseFile = config.releaseFile || null;
@@ -148,7 +149,7 @@ async function run({ repeat, total, killAt = null, staged = false, storage = 'at
   finally {
     clearInterval(poll); await broker.close();
     for (const a of actors) if (a.exited === null) { try { process.kill(-a.pid, 'SIGKILL'); } catch { /* gone */ } }
-    await Promise.all(actors.map((a) => a.exit));
+    await Promise.all(actors.map((a) => a.closed));
   }
   record.reads = reads; record.tornReads = torn; record.storeReadFailures = storeReadFailures;
   record.finalText = fs.readFileSync(stateFile, 'utf8');
