@@ -125,6 +125,11 @@ async function run({ repeat, total, killAt = null, staged = false, storage = 'at
       process.kill(-victim.pid, 'SIGKILL');
       await Promise.race([victim.exit, wait(5000)]);
       record.victimExit = victim.exited; record.victimGroupGone = victim.exited ? groupGone(victim.pid) : false;
+      if (locks === 'broker' && !leak) {
+        await until(() => broker.events.some((event) =>
+          event.kind === 'free' && event.pid === victim.pid && event.cause === 'disconnect'),
+        5000, 'the broker to observe the victim disconnect');
+      }
     } else if (rendezvous) {
       // the actual interleaving, driven by what is observed: every actor parks at its first fresh read of the stored state (all hold the same base), then they are released one at a time,
       // each only after the previous one's acknowledgement (its own result message, with the stored state read from the file) has been seen
