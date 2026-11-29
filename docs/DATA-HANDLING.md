@@ -70,7 +70,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `user` | what the person wrote or chose to keep (chats, drafts, memory, documents, API keys): goes into the vault |
 | `vault` | the encrypted store itself: nothing in it is readable without the passphrase |
 
-**Keys in local and session storage (37)**
+**Keys in local and session storage (40)**
 
 | Key | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
@@ -97,9 +97,12 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.models.v1` | local storage | `setting` | which on-device model is chosen | 1 | v0.6.0 |
 | `plc.offlineHint.v1` | local storage | `plain` | the offline hint was shown | 1 | v0.37.0 |
 | `plc.pendingToken.v1` | session storage | `transient` | a settings link waiting for the person's choice | 1 | v0.13.0 |
+| `plc.personalModelSources.v1` | local storage | `setting` | ordered personal model source descriptors without credentials | 1 | unreleased |
 | `plc.prefs.v1` | local storage | `setting` | composer preferences; the theme is the one value the lock screen would like to read | 1 | v0.8.0 |
 | `plc.presentations.v1` | local storage | `user` | the look (layout, palette, pictures) a person chose to keep for a preset, one record per preset id | 1 | v0.74.0 |
 | `plc.presets.v1` | local storage | `user` | the person's own prompt presets | 1 | v0.8.0 |
+| `plc.privateGguf.v1` | local storage | `setting` | locally verified manifest for the registered private GGUF model | 1 | unreleased |
+| `plc.privateGguf.v2` | local storage | `setting` | verified owner GGUF registration with pinned terms acceptance | 2 | unreleased |
 | `plc.shell.collapsed` | local storage | `plain` | side panel open or closed | 1 | v0.15.0 |
 | `plc.shell.pins.v1` | local storage | `user` | pinned items; may name chats | 1 | v0.15.0 |
 | `plc.speechInputUnusable` | local storage | `plain` | this browser's speech input did not work | 1 | v0.11.0 |
@@ -178,7 +181,7 @@ What the app sends depends on the mode the person is in. This section goes mode 
 - **From where.** Model, voice and matching-model files come from the first source in the copy's model configuration (`runtime/providers/app-config.mjs`, `docs/APP-CONFIG.md`) and from no other address. The shipped default source is the project's content delivery network, at the host `cdn.aiofourown.com` under the path `/models/`, labelled "Private Local Chat project CDN". A copy built or served with its own `config/app-config.json` uses that source instead; the list replaces the shipped one whole, and only its first entry is used. A source may be a path on the copy's own host.
 - **What the source sees.** That a download was asked for, from which address and at what time, as any web host does, and nothing typed. The requests carry no chat content. The model-source notice says this once, before the first model download, on a copy that uses the shipped source and names no site of its own in its manifest; a copy with its own source shows no notice, and Settings tells the person that the source is set by whoever runs the copy.
 - **Kept on the device,** keyed by the address they came from (section 1).
-- **Checked or not.** Every model file and voice file has a size and a SHA-256 pinned in the app. A download whose bytes differ is refused before it is stored, whatever the source, and "Verify / repair" in Settings checks files already stored. The matching model is the exception: its data files are not verified by the app. The code pins no size or hash for them. The WebAssembly runtime that runs them (ONNX Runtime Web, `chat/vendor/embedding/ort/`) is not downloaded from the model source at all: it ships with the app like the rest of its code, pinned by SHA-256 in `chat/vendor/embedding/VERSIONS.json`. Their folder name is content-addressed (a folder called memory, then 16 hex digits taken from a hash of every file's path and hash), so a changed byte at the project's network is a new path; but a source an operator chose can serve other bytes at that path and the app does not notice. `docs/APP-CONFIG.md` says the embedding set is checked against pinned hashes; the code does not do that. `fetch-models.mjs` cannot fetch the set either, because `models.json` lists no files for it.
+- **Checked or not.** Model, voice and matching-model files are checked against their pinned size and SHA-256, whatever the source. The matching-model worker uses the publisher's six data-file pins and verifies each download and each cached response before use. A mismatch is refused. The plain CPU WASM runtime ships with the app and is pinned in `chat/vendor/embedding/VERSIONS.json`. The fetch tool still needs the matching-model files to be supplied separately.
 
 ### e. Updates
 
@@ -317,7 +320,7 @@ A host named in the source is not a host the app contacts: the provider list and
 | `www.w3.org` | `brand/favicon.svg`, `brand/mark-dark.svg`, `brand/mark-light.svg`, `brand/wordmark-dark.svg`, `brand/wordmark-light.svg`, `chat/call/call.mjs`, `chat/icons.mjs`, `chat/lock/lock.mjs`, `chat/lock/padlock.mjs`, `index.html` |
 | `z.ai` | `chat/provider/endpoint-options.mjs` |
 
-**Hosts named only inside vendored libraries (22)**
+**Hosts named only inside vendored libraries (23)**
 
 | Host | Files that name it |
 | --- | --- |
@@ -330,6 +333,7 @@ A host named in the source is not a host the app contacts: the provider list and
 | `gist.github.com` | `chat/vendor/embedding/worker.js` |
 | `github.com` | `chat/vendor/embedding/worker.js`, `chat/vendor/voice/worker-kokoro.js`, `chat/vendor/voice/worker.js`, `runtime/providers/vendor/noble-hashes/2.4.0/provenance.json`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js`, `runtime/providers/vendor/wllama/v1q/wllama.js` |
 | `huggingface.co` | `chat/vendor/embedding/worker.js`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js`, `runtime/providers/vendor/wllama/v1q/wllama.js` |
+| `invalid.invalid` | `vendor/resource-profiles-validator/contracts/resource-profiles/0.1.0-draft.7/validate.mjs` |
 | `jackpordi.com` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
 | `localhost` | `runtime/providers/vendor/wllama/v1q/wllama.js` |
 | `ns.adobe.com` | `chat/vendor/pdfjs/pdf.worker.min.mjs` |
@@ -423,7 +427,7 @@ What the operator's own web server, proxy or host logs when it serves a copy is 
 These are the decisions the code cannot make for whoever runs a copy. Each one belongs in the notice you write for the people who use your copy. This document gives facts about the code. It is not legal advice, and following it does not make a copy comply with any law.
 
 1. **What your web server, proxy and host log, and for how long.** The code gives them requests to log: every page load, the app's files, `/sw.js`, `/version.json` about every 5 minutes for each open copy (section 2a), update checks (section 2e), and the model downloads if your host is the model source. Say what you record (addresses, times, browser names), who can read it, and how long you keep it. A settings link made by an older version has its settings, and possibly a key, in the query string, which reaches your log (section 2g). So does a link made with "Copy link with current title/system/prompt", whose query string holds a chat title, a system prompt and unsent message text (section 2j).
-2. **Which model source you use, and who runs it.** The shipped default is the project's content delivery network. If you keep it, the first model download shows the notice, and that host sees that downloads are requested. If you set your own source (`config/app-config.json`, `docs/APP-CONFIG.md`), you are that host to your users: you decide what it logs, and you must serve the right bytes. The app checks model and voice files against pinned hashes whatever the source. It does not check the matching model's files (section 2d); and `fetch-models.mjs` cannot fetch them, so a source you run from your own disk must be given that set by hand.
+2. **Which model source you use, and who runs it.** The shipped default is the project's content delivery network. If you keep it, the first model download shows the notice, and that host sees that downloads are requested. If you set your own source (`config/app-config.json`, `docs/APP-CONFIG.md`), you are that host to your users: you decide what it logs, and you must serve the right bytes. The app checks model, voice and matching-model files against pinned hashes whatever the source. Supply the matching-model set separately when preparing a source with `fetch-models.mjs`.
 3. **Any analytics, counting or other script you add.** The app has none. If you add a count at your edge or a script in a page of yours, say so. The assistant says that your host "counts page loads without cookies" only when the `site` block of your `config/site.json` sets `countsPageLoads` to true. Set it only if that is true, and take it out when it stops being true.
 4. **Where your privacy notice lives and how it is linked.** A copy with no privacy page draws no link to one. Put your page at `pages/privacy/index.html` in the operator folder and name it under `pages` in `config/site.json` (`docs/RUN-IT.md`, `docs/SITE-LINKS.md`). Behind another web server, build the copy with your own site manifest instead. The same file names the help, about and updates pages.
 5. **Who people contact.** The shipped Help page (`run-kit/pages/help/index.html`) and the Settings screen send people to the project's public GitHub issues, not to you. Say who to contact for your copy, and replace the Help and About pages if you want them to say it.
@@ -542,7 +546,7 @@ The app's own statements about data are not in this document. They are listed in
 | Downloaded model files are refused on a size or SHA-256 mismatch (WebLLM) | `runtime/providers/adapters/webllm.mjs` | `checksum mismatch` |
 | Downloaded model files are refused on a size or SHA-256 mismatch (wllama) | `runtime/providers/adapters/wllama.mjs` | `checksum mismatch` |
 | Every model install checks hashes | `runtime/providers/model-host-core.mjs` | `verifyHash: true` |
-| The matching model's folder name is content-addressed and no hash is pinned | `chat/embedding/embedding-config.mjs` | `EMBEDDING_ASSET_VERSION` |
+| The matching model's folder name is content-addressed | `chat/embedding/embedding-config.mjs` | `EMBEDDING_ASSET_VERSION` |
 | The matching model's files come from the configured source | `chat/vendor/embedding/worker.js` | `remotePathTemplate` |
 | The fetch tool has no file list for the matching model | `scripts/models-manifest.mjs` | `embedding: []` |
 | The page asks for /version.json without a cache when it opens | `index.html` | `/version.json?check=` |

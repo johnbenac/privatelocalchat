@@ -7,15 +7,20 @@
 import * as transformers from "@huggingface/transformers";
 import { createEngine } from "./engine.mjs";
 import { embeddingEnv } from "./model-env.mjs";
+import { createVerifiedModelCache } from "./verified-model-cache.mjs";
 
 let engine = null;
 
-function configure(c) {
+async function configure(c) {
   const { env } = transformers;
   const where = embeddingEnv({ modelBase: c.modelBase, wasmBase: c.wasmBase, workerOrigin: self.location.origin });
-  // The browser Cache API keeps the model files (and the WASM runtime) after the first download, so a reload or an offline visit does not
-  // fetch them again. transformers.js uses it for both by default; it is stated here so that nobody switches it off by accident.
-  env.useBrowserCache = true;
+  env.useBrowserCache = false;
+  env.useCustomCache = true;
+  const verified = createVerifiedModelCache({ modelBase: c.modelBase });
+  await verified.verify();
+  env.customCache = verified;
+  // Transformers can fall back from a failed cache match to its fetch hook.
+  env.fetch = verified.fetch;
   env.useWasmCache = true;
   env.allowLocalModels = where.allowLocalModels;
   env.allowRemoteModels = where.allowRemoteModels;
@@ -31,7 +36,7 @@ self.onmessage = async ({ data }) => {
   const reply = (payload) => self.postMessage({ id: data.id, ...payload });
   try {
     if (data.op === "init") {
-      configure(data.config);
+      await configure(data.config);
       engine = createEngine({ transformers, device: "wasm" });
       await engine.init();
       return reply({ ok: true, id_model: engine.id, timings: engine.timings });

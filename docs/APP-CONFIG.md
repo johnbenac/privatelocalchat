@@ -31,7 +31,7 @@ A source decides where bytes come from, never what they are. Every model file an
 
 ## What you see
 
-- **Settings, Models, Model source** (read-only): the label and host in use, and "set by whoever runs this copy" when it is not the shipped source. The choice is made in the copy's configuration, not in the app.
+- **Settings, Models, Model source** shows the operator source label and host, and lets the person choose a source for their language-model downloads.
 - **Settings, Models, Model source, Updates** (read-only): "This copy is updated by whoever hosts it." It is shown whenever the site manifest has no `site` identity, that is, on every copy that is not our own site, including one whose operator chose their own model source (a wider condition than the notice below, which also needs the shipped source). It is never shown on our own site. It adds no stored key, link or request.
 - **The model-source notice**: the first time a download is about to start, on a copy that uses the shipped source and has no site identity in its manifest (that is, a copy that is not our own site), the app says the models come from the project's content delivery network, names the host, and says where to set another source. Download goes on; Cancel stops it. It is shown once (`plc.modelSourceNotice.v1`). It is not shown on our own site, nor when the operator chose the source.
 
@@ -50,3 +50,17 @@ The page head (canonical, Open Graph and social-card addresses, structured data)
 - `tests/site-identity.test.mjs`: the `site` block, the assistant's sentences, the share panel, and the page head with and without it.
 - `tests/e2e/model-sources.e2e.mjs`: four builds in a real browser: our site, a copy that is not our site (notice first, once; declining downloads nothing), an operator's source (only it is asked; wrong bytes are refused).
 - `tests/e2e/site-identity.e2e.mjs`: the three Share entry points and the share dialog with and without a site identity.
+
+## Personal language-model sources
+
+In Settings → Models, add a source with a name and its model directory URL. Use HTTPS for remote sources. HTTP loopback is supported for a source on the same machine. The first personal source supplies language-model downloads that need bytes. Move another source to the top to select it, or remove all personal sources to return to the operator's source. Already installed models use the usual verified cache.
+
+**Test source** requests one pinned Qwen configuration file and checks the returned range, size and SHA-256. A mirror can pass this test while still missing other files required by the selected model. Cross-origin servers must allow CORS and expose the `Content-Range` response header. The personal list follows the app's encryption setting and is independent of provider API tokens.
+
+Set `"modelSourcePosture": "curated"` in the site's `site-config.json` to allow only the exact operator-configured model source bases. Neutral builds default to open. This policy applies to language-model sources in Settings.
+
+For a gated source, select **Requires an API token** when adding it, then save the token on that source's row. Turn on the encrypted vault and **Remember API keys** to save and use source tokens in the vault's writable tab. The vault binds a token to the configured endpoint and source entry. Recreating a source requires entering its token again. Turning off key remembering or encryption makes these tokens unavailable. Tokens stay out of source descriptions and plain settings.
+
+Use **Select local model files** or **Select a model folder** to supply the files for an existing pinned language-model profile. Select that model and choose **Install selected files** to verify and install the local bytes. A folder must contain every requested file that is missing from the verified cache. The file selection applies to this page until cleared or reloaded. Installed files remain in the model cache.
+
+**Import private GGUF** registers one user-supplied GGUF language model for the desktop CPU/WASM profile with OPFS storage. PLC records the file size, SHA-256, and runtime dependency pins locally. Reload, then choose the model from the language-model list. The list labels it as user-supplied and unverified. A matching file can restore the installed bytes under the same model identity. To replace the registered model with different bytes, remove it first. Removing it clears the browser's copy and its registration, while preserving chats and the original file.

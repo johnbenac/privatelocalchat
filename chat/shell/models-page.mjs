@@ -7,6 +7,7 @@ import { rowParts, renderRowText } from "./model-row.mjs";
 import { buildOfflineSection } from "./offline-section.mjs";
 import { siteLinks } from "../site/site-links.mjs";
 import { appConfig } from "../../runtime/providers/app-config.mjs";
+import { personalSource } from "../models/personal-sources.mjs";
 import { sourceLabelAndHost } from "../models/source-notice.mjs";
 import { languageRows, voiceRows, otherRows, stateLine, toggleAction, ACTION_LABEL, sizeText } from "../models/models-view.mjs";
 
@@ -178,9 +179,227 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
   // Where the model files come from (docs/APP-CONFIG.md): what is in use, and where whoever runs this copy sets it. Read-only: the choice is made in the copy's configuration.
   const cfg = appConfig(), src = cfg.activeSource();
   const sourceSection = src ? h("section", { id: "modelSourceSection", "aria-labelledby": "sourceHead" }, h("h3", { class: "set-sub", id: "sourceHead", text: "Model source" }),
-    row("Model files come from", sourceLabelAndHost(cfg) + (cfg.isDefaultSource() ? "" : ", set by whoever runs this copy"), null),
+    row("Operator model source", sourceLabelAndHost(cfg) + (cfg.isDefaultSource() ? "" : ", set by whoever runs this copy"), null),
     updatedByHostLineApplies() ? row("Updates", UPDATED_BY_HOST_LINE, null) : null,
     h("p", { class: "hint-text", text: "Every model and voice file is checked against its published size and SHA-256 before it is used, whichever source it comes from. The small model that matches memory is published under a path that names its content, and is not checked by the app. Whoever runs a copy sets the source in config/app-config.json." })) : null;
+  if (sourceSection) {
+    const list = h("div");
+    const status = h("p", { role: "status", class: "hint-text" });
+    const name = h("input", { required: true, maxlength: 80 });
+    const address = h("input", { required: true, type: "url", maxlength: 2000 });
+    const auth = h("input", { type: "checkbox" });
+    const add = h("button", { type: "submit", text: "Add source" });
+    const form = h("form", {},
+      h("label", {}, "Source name", name),
+      h("label", {}, "Source address", address),
+      h("label", {}, auth, " Requires an API token"),
+      add);
+    const paint = () => {
+      list.replaceChildren();
+      const sources = lm()?.modelSources?.() ?? [];
+      sources.forEach((source, index) => {
+        const move = (direction) => save(() => ({ kind: "move", id: source.id, direction }));
+        const token = source.credential ? h("input", {type:"password", autocomplete:"off", maxlength:4096, "aria-label":`Token for ${source.label}`}) : null;
+        const saveToken = async (value) => {
+          try {
+            await lm().saveSourceCredential(source.id, value);
+            token.value = "";
+            status.textContent = value ? "Source token saved in the vault." : "Source token removed.";
+          } catch (error) {
+            status.textContent = error.message;
+          }
+        };
+        list.append(row(source.label, index === 0 ? `Selected for language model downloads. ${source.base}` : source.base, h("div", {},
+          token,
+          token && h("button", {type:"button", text:"Save token", onclick:()=>{ if (token.value.trim()) void saveToken(token.value); }}),
+          token && h("button", {type:"button", text:"Remove token", onclick:()=>saveToken("")}),
+          h("button", { type: "button", text: "Test source", onclick: async (event) => {
+            const button = event.currentTarget;
+            button.disabled = true;
+            status.textContent = "Checking a pinned model file…";
+            try {
+              const { bytes } = await lm().testModelSource(source);
+              status.textContent = `Verified ${bytes} bytes by SHA-256 using a range request.`;
+            } catch (error) {
+              status.textContent = error.message;
+            } finally {
+              button.disabled = false;
+            }
+          } }),
+          h("button", { type: "button", text: "Move up", disabled: index === 0, onclick: () => move(-1) }),
+          h("button", { type: "button", text: "Move down", disabled: index === sources.length - 1, onclick: () => move(1) }),
+          h("button", { type: "button", text: "Remove", onclick: () => save(() => ({ kind: "remove", id: source.id })) }))));
+      });
+    };
+    let saving = false;
+    async function save(makeEdit) {
+      if (saving) return;
+      saving = true;
+      add.disabled = true;
+      try {
+        await lm().editModelSources(makeEdit());
+        status.textContent = "Model sources saved.";
+        paint();
+        return true;
+      } catch (error) {
+        status.textContent = error.message;
+        return false;
+      } finally {
+        saving = false;
+        add.disabled = false;
+      }
+    }
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (await save(() => ({
+        kind: "add",
+        source: personalSource({ id: crypto.randomUUID(), label: name.value, base: address.value, credential:auth.checked }),
+      }))) form.reset();
+    });
+    const chooseFiles = (label, attrs) => h("label", {}, label, h("input", {
+      type:"file", ...attrs,
+      onchange(event) {
+        const input = event.currentTarget;
+        if (!input.files.length) return;
+        try {
+          lm().selectSourceFiles(input.files);
+          status.textContent = `Selected ${lm().selectedSourceFiles()} local files. Choose a compatible language model, then install the selected files.`;
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          input.value = "";
+        }
+      },
+    }));
+    const privateFile = h("input", {type:"file", accept:".gguf", "aria-label":"Private GGUF"});
+    const descriptorFile = h("input", {type:"file", accept:".json", "aria-label":"Private model descriptor (optional)"});
+    const exportDescriptor = lm()?.hasPrivateModel?.() ? h("button", {type:"button", text:"Export private model descriptor", onclick:async()=>{
+      try {
+        const descriptor = await lm().exportPrivateModelProfile();
+        const url = URL.createObjectURL(new Blob([JSON.stringify(descriptor, null, 2)], {type:"application/json"}));
+        const link = h("a", {href:url, download:"private-model-descriptor.json"});
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    }}) : null;
+    const reload = h("button", {type:"button", text:"Reload to use private model", hidden:true, onclick:()=>lm().reloadApp()});
+    const importGguf = h("button", {type:"button", text:"Import private GGUF", onclick:async event=>{
+      const button = event.currentTarget;
+      const file = privateFile.files[0];
+      if (!file) { status.textContent = "Select a GGUF model file first."; return; }
+      button.disabled = true;
+      try {
+        status.textContent = "Hashing and installing the private model…";
+        await lm().importPrivateModel(file, descriptorFile.files[0]);
+        privateFile.value = "";
+        descriptorFile.value = "";
+        status.textContent = "Private model saved. Reload to add it to the Models list.";
+        reload.hidden = false;
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    }});
+    const removeGguf = lm()?.hasPrivateModel?.() ? h("button", {type:"button", text:"Remove private GGUF", onclick:async event=>{
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        if (!await ask("Remove private GGUF?", "This deletes the installed model file from the browser. Your original file and chats stay on this device.", "Remove")) return;
+        await lm().removePrivateModel();
+        status.textContent = "Private model removed. Reload to update the Models list.";
+        reload.textContent = "Reload Models list";
+        reload.hidden = false;
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    }}) : null;
+    const ownerFile = h("input", {type:"file", accept:".json", "aria-label":"Owner model descriptor"});
+    const ownerSources = h("select", {"aria-label":"Owner model source"});
+    const ownerPath = h("input", {type:"text", "aria-label":"Owner model artifact path"});
+    const ownerTerms = h("div", {role:"status"});
+    const acceptOwner = h("input", {type:"checkbox", disabled:true});
+    let ownerPreview, ownerConfirmation;
+    const installOwner = h("button", {type:"button", text:"Install owner model", disabled:true, onclick:async()=>{
+      installOwner.disabled = true;
+      try {
+        if (!ownerConfirmation || ownerConfirmation.sourceId !== ownerSources.value ||
+            ownerConfirmation.route !== ownerPath.value) throw new Error("Review the selected owner source and accept the terms again.");
+        await lm().installOwnerModel(ownerFile.files[0], ownerConfirmation);
+        status.textContent = "Owner model verified and saved.";
+        reload.hidden = false;
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        installOwner.disabled = !ownerConfirmation;
+      }
+    }});
+    const clearOwnerConfirmation = () => {
+      ownerConfirmation = null;
+      acceptOwner.checked = false;
+      installOwner.disabled = true;
+    };
+    ownerSources.addEventListener("change", clearOwnerConfirmation);
+    ownerPath.addEventListener("input", clearOwnerConfirmation);
+    acceptOwner.addEventListener("change", () => {
+      const source = lm().modelSources().find(entry => entry.id === ownerSources.value && entry.credential);
+      if (!acceptOwner.checked || !ownerPreview || !source || !ownerPath.value) return clearOwnerConfirmation();
+      ownerConfirmation = {sourceId:source.id, endpoint:source.base, route:ownerPath.value, acceptedTerms:ownerPreview.termsKey};
+      installOwner.disabled = false;
+    });
+    ownerFile.addEventListener("change", async () => {
+      const file = ownerFile.files[0];
+      ownerPreview = null;
+      clearOwnerConfirmation();
+      acceptOwner.disabled = true;
+      ownerTerms.replaceChildren();
+      ownerSources.replaceChildren(...lm().modelSources().filter(source => source.credential).map(source =>
+        h("option", {value:source.id, text:source.label})));
+      if (!file) return;
+      try {
+        const preview = await lm().inspectOwnerModel(file);
+        if (ownerFile.files[0] !== file) return;
+        const {licence, ownerUrl, redistribution, acceptance, useRestrictions = []} = preview.manifest.descriptor.rights;
+        ownerTerms.append(h("p", {text:licence}), h("p", {text:"Redistribution: " + redistribution}),
+          h("a", {href:ownerUrl, text:"Model owner", target:"_blank", rel:"noopener noreferrer"}),
+          h("p", {text:acceptance.summaryText}),
+          ...useRestrictions.map(text => h("p", {text})),
+          h("a", {href:acceptance.termsUrl, text:"Read the terms", target:"_blank", rel:"noopener noreferrer"}));
+        ownerPreview = preview;
+        acceptOwner.disabled = false;
+      } catch (error) {
+        if (ownerFile.files[0] === file) status.textContent = error.message;
+      }
+    });
+    sourceSection.append(h("p", { class: "hint-text", text: "Language model downloads use the first personal source in this list. Remove all personal sources to use the operator’s source." }), list, form,
+      chooseFiles("Select local model files", { multiple:true }),
+      chooseFiles("Select a model folder", { webkitdirectory:true }),
+      h("button", {type:"button", text:"Install selected files", onclick:async event=>{
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          status.textContent = "Verifying the selected files…";
+          await lm().installSourceFiles();
+          status.textContent = "Selected model files verified and installed.";
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      }}),
+      h("button", {type:"button", text:"Clear local selection", onclick:()=>{
+        lm().selectSourceFiles(null);
+        status.textContent = "Local selection cleared.";
+      }}),
+      h("div", {}, privateFile, descriptorFile, importGguf, exportDescriptor, removeGguf, reload),
+      h("div", {}, ownerFile, ownerSources, ownerPath, ownerTerms,
+        h("label", {}, acceptOwner, "I accept the owner’s terms"), installOwner), status);
+    try { paint(); status.textContent = lm()?.privateModelIssue?.() ?? ""; } catch { status.textContent = "The saved model source list could not be read."; }
+  }
   w.append(offlineNote, langSection, offlineSection, providerSection, voiceSection, otherSection, memSection, sourceSection);
   paintLanguage(); paintProvider(); startVoice(); startMemory();
   w.addEventListener("shell-refresh", () => { paintLanguage(); paintProvider(); if (vctl) { paintVoice(vctl.snapshot()); vctl.advise(); } if (mm) { paintMemory(mm.snapshot()); paintOther(mm.snapshot()); } });

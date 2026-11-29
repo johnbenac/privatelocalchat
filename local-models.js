@@ -4,9 +4,19 @@ import {explainGpu} from './runtime/gpu-help.mjs';
 import {createPreparer} from './runtime/prepare.mjs';
 import {cpuBackendSupport,gpuRunsLight} from './runtime/providers/auto-tier.mjs';
 import {createOfflineStatusProbe} from './runtime/offline-status.mjs';
+import {legacyCatalog} from './runtime/providers/catalog.mjs';
+import {createCatalog} from './runtime/providers/catalog-core.mjs';
+import {catalogWithPrivateGguf,preparePrivateGguf,privateGgufCatalogOptions,readPrivateGguf,exportPrivateGgufProfile,importPrivateGgufProfile} from './chat/models/private-model-profile.mjs';
 import {createModelHost} from './runtime/providers/model-host.mjs';
 import {gatherEnv} from './runtime/providers/capability-probe.mjs';
-import {bootVault,appLocal,appSession} from './chat/vault/vault-store.mjs';
+import {bootVault,app,appLocal,appSession,createWriteMode} from './chat/vault/vault-store.mjs';
+import {PERSONAL_SOURCE_KEY,localModelSource,readPersonalSources,runtimeSources,savePersonalSourceEdit} from './chat/models/personal-sources.mjs';
+import {validateProfile} from './vendor/resource-profiles-validator/contracts/resource-profiles/0.1.0-draft.7/validate.mjs';
+import {ownerGgufManifest} from './chat/models/private-model-profile.mjs';
+import {ownerModelInstallOptions} from './chat/models/owner-model-install.mjs';
+import {ownerModelTermsKey} from './chat/models/owner-model-terms.mjs';
+import {probeModelSource} from './chat/models/source-probe.mjs';
+import {sourcePosture} from './chat/models/source-posture.mjs';
 import {ensureSourceNotice} from './chat/models/source-notice.mjs';
 
 // If the person has an encrypted vault, nothing below may read a saved setting until it is unlocked (the page's own script waits for the same answer).
@@ -14,7 +24,211 @@ await bootVault();
 
 const $ = id => document.getElementById(id);
 // Where the model files come from is the configured model source (runtime/providers/app-config.mjs, docs/APP-CONFIG.md); the catalog reads it, so there is nothing to pass here.
-const host = createModelHost({settings:appLocal});
+const posture = sourcePosture(window.SITE_CONFIG?.modelSourcePosture, window.APP_CONFIG?.modelSources);
+let ownerSourceBinding = null;
+function sourceCredential(endpoint) {
+  const source = readPersonalSources(appLocal).find((entry) => entry.credential && entry.base === endpoint);
+  if (ownerSourceBinding?.endpoint === endpoint &&
+      (source?.id !== ownerSourceBinding.sourceId || app.epoch !== ownerSourceBinding.epoch)) {
+    return {refused:true};
+  }
+  const token = source && app.modelSourceToken(endpoint, source.id);
+  return token ? {headers:{Authorization:`Bearer ${token}`}} : {refused:true};
+}
+const privateKey = 'plc.privateGguf.v1';
+const ownerKey = 'plc.privateGguf.v2';
+const privateRuntime = async () => {
+  const response = await fetch(new URL('./runtime/private-gguf-runtime.json',import.meta.url));
+  if (!response.ok) throw new Error('The pinned model runtime description is unavailable.');
+  return response.json();
+};
+function readOwnerRegistration(storage) {
+  const raw = storage.getItem(ownerKey);
+  return raw === "null" ? null : raw;
+}
+async function readRegisteredModel(raw) {
+  const saved = JSON.parse(raw ?? "null");
+  if (saved?.ownerAcceptance) {
+    const manifest = ownerGgufManifest(saved.descriptor,{runtime:await privateRuntime(),validateProfile});
+    if (saved.ownerAcceptance !== await ownerModelTermsKey(manifest.descriptor)) {
+      throw new Error('The saved owner model acknowledgement does not match its terms.');
+    }
+    return {...manifest, ownerAcceptance:saved.ownerAcceptance};
+  }
+  return readPrivateGguf(raw);
+}
+let privateManifest = null, privateModelIssue = null;
+let modelCatalog = legacyCatalog();
+try {
+  const saved = await readRegisteredModel(readOwnerRegistration(appLocal) ?? appLocal.getItem(privateKey));
+  if (saved) {
+    modelCatalog = catalogWithPrivateGguf(modelCatalog,saved,{runtime:await privateRuntime(),origin:location.origin});
+    privateManifest = saved;
+  }
+} catch (error) {
+  privateModelIssue = error.message;
+}
+const privateTier = privateManifest ? modelCatalog.order.at(-1) : null;
+const isPrivateTier = tier => privateTier !== null && tier === privateTier;
+const host = createModelHost({catalog:modelCatalog, settings:appLocal, posture, fallback:false, credentials:({endpoint})=>sourceCredential(endpoint)});
+
+async function withPrivateModelWrite(run) {
+  await initFinished;
+  if (!navigator.locks?.request) throw new Error('This browser cannot safely register a private model.');
+  const epoch = app.epoch;
+  return navigator.locks.request(privateKey, async () => {
+    const check = () => {
+      if (app.epoch !== epoch) throw new Error('The vault changed. Try again.');
+      if (activeGeneration || host.getState().busy || downloadRecovery.state.pending) throw new Error('Finish the current model operation first.');
+      if (app.active && !app.exclusive) throw new Error('Open the vault in its writable tab.');
+    };
+    check();
+    const currentKey = readOwnerRegistration(appLocal) === null ? privateKey : ownerKey;
+    const expected = appLocal.getItem(currentKey);
+    const write = async (manifest, key = currentKey) => {
+      check();
+      const next = JSON.stringify(manifest);
+      const prior = key === currentKey ? expected : appLocal.getItem(key);
+      if (app.active) {
+        const mode = createWriteMode(app,{feature:'private-model'});
+        const receipt = await mode.putKV(key,prior,next,{operationId:crypto.randomUUID()});
+        if (receipt.status !== 'committed' || !mode.isCurrent()) throw new Error('The private model change could not be confirmed.');
+        app.adopt([key]);
+      } else {
+        appLocal.setItem(key,next);
+      }
+      if (appLocal.getItem(key) !== next) throw new Error('The private model change could not be saved.');
+    };
+    return run({expected, check, write});
+  });
+}
+
+async function importPrivateModel(file, descriptorFile) {
+  return withPrivateModelWrite(async ({expected,check,write}) => {
+    if (!env?.opfs || !cpuOk('light')) throw new Error('Private GGUF import needs desktop CPU/WASM and browser file storage.');
+    const existing = await readRegisteredModel(expected);
+    if (existing?.ownerAcceptance) throw new Error("Remove the owner model before importing a private file.");
+    const runtime = await privateRuntime();
+    if (descriptorFile && descriptorFile.size > 16384) throw new Error('The private model descriptor is too large.');
+    const {manifest,source} = descriptorFile
+      ? await importPrivateGgufProfile(JSON.parse(await descriptorFile.text()),file,{runtime})
+      : await preparePrivateGguf(file,{runtime});
+    if (descriptorFile && existing && existing.descriptor.resource.id !== manifest.descriptor.resource.id) {
+      throw new Error('Remove the registered private model before importing a different model identity.');
+    }
+    if (existing && manifest.descriptor.artifacts[0].sha256 !== existing.descriptor.artifacts[0].sha256) {
+      throw new Error('This file has a different checksum. Remove the registered private model before importing another.');
+    }
+    check();
+    const catalogue = createCatalog(privateGgufCatalogOptions(existing??manifest,{runtime,origin:location.origin}));
+    const {sources} = catalogue.resolveSources();
+    const files = catalogue.tierFiles(catalogue.defaultTier,sources);
+    const result = await host.provider().storage('wllama','install',{
+      files, runtimeDir:new URL('./runtime/providers/vendor/wllama/v1q/',import.meta.url).href,
+      verifyHash:true, deep:true, sourceList:[source], fallback:false,
+    });
+    if (!result.ok) throw new Error('The private model could not be verified and saved.');
+    await write(existing??manifest);
+  });
+}
+
+async function inspectOwnerModel(file) {
+  if (!file || file.size > 16384) throw new Error('Select an owner model descriptor of at most 16 KiB.');
+  const descriptor = JSON.parse(await file.text());
+  const manifest = ownerGgufManifest(descriptor,{runtime:await privateRuntime(),validateProfile});
+  return {manifest, termsKey:await ownerModelTermsKey(manifest.descriptor)};
+}
+
+async function installOwnerModel(file, {sourceId, endpoint, route, acceptedTerms}) {
+  return withPrivateModelWrite(async ({expected,check,write}) => {
+    if (!env?.opfs || !cpuOk('light')) throw new Error('Owner GGUF installation needs desktop CPU/WASM and browser file storage.');
+    if (await readRegisteredModel(expected)) throw new Error('Remove the registered model before adding an owner model.');
+    const {manifest} = await inspectOwnerModel(file);
+    const selectedSource = () => readPersonalSources(appLocal).find(entry =>
+      entry.id === sourceId && entry.base === endpoint && entry.credential);
+    const source = selectedSource();
+    if (!source) throw new Error('The selected owner source changed. Review and accept the terms again.');
+    const options = await ownerModelInstallOptions(manifest,{
+      source, posture, route, acceptedTerms, runtime:await privateRuntime(), origin:location.origin,
+    });
+    check();
+    if (!selectedSource()) throw new Error('The selected owner source changed. Review and accept the terms again.');
+    ownerSourceBinding = {endpoint,sourceId,epoch:app.epoch};
+    try {
+      const result = await host.provider().storage('wllama','install',options);
+      if (!result.ok) throw new Error('The owner model could not be verified and saved.');
+    } finally {
+      ownerSourceBinding = null;
+    }
+    await write({...manifest,ownerAcceptance:acceptedTerms},ownerKey);
+  });
+}
+
+async function removePrivateModel() {
+  return withPrivateModelWrite(async ({expected,check,write}) => {
+    const registered = await readRegisteredModel(expected);
+    if (!privateTier || registered?.descriptor.resource.id !== privateManifest.descriptor.resource.id) {
+      throw new Error('The private model registration changed. Reload before removing it.');
+    }
+    if (isPrivateTier(host.getState().selection.tier)) {
+      await host.selectTier(modelCatalog.defaultTier,{confirmed:true});
+      check();
+    }
+    await host.remove(privateTier,{confirmed:true});
+    await write(null);
+  });
+}
+
+async function saveSourceCredential(id, token) {
+  token = token.trim();
+  if (token.length > 4096 || /[\r\n\0]/.test(token)) throw new Error('Enter a single API token.');
+  if (!navigator.locks?.request) throw new Error('The browser cannot securely save this credential.');
+  const epoch = app.epoch;
+  await navigator.locks.request(PERSONAL_SOURCE_KEY, async () => {
+    if (epoch !== app.epoch) throw new Error('The vault changed. Try again.');
+    const source = readPersonalSources(appLocal).find((entry) => entry.id === id && entry.credential);
+    if (!source) throw new Error('This source no longer uses credentials.');
+    await app.saveModelSourceToken(source.base, source.id, token);
+  });
+}
+
+let selectedFiles = null;
+
+function syncPersonalSources() {
+  host.setSources(runtimeSources(readPersonalSources(appLocal)));
+}
+try { syncPersonalSources(); } catch (error) {
+  console.warn("Could not read saved model sources", error.name);
+}
+window.addEventListener('storage', (event) => {
+  if (event.key === PERSONAL_SOURCE_KEY || event.key === null) syncPersonalSources();
+});
+
+async function editModelSources(edit) {
+  if (edit.kind === 'add' && posture.mode === 'curated' && !posture.approve(edit.source.base)) {
+    throw new Error('This site has not approved that source.');
+  }
+  const epoch = app.epoch;
+  const result = await savePersonalSourceEdit({
+    storage: appLocal,
+    locks: navigator.locks,
+    async commit(next) {
+      if (app.epoch !== epoch) throw new Error('The vault changed. Try again.');
+      if (app.active) {
+        const mode = createWriteMode(app, {feature:'model-sources'});
+        const expected = appLocal.getItem(PERSONAL_SOURCE_KEY);
+        const receipt = await mode.putKV(PERSONAL_SOURCE_KEY, expected, next, {operationId:crypto.randomUUID()});
+        if (receipt.status !== 'committed' || !mode.isCurrent()) throw new Error('The source edit could not be verified.');
+        app.adopt([PERSONAL_SOURCE_KEY]);
+      } else {
+        appLocal.setItem(PERSONAL_SOURCE_KEY, next);
+      }
+      if (appLocal.getItem(PERSONAL_SOURCE_KEY) !== next) throw new Error('The source edit could not be saved.');
+    },
+  }, edit);
+  syncPersonalSources();
+  return result;
+}
 /* DEV_DIAGNOSTICS_START */
 window.__plcDebugModelHost=host;
 let diagnosticsStarted;
@@ -77,6 +291,7 @@ function render(s) {
   const waitingForConnection=recovery?.pending&&(recovery.phase==='offline'||(['install','repair'].includes(s.busy)&&window.plcApp?.offline?.connection?.state==='offline'));
   if(waitingForConnection){V.statusError=false;V.status='Waiting for a connection. The download carries on by itself, and what is saved is kept'+(t?.bytesDone?' ('+gb(t.bytesDone)+' of '+gb(t.bytesTotal||item.info.downloadBytes)+' so far)':'')+'.';}
   if(recovery?.pending&&String(recovery.reason||'').startsWith('repeated:'))V.status+=` · The download keeps failing (${recovery.reason.slice(10)}). The browser may have no room left to save files for this site: free some space, close other tabs, or choose a smaller model. Saved files are kept and it keeps trying.`;
+  if(recovery?.phase==='source-changed')V.status+=' · '+recovery.reason;
   if(recovery?.pending&&!recovery.remembered)V.status+=' Keep this page open: the browser could not save the download request yet.';
   qualityAvailable=!(!env?.webgpu.available || (env.deviceMemoryGB !== null && env.deviceMemoryGB < 8) || /iPhone|iPad|iPod|Android/.test(navigator.userAgent));
   V.diagnostics=JSON.stringify({device:env,selection:s.selection,variant:s.variant,storage:s.storage,host:s.host,load:s.load,lastError:s.lastError},null,2);
@@ -105,9 +320,9 @@ function renderReadiness(s,supported,ready) {
 }
 // The wllama models run on the graphics card, or on the processor when there is no usable card (slower); the tiny ones can on iPhone and iPad too. The WebLLM model needs the card.
 const cpuOk=(tier)=>Boolean(env)&&cpuBackendSupport({env,userAgent:navigator.userAgent,maxTouchPoints:navigator.maxTouchPoints||0,tier}).ok;
-const isWllama=t=>t==='light'||t==='lfm'||t==='granite'||t==='mini'||t==='nano';
-const isSupported=s=>{const tier=s.selection.tier;return isWllama(tier)?gpuRunsLight(env)||cpuOk(tier):!!env?.webgpu.available;};
-const onCpu=s=>isWllama(s.selection.tier)&&!gpuRunsLight(env)&&cpuOk(s.selection.tier);
+const isWllama=t=>isPrivateTier(t)||t==='light'||t==='lfm'||t==='granite'||t==='mini'||t==='nano';
+const isSupported=s=>{const tier=s.selection.tier;return isPrivateTier(tier)?cpuOk('light'):isWllama(tier)?gpuRunsLight(env)||cpuOk(tier):!!env?.webgpu.available;};
+const onCpu=s=>isPrivateTier(s.selection.tier)||isWllama(s.selection.tier)&&!gpuRunsLight(env)&&cpuOk(s.selection.tier);
 // The model memory manager (runtime/memory-manager.mjs) is created by the page; with "One model at a time" on, using the chat model first unloads the others.
 const memoryLease=async(options)=>{try{const m=await window.plcMemoryReady?.();if(m)return await m.acquire('chat-llm',options);}catch{/* the manager is optional */}return {release(){}};};
 // A downloaded model loads by itself when the app opens (or when on-device chat is chosen), so chatting just works.
@@ -127,7 +342,11 @@ function applyMode() {
 }
 async function action(fn) {try {await fn();} catch(e) {showError(e);} }
 downloadRecovery=createDownloadRecovery({host,
- beforeInstall:()=>ensureSourceNotice({storage:appLocal,dialogs:window.plcDialogs}), // the model-source notice, once, on a copy that is not our own site
+ sourceBinding:()=>readPersonalSources(appLocal)[0]?.id??null,
+ beforeInstall:()=>{
+  syncPersonalSources();
+  return readPersonalSources(appLocal).length ? true : ensureSourceNotice({storage:appLocal,dialogs:window.plcDialogs});
+ }, // the model-source notice, once, on a copy that is not our own site
 /* DEV_DIAGNOSTICS_START */
  beforeLoad:()=>new Promise(resolve=>{const timeout=setTimeout(resolve,5000);diagnosticsReady.then(()=>{clearTimeout(timeout);resolve();});}),
 /* DEV_DIAGNOSTICS_END */
@@ -152,7 +371,10 @@ window.__plcDebugDownloadControl = action => {
 };
 /* DEV_DIAGNOSTICS_END */
 // Sending a message is enough: choose a model for this device, download it, load it, then answer (see runtime/prepare.mjs).
-preparer=createPreparer({host,recovery:downloadRecovery,getEnv:()=>env,subscribe:fn=>{window.addEventListener('local-model-state',fn);return()=>window.removeEventListener('local-model-state',fn);},userAgent:()=>navigator.userAgent,maxTouchPoints:()=>navigator.maxTouchPoints||0});
+preparer=createPreparer({host,
+ selectedChoice:state=>isPrivateTier(state.selection.tier)
+  ? {tier:state.tiers[privateTier].install.ok===true?privateTier:null,reason:'user-supplied',backend:'cpu'}
+  : null,recovery:downloadRecovery,getEnv:()=>env,subscribe:fn=>{window.addEventListener('local-model-state',fn);return()=>window.removeEventListener('local-model-state',fn);},userAgent:()=>navigator.userAgent,maxTouchPoints:()=>navigator.maxTouchPoints||0});
 window.addEventListener('online',()=>downloadRecovery.wake());
 window.addEventListener('connection-changed',()=>{if(state)render(host.getState());}); // the connection layer (chat/connection/) says offline or back
 window.addEventListener('pageshow',()=>downloadRecovery.synchronize());
@@ -170,6 +392,37 @@ window.plcUpdateGuard={
   prepare(){const input=document.querySelector('#messageInput');try{if(input&&input.value)appSession.setItem('plc.draft',input.value);}catch{/* the reload still works */}}
 };
 window.localModels={
+  importPrivateModel,
+  inspectOwnerModel,
+  installOwnerModel,
+  async exportPrivateModelProfile() {
+    const manifest = await readRegisteredModel(readOwnerRegistration(appLocal) ?? appLocal.getItem(privateKey));
+    if (manifest?.ownerAcceptance) return manifest.descriptor;
+    if (!manifest) throw new Error('There is no private model registration to export.');
+    return exportPrivateGgufProfile(manifest,await privateRuntime());
+  },
+  removePrivateModel,
+  hasPrivateModel:()=>Boolean(privateTier),
+  privateModelIssue:()=>privateModelIssue,
+  modelSources:()=>readPersonalSources(appLocal),
+  selectedSourceFiles:()=>selectedFiles?.files.size ?? 0,
+  selectSourceFiles(selection) {
+    selectedFiles = selection ? localModelSource(selection) : null;
+  },
+  async installSourceFiles() {
+    await initFinished;
+    if (!selectedFiles) throw new Error('Select local model files first.');
+    if (host.getState().busy || downloadRecovery.state.pending) throw new Error('Finish or cancel the current model transfer first.');
+    host.setSources([selectedFiles]);
+    try {
+      return await host.install();
+    } finally {
+      syncPersonalSources();
+    }
+  },
+  editModelSources,
+  saveSourceCredential,
+  testModelSource:(source)=>probeModelSource(source, { posture, requestCredential:sourceCredential, signal:AbortSignal.timeout(15000) }),
   get downloadRecovery(){return downloadRecovery.state;},
   get mode(){return mode;},
   get ready(){return state?.load.state==='ready';},
@@ -199,10 +452,10 @@ window.localModels={
   get qualityAvailable(){return qualityAvailable;},
   setMode(m){if(!['local','api'].includes(m)||m===mode)return;mode=m;applyMode();},
   selectTier(tier){return action(()=>host.selectTier(tier,{confirmed:true}));},
-  download(){return action(()=>downloadRecovery.start(host.getState().selection.tier));},
+  download(){return action(()=>{const {tier}=host.getState().selection;if(isPrivateTier(tier))throw new Error('Use local model files to install this private model.');return downloadRecovery.start(tier);});},
   load(){return action(async()=>{const lease=await memoryLease();try{return await host.load();}finally{lease.release();}});},
   restartEngine(){return action(async()=>{await host.restartHost();await host.inspect();});},
-  repair(){downloadRecovery.cancel();return action(()=>host.repair());},
+  repair(){downloadRecovery.cancel();return action(()=>{if(isPrivateTier(host.getState().selection.tier))throw new Error('Use local model files to restore this private model.');return host.repair();});},
   removeSelected(){downloadRecovery.cancel();return action(()=>host.remove(undefined,{confirmed:true}));},
   persist(){return action(()=>host.requestPersist());},
   async copyDetails(){const text=V.diagnostics;try{await navigator.clipboard.writeText(text);return true;}catch{window.plcDialogs?.copyText('Copy your device details',text);return false;}},

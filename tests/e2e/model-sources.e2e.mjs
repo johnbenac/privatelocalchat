@@ -14,11 +14,13 @@ const DEFAULT_ROOT='https://cdn.aiofourown.com/models/';
 const OTHER_ROOT='https://models.example.org/m/';
 const dir=mkdtempSync(path.join(tmpdir(),'plc-sources-'));
 const overrideFile=path.join(dir,'app-config.json');
+const curatedSite=path.join(dir,'curated-site.json');
+writeFileSync(curatedSite, JSON.stringify({modelSourcePosture:'curated'}));
 writeFileSync(overrideFile,JSON.stringify({modelSources:[{id:'mine',label:'My models',base:OTHER_ROOT}]}));
 
 /** Start the app built with `env`, answer every model request with bytes that are not the model, and hand the page and the list of requests to `run`. */
 async function variant(name,env,port,run){
-  for(const k of ['SITE_JSON_PATH','APP_CONFIG_OVERRIDE'])delete process.env[k];
+  for(const k of ['SITE_JSON_PATH','APP_CONFIG_OVERRIDE','SITE_CONFIG_PATH'])delete process.env[k];
   process.env.SITE_DIR='tests/fixtures/site'; // a site that names itself, so "our site" below means this one
   Object.assign(process.env,env);
   const h=await launch({port});
@@ -99,6 +101,146 @@ try{
     const row=await sourceRow(page);
     assert(/My models \(models\.example\.org\), set by whoever runs this copy/.test(row)&&row.includes(LINE),'the line is there beside the operator\'s source: '+row);
     assert(row.split(LINE).length===2,'once');
+  });
+
+  await variant('personal source order survives reload and selects the download destination', {SITE_JSON_PATH:''}, 18566, async (page, requests) => {
+    await sourceRow(page);
+    const section = page.locator('#modelSourceSection');
+    for (const [name, address] of [['First mirror', OTHER_ROOT], ['Second mirror', OTHER_ROOT + 'other/']]) {
+      await section.getByLabel('Source name').fill(name);
+      await section.getByLabel('Source address').fill(address);
+      await section.getByRole('button', {name:'Add source'}).click();
+      await section.getByText(name, {exact:true}).waitFor();
+    }
+    await section.getByRole('button', {name:'Move up', exact:true}).last().click();
+    await section.getByText('Selected for language model downloads. ' + OTHER_ROOT + 'other/', {exact:true}).waitFor();
+    await page.reload();
+    await page.waitForFunction(() => window.__plcBooted === true && window.plcShell);
+    assert((await sourceRow(page)).includes('Selected for language model downloads. ' + OTHER_ROOT + 'other/'));
+    await startDownload(page);
+    assert(await until(() => requests.length > 0), 'selected mirror received the model request');
+    assert(requests.every((url) => url.startsWith(OTHER_ROOT + 'other/')), 'only the selected mirror received requests');
+    await section.getByRole('button', {name:'Remove', exact:true}).first().click();
+    await section.getByText('Selected for language model downloads. ' + OTHER_ROOT, {exact:true}).waitFor();
+  });
+
+  await variant('parallel source edits and tab loss preserve a complete list', {SITE_JSON_PATH:''}, 18567, async (page, requests, harness) => {
+    const boot = target => target.waitForFunction(() => window.__plcBooted && window.localModels?.editModelSources);
+    const edit = (target, action) => target.evaluate(action => window.localModels.editModelSources(action), action);
+    const add = id => ({kind:'add', source:{id, label:id, base:`https://models.example.org/${id}/`}});
+    const list = () => page.evaluate(() => window.localModels.modelSources().map(({id}) => id));
+    const peer = await harness.context.newPage();
+    await peer.goto(harness.origin);
+    await boot(peer);
+    for (let i = 0; i < 20; i++) {
+      const a = `a-${i}`, b = `b-${i}`;
+      // Queue both writers on the real browser lock before releasing the barrier.
+      await page.evaluate(() => {
+        window.holdSourceWrite = navigator.locks.request('plc.personalModelSources.v1', () =>
+          new Promise(resolve => { window.releaseSourceWrite = resolve; }));
+      });
+      await page.waitForFunction(() => Boolean(window.releaseSourceWrite));
+      const pending = Promise.all([edit(page, add(a)), edit(peer, add(b))]);
+      await page.waitForFunction(async () => (await navigator.locks.query()).pending
+        .filter(lock => lock.name === 'plc.personalModelSources.v1').length === 2);
+      await page.evaluate(() => { window.releaseSourceWrite(); delete window.releaseSourceWrite; });
+      await pending;
+      assert(JSON.stringify((await list()).sort()) === JSON.stringify([a,b]), 'both parallel edits committed exactly once');
+      await Promise.all([edit(page, {kind:'remove',id:a}), edit(peer, {kind:'remove',id:b})]);
+      assert((await list()).length === 0, 'parallel removals both committed');
+    }
+    await peer.close();
+    for (let i = 0; i < 20; i++) {
+      const leaving = await harness.context.newPage();
+      await leaving.goto(harness.origin);
+      await leaving.evaluate(() => {
+        navigator.locks.request('plc.personalModelSources.v1', () => {
+          window.heldSourceWrite = true;
+          return new Promise(() => {});
+        });
+      });
+      await leaving.waitForFunction(() => window.heldSourceWrite);
+      const id = `after-close-${i}`;
+      const pending = edit(page, add(id));
+      await page.waitForFunction(async () => (await navigator.locks.query()).pending
+        .some(lock => lock.name === 'plc.personalModelSources.v1'));
+      await leaving.close();
+      await pending;
+      assert(JSON.stringify(await list()) === JSON.stringify([id]), 'tab close released lock and left no partial settings');
+      await edit(page, {kind:'remove',id});
+    }
+    assert(requests.length === 0, 'editing settings did not fetch model bytes');
+  });
+
+  await variant('encrypted vault persists source edits across an unlock', {SITE_JSON_PATH:''}, 18570, async (page, requests) => {
+    const pass = 'scratch-source-vault';
+    await page.evaluate(() => window.plcShell.openSettings('security'));
+    await page.click('.set-row:has-text("App lock") button');
+    await page.check('#lockEncrypt');
+    await page.fill('#lockNew1', pass);
+    await page.fill('#lockNew2', pass);
+    await page.click('.app-dialog button:has-text("Lock the app")');
+    await page.waitForSelector('.app-dialog:has-text("Remove the unencrypted copy")');
+    await page.click('.app-dialog button:has-text("Remove it")');
+    await sourceRow(page);
+    const section = page.locator('#modelSourceSection');
+    await section.getByLabel('Source name').fill('Vault-only source');
+    await section.getByLabel('Source address').fill(OTHER_ROOT);
+    await section.getByLabel('Requires an API token').check();
+    await section.getByRole('button', {name:'Add source'}).click();
+    await section.getByText('Vault-only source', {exact:true}).waitFor();
+    const token = 'scratch-source-token';
+    await section.getByLabel('Token for Vault-only source').fill(token);
+    await section.getByRole('button', {name:'Save token', exact:true}).click();
+    await section.getByRole('status').filter({hasText:'Source token saved in the vault.'}).waitFor();
+    assert(await page.evaluate(token => !JSON.stringify(localStorage).includes(token) && !JSON.stringify(sessionStorage).includes(token), token), 'no plain token');
+    assert(await page.evaluate(() => !localStorage.getItem('plc.personalModelSources.v1')), 'no plain source descriptor');
+    await page.reload();
+    await page.waitForSelector('#lockScreen', {state:'visible'});
+    await page.fill('#unlockPass', pass);
+    await page.press('#unlockPass', 'Enter');
+    await page.waitForSelector('#lockScreen', {state:'hidden'});
+    await page.waitForFunction(() => window.__plcBooted && window.localModels?.modelSources);
+    assert((await sourceRow(page)).includes('Vault-only source'), 'the durable descriptor survived unlock');
+    assert(requests.length === 0, 'settings edits and unlock made no model requests');
+    let authorization;
+    await page.route(OTHER_ROOT + '**', async route => {
+      authorization = (await route.request().allHeaders()).authorization;
+      await route.fulfill({status:200,body:'fixture ignores Range',headers:{'access-control-allow-origin':'*'}});
+    });
+    await section.getByRole('button', {name:'Test source', exact:true}).click();
+    await section.getByRole('status').filter({hasText:'matching partial response'}).waitFor();
+    assert(authorization === 'Bearer ' + token, 'durable token used only for its exact configured source');
+    await section.getByRole('button', {name:'Remove token', exact:true}).click();
+    await section.getByRole('status').filter({hasText:'Source token removed.'}).waitFor();
+    authorization = null;
+    await section.getByRole('button', {name:'Test source', exact:true}).click();
+    await section.getByRole('status').filter({hasText:'refused to give a credential'}).waitFor();
+    assert(authorization === null, 'no request after removing the credential');
+  });
+
+  await variant('curated site rejects an unapproved personal source without fetching', {SITE_CONFIG_PATH:curatedSite}, 18571, async (page, requests) => {
+    await sourceRow(page);
+    const section = page.locator('#modelSourceSection');
+    await section.getByLabel('Source name').fill('Unapproved mirror');
+    await section.getByLabel('Source address').fill(OTHER_ROOT);
+    await section.getByRole('button', {name:'Add source'}).click();
+    await section.getByRole('status').filter({hasText:'This site has not approved that source.'}).waitFor();
+    assert(await page.evaluate(() => window.localModels.modelSources().length === 0), 'the refused source was not saved');
+    assert(requests.length === 0, 'the refused source was not contacted');
+
+    // A browser may already have this source from an earlier open configuration.
+    await page.evaluate(base => localStorage.setItem('plc.personalModelSources.v1', JSON.stringify([
+      {id:'existing-mirror', label:'Previously saved mirror', base, credential:false},
+    ])), OTHER_ROOT);
+    await page.reload();
+    await page.waitForFunction(() => window.__plcBooted && window.plcShell);
+    await sourceRow(page);
+    await section.getByRole('button', {name:'Test source'}).click();
+    await section.getByRole('status').filter({hasText:'not approved on this page'}).waitFor();
+    assert(await page.evaluate(() => window.localModels.modelSources()[0]?.id === 'existing-mirror'),
+      'the existing source stays visible without being usable');
+    assert(requests.length === 0, 'the existing unapproved source was not contacted');
   });
 
   console.log('ALL PASS');

@@ -23,6 +23,7 @@
 import {mkdirSync,writeFileSync,mkdtempSync,rmSync,readFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
 process.env.PLC_E2E_BRANCH??='main'; // the production build, which is what people receive
 const {accept,newStaging,writeDurable,publish,OutputError,resolveProvenance,checkBuildIdentity}=await import('./data-snapshot-output.mjs');
 const {dumpInPage,probeInPage,project,FIXTURES,PASSPHRASE,CHARACTERS_KEY,characterProblems,producerCharacters}=await import('../tests/data/lib.mjs');
@@ -158,6 +159,24 @@ try{
     characterStateAfterAdmission=await rawCharacters();
     await libraryCheck('before the capture');
   }
+  if (await page.evaluate(() => Boolean(window.localModels?.editModelSources))) {
+    await openSettings('models');
+    const sourceSection = page.locator('#modelSourceSection');
+    await sourceSection.getByLabel('Source name').fill('Private mirror fixture');
+    await sourceSection.getByLabel('Source address').fill('https://models.example.test/mirror/');
+    await sourceSection.getByRole('button', {name:'Add source'}).click();
+    await sourceSection.getByText('Private mirror fixture', {exact:true}).waitFor();
+    await closeSettings();
+  }
+  const privateGguf = opt('private-gguf');
+  if (privateGguf) {
+    await openSettings('models');
+    const sourceSection = page.locator('#modelSourceSection');
+    await sourceSection.getByLabel('Private GGUF').setInputFiles(resolve(privateGguf));
+    await sourceSection.getByRole('button', {name:'Import private GGUF', exact:true}).click();
+    await sourceSection.getByRole('status').filter({hasText:'Private model saved'}).waitFor({timeout:90000});
+    await closeSettings();
+  }
   plainProbe=await probe();
   // the same content again after a reload, so anything that changes by itself is found now and not by a later release
   await page.reload();await ready();await page.waitForTimeout(800);
@@ -191,6 +210,59 @@ try{
     await libraryCheck('after lock, unlock and reload');
     await page.waitForTimeout(1500);
   }
+  const ownerGguf = opt('owner-gguf-fixture');
+  if (ownerGguf) {
+    assert(!privateGguf, 'use one model registration fixture per capture');
+    const bytes = readFileSync(resolve(ownerGguf));
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    const {preparePrivateGguf,exportPrivateGgufProfile} = await import('../chat/models/private-model-profile.mjs');
+    const runtime = JSON.parse(readFileSync('runtime/providers/production-runtime.json','utf8'));
+    const prepared = await preparePrivateGguf(new File([bytes],'fixture.gguf'),{
+      runtime,id:'snapshot',hash:async()=>digest,
+    });
+    const descriptor = exportPrivateGgufProfile(prepared.manifest,runtime);
+    descriptor.resource.id = 'resource:model/snapshot-owner-fixture';
+    descriptor.rights = {licence:'Synthetic snapshot terms', ownerUrl:'https://owner.example.test/',
+      redistribution:'forbidden', gated:true, acceptance:{required:true,
+        termsUrl:'https://owner.example.test/terms',summaryText:'Snapshot fixture only.'}};
+    const sourceBase = h.origin + '/__owner_snapshot/';
+    let sourceCalls = 0;
+    await context.route(sourceBase+'weights.gguf', async route => {
+      assert(route.request().headers().authorization === 'Bearer synthetic-snapshot-fixture', 'fixture token is scoped');
+      sourceCalls++;
+      await route.fulfill({body:bytes,contentType:'application/octet-stream'});
+    });
+    await page.evaluate(async () => {
+      const {app}=await import(window.plcApp.moduleBase()+'chat/vault/vault-store.mjs');
+      app.setRememberKeys(true);
+    });
+    await openSettings('models');
+    const panel = page.locator('#modelSourceSection');
+    await panel.getByLabel('Source name',{exact:true}).fill('Owner snapshot fixture');
+    await panel.getByLabel('Source address',{exact:true}).fill(sourceBase);
+    await panel.getByLabel('Requires an API token').check();
+    await panel.getByRole('button',{name:'Add source',exact:true}).click();
+    await panel.getByLabel('Token for Owner snapshot fixture').fill('synthetic-snapshot-fixture');
+    await panel.getByRole('button',{name:'Save token',exact:true}).click();
+    await panel.getByText('Source token saved in the vault.',{exact:true}).waitFor();
+    await panel.getByLabel('Owner model descriptor').setInputFiles({
+      name:'owner-model.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(descriptor)),
+    });
+    await panel.getByText('Snapshot fixture only.',{exact:true}).waitFor();
+    await panel.getByLabel('Owner model artifact path').fill('weights.gguf');
+    await panel.getByLabel('I accept the owner’s terms').check();
+    await panel.getByRole('button',{name:'Install owner model',exact:true}).click();
+    await panel.getByText('Owner model verified and saved.',{exact:true}).waitFor({timeout:90000});
+    assert(sourceCalls===1,'one verified owner fixture request');
+    await panel.getByRole('button',{name:'Remove token',exact:true}).click();
+    await panel.getByText('Source token removed.',{exact:true}).waitFor();
+    const stored = (await probe()).local['plc.privateGguf.v2'];
+    assert(stored?.descriptor?.resource?.id===descriptor.resource.id && stored.descriptor.artifacts[0].sha256===digest,
+      'actual owner registration contains the expected identity and exact bytes');
+    assert(await page.evaluate(()=>localStorage.getItem('plc.privateGguf.v2')===null),
+      'the owner registration is encrypted');
+    await closeSettings();
+  }
   const vault={storage:await page.evaluate(dumpInPage),expected:await probe(),passphrase:PASSPHRASE};
 
   const text=JSON.stringify(plain);
@@ -219,6 +291,8 @@ try{
   const app=await page.evaluate(()=>window.APP_BUILD);
   checkBuildIdentity(app,commitFull);   // final check, for every kind of capture
   const scenario='two chats (one with a document), a project, a pinned chat, memory, a preset, a character package added as a preset with its look, personal instructions, an unsent draft'+(hasCharacters?', three authentic producer characters saved through Import character, Review and Save (Pip, Neri with a text file and a picture, Bex with a sound)':'')+'; then the encrypted vault'+(hasCharacters?', locked, unlocked and reloaded':'')
+    +(privateGguf?'; a locally registered private GGUF manifest':'')
+    +(ownerGguf?'; a verified synthetic owner-source v2 registration in the vault':'')
     +(privateBuild||rehearsal?'. A post-release private writer build, unpublished: '+release+' is only the nearest earlier release.':'');
   const meta={format:'plc-data-snapshot/1',release,commit,commitFull,capturedAt:new Date().toISOString().slice(0,10),app,formats,...provenance,scenario,projection:plainProbe.projection};
   writeDurable(join(staging,'meta.json'),JSON.stringify(meta,null,1)+'\n');
