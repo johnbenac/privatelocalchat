@@ -221,6 +221,15 @@
       "since": "unreleased"
     },
     {
+      "key": "plc.privateGguf.v2",
+      "store": "localStorage",
+      "class": "setting",
+      "owner": "local-models.js",
+      "note": "verified owner GGUF registration with pinned terms acceptance",
+      "format": 2,
+      "since": "unreleased"
+    },
+    {
       "key": "plc.personalModelSources.v1",
       "store": "localStorage",
       "class": "setting",

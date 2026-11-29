@@ -119,6 +119,30 @@ export async function importPrivateGgufProfile(profile, file, options) {
   return prepared;
 }
 
+export function ownerGgufManifest(descriptor, { runtime, validateProfile }) {
+  const { valid, issues } = validateProfile(descriptor);
+  if (!valid) {
+    throw Object.assign(new Error("The owner model descriptor is invalid."), {
+      code: "owner-model-descriptor-invalid", issues,
+    });
+  }
+  const { resource, artifacts, rights, runtime: engine } = descriptor;
+  const [weight] = artifacts;
+  const supportedRights = ["licence", "ownerUrl", "redistribution", "gated", "acceptance", "useRestrictions"];
+  if (resource.kind !== "inert" || resource.class !== "model-resource" ||
+      engine?.engine !== "wllama" || engine.version !== "1" ||
+      artifacts.length !== 1 || weight.name !== artifactName || weight.role !== "weights" ||
+      weight.bytes < 24 || !rights?.licence || !rights.ownerUrl ||
+      !["forbidden", "user-supplied-only"].includes(rights.redistribution) ||
+      !rights.gated || !rights.acceptance?.required || Object.keys(rights).some(key => !supportedRights.includes(key))) {
+    throw Object.assign(new Error("Select a supported owner-hosted GGUF descriptor with gated terms."), {
+      code: "owner-model-profile-unsupported",
+    });
+  }
+  requireRuntimeClosure({ descriptor }, runtime);
+  return manifestFromDescriptor(structuredClone(descriptor), { needs:{ opfs:true } });
+}
+
 export function privateGgufCatalogOptions(manifest, { runtime, origin }) {
   requireRuntimeClosure(manifest, runtime);
   const { resource, artifacts: [weights] } = manifest.descriptor;
@@ -145,8 +169,8 @@ export function privateGgufCatalogOptions(manifest, { runtime, origin }) {
           contextWindowTokens: 2048,
           downloadBytes: weights.bytes,
           memory: { steadyBytes: null, peakBytes: null },
-          strengths: "User supplied. Not verified by Private Local Chat.",
-          provenance: "user-supplied-unverified",
+          strengths: manifest.ownerAcceptance ? "Owner supplied. Files verified against the selected descriptor." : "User supplied. Not verified by Private Local Chat.",
+          provenance: manifest.ownerAcceptance ? "owner-supplied-pinned" : "user-supplied-unverified",
         },
       },
     },

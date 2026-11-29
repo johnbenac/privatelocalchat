@@ -64,6 +64,13 @@ for(const item of ['local-models.js','local-models.css','conversation-messages.m
 // the neutral entry's closure, then (the last seven) the main entry's extra files: rich character packages are received through that entry (chat/characters/character-package.mjs)
 const AUTHORED_PROFILES_RUNTIME=['authored-profiles/authored-engine.mjs','authored-profiles/authored-util.mjs','authored-profiles/definitions.mjs','authored-profiles/receiving-engine.mjs','authored-profiles/receiving/core.mjs','authored-profiles/receiving/plc-bounds.mjs','authored-profiles/receiving/plc.mjs','neutral/index.mjs','neutral/rich.mjs','src/core/bundle-engine.mjs','src/core/content-engine.mjs','src/core/content-schema.neutral.mjs','src/core/plc-projection.mjs','src/core/projection-kit.mjs','src/core/providers.mjs'];
 for(const file of AUTHORED_PROFILES_RUNTIME){const to=path.join(out,releasePath,'vendor','authored-profiles',file);await mkdir(path.dirname(to),{recursive:true});await cp(path.join('vendor','authored-profiles',file),to);}
+const RESOURCE_PROFILE_RUNTIME = ['LICENSE','contracts/resource-profiles/0.1.0-draft.7/validate.mjs'];
+for (const file of RESOURCE_PROFILE_RUNTIME) {
+ const source = path.join('vendor','resource-profiles-validator',file);
+ const to = path.join(out,releasePath,source);
+ await mkdir(path.dirname(to),{recursive:true});
+ await cp(source,to);
+}
 // Both branch builds start from the pinned production runtime. Dev overlays it below.
 const productionNative=JSON.parse(await readFile('runtime/providers/production-runtime.json','utf8'));
 if(productionNative.developmentDiagnostics!==false)throw new Error('Production runtime must exclude development instrumentation');

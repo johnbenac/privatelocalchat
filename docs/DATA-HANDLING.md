@@ -70,7 +70,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `user` | what the person wrote or chose to keep (chats, drafts, memory, documents, API keys): goes into the vault |
 | `vault` | the encrypted store itself: nothing in it is readable without the passphrase |
 
-**Keys in local and session storage (39)**
+**Keys in local and session storage (40)**
 
 | Key | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
@@ -102,6 +102,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.presentations.v1` | local storage | `user` | the look (layout, palette, pictures) a person chose to keep for a preset, one record per preset id | 1 | v0.74.0 |
 | `plc.presets.v1` | local storage | `user` | the person's own prompt presets | 1 | v0.8.0 |
 | `plc.privateGguf.v1` | local storage | `setting` | locally verified manifest for the registered private GGUF model | 1 | unreleased |
+| `plc.privateGguf.v2` | local storage | `setting` | verified owner GGUF registration with pinned terms acceptance | 2 | unreleased |
 | `plc.shell.collapsed` | local storage | `plain` | side panel open or closed | 1 | v0.15.0 |
 | `plc.shell.pins.v1` | local storage | `user` | pinned items; may name chats | 1 | v0.15.0 |
 | `plc.speechInputUnusable` | local storage | `plain` | this browser's speech input did not work | 1 | v0.11.0 |
@@ -319,7 +320,7 @@ A host named in the source is not a host the app contacts: the provider list and
 | `www.w3.org` | `brand/favicon.svg`, `brand/mark-dark.svg`, `brand/mark-light.svg`, `brand/wordmark-dark.svg`, `brand/wordmark-light.svg`, `chat/call/call.mjs`, `chat/icons.mjs`, `chat/lock/lock.mjs`, `chat/lock/padlock.mjs`, `index.html` |
 | `z.ai` | `chat/provider/endpoint-options.mjs` |
 
-**Hosts named only inside vendored libraries (22)**
+**Hosts named only inside vendored libraries (23)**
 
 | Host | Files that name it |
 | --- | --- |
@@ -332,6 +333,7 @@ A host named in the source is not a host the app contacts: the provider list and
 | `gist.github.com` | `chat/vendor/embedding/worker.js` |
 | `github.com` | `chat/vendor/embedding/worker.js`, `chat/vendor/voice/worker-kokoro.js`, `chat/vendor/voice/worker.js`, `runtime/providers/vendor/noble-hashes/2.4.0/provenance.json`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js`, `runtime/providers/vendor/wllama/v1q/wllama.js` |
 | `huggingface.co` | `chat/vendor/embedding/worker.js`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js`, `runtime/providers/vendor/wllama/v1q/wllama.js` |
+| `invalid.invalid` | `vendor/resource-profiles-validator/contracts/resource-profiles/0.1.0-draft.7/validate.mjs` |
 | `jackpordi.com` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
 | `localhost` | `runtime/providers/vendor/wllama/v1q/wllama.js` |
 | `ns.adobe.com` | `chat/vendor/pdfjs/pdf.worker.min.mjs` |

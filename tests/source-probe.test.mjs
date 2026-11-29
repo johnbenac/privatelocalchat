@@ -30,3 +30,49 @@ test('a source probe requires a range response and refuses same-size wrong bytes
     },
   }), { code:'cache-corrupt' });
 });
+
+test('a gated artifact requires acceptance before credential access or fetch', async () => {
+  await assert.rejects(probeModelSource(source, {
+    posture,
+    terms:{ gated:true, acceptance:'owner-terms-v1' },
+    acceptedTerms:'owner-terms-old',
+    requestCredential:() => assert.fail('Read the credential before acceptance'),
+    fetcher:() => assert.fail('Sent a request before acceptance'),
+  }), { code:'model-terms-acceptance-required' });
+});
+
+test('accepted terms allow only the selected pinned artifact and exact source credential', async () => {
+  const calls = [];
+  const result = await probeModelSource({...source, credential:true}, {
+    posture,
+    artifact:{ path:'probe.bin', rel:'revision/probe.bin', bytes:3,
+      sha256:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' },
+    terms:{ gated:true, acceptance:'owner-terms-v1' },
+    acceptedTerms:'owner-terms-v1',
+    requestCredential(endpoint) {
+      calls.push(endpoint);
+      return {headers:{Authorization:'Bearer fixture'}};
+    },
+    fetcher(url, options) {
+      calls.push(url);
+      assert.equal(options.headers.get('Authorization'), 'Bearer fixture');
+      assert.equal(options.headers.get('Range'), 'bytes=0-2');
+      assert.equal(options.redirect, 'error');
+      return new Response('abc', {status:206, headers:{'Content-Range':'bytes 0-2/3'}});
+    },
+  });
+  assert.deepEqual(calls, [source.base, source.base + 'revision/probe.bin']);
+  assert.equal(result.bytes, 3);
+});
+
+test('an artifact outside the source path is refused before credential access', async () => {
+  for (const rel of ['../other', '%2e%2e/other', 'revision\\..\\other', 'probe?next=other']) {
+    await assert.rejects(probeModelSource({...source, credential:true}, {
+      posture,
+      artifact:{ path:'probe.bin', rel, bytes:3,
+        sha256:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' },
+      requestCredential:() => assert.fail('Read the credential for an invalid artifact'),
+      fetcher:() => assert.fail('Sent a request for an invalid artifact'),
+    }), {code:'source-artifact-invalid'});
+  }
+});
