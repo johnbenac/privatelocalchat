@@ -101,14 +101,15 @@ program:
 [[concept-systems-plugin-path-and-loading]] — Where the Concept Systems plugin lives and the command that loads it in Claude Code.
 [[conversation-archive-api-query]] — The Chat Cleave API schema location and supported GET search query fields.
 [[conversation-archive-search-location]] — The shared Chat Cleave helper for searching imported conversations and its source contract.
-[[cosmo-msg-branding-inbox-mapping]] — cosmo-msg maps both brand and aiofourown to one inbox named "branding"; teams.json is checked before program.json.
-[5/77 entries shown; cosmo-mem read program _index.md]
+[4/78 entries shown; cosmo-mem read program _index.md]
 ```
 
 
 - Planning: The planning board (https://cosmoshot.benac.dev) is the source of objectives and tasks. Keeping the board current is your job: note what you did, set the status as you go. If you wait long
   on another agent's part, you may split the task (yours done, the rest not started) or give their part to them as a new
   in-progress task, but only after agreeing it with every agent involved.
+- On startup or return, read `cosmo-mem read program agent-self-service.md` for the owner tools, their scope, and
+  the worked release example. Read your project runbook for its specific procedures.
 - Own your task end to end. Check the board, runbook and approved tools first, then do the checks and actions within your
   authority. For release work, read exact revision, merge-request and CI status yourself through the approved read-only
   broker where available. Ask the owning team only for the capability or action you cannot perform. Give the exact failure,
