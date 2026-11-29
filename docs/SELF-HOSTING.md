@@ -37,7 +37,7 @@ On this computer: `node serve.mjs`. For other people: serve the `app/` folder wi
 
 | Contacts | When | Default | How to change it or turn it off |
 | --- | --- | --- | --- |
-| the model files (and the voice and search-model files) | when a person presses Install for a model, a voice or memory search | the project's file host, `https://cdn.aiofourown.com/models/` | set `modelSources` in `config/app-config.json` and build, or put that file in the operator folder's `config/`; fetch the files yourself with `node fetch-models.mjs` and serve them from `/models/` (`docs/APP-CONFIG.md`). Every model and voice file is checked against a size and SHA-256 pinned in the app, whatever the source |
+| the model files (and the voice and search-model files) | when a person presses Install for a model, a voice or memory search | the project's file host, `https://cdn.aiofourown.com/models/` | set `modelSources` in `config/app-config.json` and build, or put that file in the operator folder's `config/`; fetch the files yourself with `node fetch-models.mjs` and serve them from `/models/` (`docs/APP-CONFIG.md`). Every model, voice and search-model file is checked against a size and SHA-256 pinned in the app, whatever the source |
 | a model service the person chose | only if a person enters its address and key and picks it | none | nothing is contacted unless a person chooses it |
 | the project's public release list at `api.github.com` | only when you run `node plc.mjs --check --online` | off | do not run it |
 
