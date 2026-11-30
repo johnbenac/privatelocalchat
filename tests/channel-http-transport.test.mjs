@@ -58,18 +58,24 @@ test('the poll loop asks about tracked messages, passes each reply once with a g
     res.end(lines([{ kind: 'status', messageId: frame.messageId, known: true }, reply('r1', 'first'), ...(n >= 2 ? [reply('r2', 'second')] : [])]));
   });
   try {
-    const t = createHttpTransport({ url: srv.url, pollMs: 20 });
+    // The polls the transport STARTS are counted on the client side: a request already on its way when the subscription closes
+    // reaches the server afterwards (its answer is dropped), so the server's own count cannot say "no more polls".
+    let started = 0;
+    const t = createHttpTransport({ url: srv.url, pollMs: 20, fetch: (...args) => { started++; return globalThis.fetch(...args); } });
     const got = [];
     t.track('m1');
     const sub = t.subscribe({ after: 0 }, (frame, seq) => got.push([frame.delivered, seq]), () => {});
-    await new Promise((r) => setTimeout(r, 300));
+    // wait for what must happen (both replies shown, three polls answered), not for a fixed time: a loaded machine only makes it slower
+    for (let waited = 0; (got.length < 2 || srv.seen.length < 3) && waited < 10000; waited += 10) await new Promise((r) => setTimeout(r, 10));
     sub.close();
+    const startedAtClose = started;
     assert.deepEqual(got, [['first', 1], ['second', 2]], 'each occurrence once, however many polls repeated it');
     assert.ok(srv.seen.length >= 3, 'it kept polling');
     const frames = srv.seen.map((s) => s.frame);
     assert.ok(frames.every((f) => f.kind === 'status-query' && f.messageId === 'm1'), 'it only asks about the message it tracks');
-    const before = srv.seen.length; await new Promise((r) => setTimeout(r, 120));
-    assert.equal(srv.seen.length, before, 'closed: no more polls');
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(started, startedAtClose, 'closed: no more polls are started');
+    assert.deepEqual(got, [['first', 1], ['second', 2]], 'closed: an answer that was already on its way is not passed on');
     const again = []; const sub2 = t.subscribe({ after: 1 }, (frame, seq) => again.push([frame.delivered, seq]), () => {}); sub2.close();
     assert.deepEqual(again, [['second', 2]], 'a resubscription after cursor 1 gets only what came after it');
   } finally { await srv.close(); }
