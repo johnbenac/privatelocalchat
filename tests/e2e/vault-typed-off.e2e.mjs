@@ -12,13 +12,26 @@ const { page } = h;
 const LEDGER = 'plc.encounters.v1', PASSPHRASE = 'correct horse battery staple 542';
 const ready = async () => { await page.waitForSelector('#messageInput'); await page.waitForFunction(() => window.__plcBooted === true && Boolean(window.plcShell), null, { timeout: 20000 }); await page.waitForFunction(() => !document.querySelector('#messageInput').disabled); };
 const settle = async () => { await page.waitForFunction(() => /^(Response complete\.|Response stopped|The response was interrupted)/.test(document.querySelector('#generationStatus').textContent) && !document.querySelector('#stopGeneration').offsetParent, null, { timeout: 30000 }); };
-const send = async (text) => { await page.fill('#messageInput', text); await page.click('#sendBtn'); await settle(); };
+// Right after Send the previous reply's "Response complete." and hidden Stop are still true, so a wait on them alone returns early and the next click can land while the first send is still
+// in flight (the app then rightly ignores it and keeps the text in the composer). Wait for this send's own reply: one more assistant message, no longer streaming (as the mobile suite does).
+const send = async (text) => {
+  const before = await page.locator('.message.assistant').count();
+  await page.fill('#messageInput', text); await page.click('#sendBtn');
+  await page.waitForFunction((n) => { const all = [...document.querySelectorAll('.message.assistant')]; const last = all[all.length - 1]; return all.length > n && last && !last.classList.contains('streaming'); }, before, { timeout: 30000 });
+  await settle();
+};
 const until = async (fn, what, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } throw new Error('timed out waiting for ' + what); };
 const f = (fn, arg) => page.evaluate(fn, arg);
 const threadId = () => page.evaluate(() => window.plcApp.currentThreadId());
 const eventsOf = (id) => f((thread) => window.plcApp.encounters.events(thread), id);
 const plainState = () => f((L) => ({ chats: JSON.parse(localStorage.getItem('chatThreads') || 'null'), ledgerRaw: localStorage.getItem(L), all: JSON.stringify({ ...localStorage }), marker: localStorage.getItem('plc.vault.v1') }), LEDGER);
-const chatMenu = async (text, item) => { await page.locator('#threadList li[data-id]').filter({ hasText: text }).locator('.thread-menu-btn').click(); await page.locator('.thread-menu button', { hasText: item }).click(); };
+// A late save redraws the chat list, which closes an open menu (renderThreadList starts with closeThreadMenu): open it again, as a person would, until the item can be clicked.
+const chatMenu = async (text, item) => {
+  for (let i = 0; ; i++) {
+    await page.locator('#threadList li[data-id]').filter({ hasText: text }).locator('.thread-menu-btn').click();
+    try { await page.locator('.thread-menu button', { hasText: item }).click({ timeout: 3000 }); return; } catch (e) { if (i >= 3) throw e; }
+  }
+};
 const openSecurity = async () => { await page.click('button[aria-label="This device menu"]'); await page.click('.shell-pop-row:has-text("Settings")'); await page.click('.settings-nav-item[data-section="security"]'); await page.click('.set-row:has-text("App lock") button'); };
 const closeSettings = () => page.click('button[aria-label="Close settings"]').catch(() => {});
 const summaryOf = (events) => events.map((e) => (e.content?.text || '') + '|' + e.speaker + '|' + e.state).sort();
@@ -56,6 +69,7 @@ try {
   // 2. while sealed: a second chat that stays, a third that is deleted for good, then reload and unlock
   await page.click('#newChatBtn'); await send('sealed question that stays');
   const keptThread = await threadId();
+  await until(async () => (await eventsOf(keptThread)).filter((e) => e.state === 'final').length >= 2, 'the records of the kept chat right after it was sent');   // its saves are done before the next chat opens
   await page.click('#newChatBtn'); await send('sealed question that is deleted');
   const goneThread = await threadId();
   await until(async () => (await eventsOf(goneThread)).filter((e) => e.state === 'final').length >= 2, 'the records of the chat that will be deleted');
