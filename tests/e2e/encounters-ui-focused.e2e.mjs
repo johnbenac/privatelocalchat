@@ -75,6 +75,9 @@ try{
  // 4. ordinary conversation at the safe maximum event position: durable text once, truthful warning, no restore, no resend
  const t1=await tid();
  await page.evaluate(([L,t])=>{const l=JSON.parse(localStorage.getItem(L));const e=Object.values(l.encounters).find(x=>x.thread===t);e.seq=Number.MAX_SAFE_INTEGER;localStorage.setItem(L,JSON.stringify(l));},[LEDGER,t1]);
+ // this edit is made outside the app, so it is not the last state the app's durable coordination record (IndexedDB plc-encounters-coord) acknowledged and the next save is refused as a stale view;
+ // a synthetic fixture says so by dropping that record, and the next hold trusts the view once (chat/encounters/coordination.mjs, standInFor/resetStandIn is the Node twin)
+ await page.evaluate(()=>new Promise((res,rej)=>{const o=indexedDB.open('plc-encounters-coord');o.onerror=()=>rej(o.error);o.onsuccess=()=>{const db=o.result;if(!db.objectStoreNames.contains('state')){db.close();res();return;}const t=db.transaction('state','readwrite');t.objectStore('state').delete('main');t.oncomplete=()=>{db.close();res();};t.onerror=()=>rej(t.error);};}));
  await page.reload();await ready();
  await page.fill('#messageInput','max seq text');await page.click('#sendBtn');
  await until(async()=>/Saved, but not fully recorded/.test(await toast()),'the partial attribution warning is visible');
