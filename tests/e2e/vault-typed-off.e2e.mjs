@@ -69,7 +69,9 @@ try {
   await page.reload();
   await page.waitForSelector('#lockScreen', { state: 'visible', timeout: 20000 }); await page.fill('#unlockPass', PASSPHRASE); await page.press('#unlockPass', 'Enter'); await page.waitForSelector('#lockScreen', { state: 'hidden', timeout: 30000 });
   await ready();
-  const sealedBefore = { plain: summaryOf(await eventsOf(plainThread)), kept: summaryOf(await eventsOf(keptThread)) };
+  // the records are read from the vault after unlock: wait for them like the person's screen does, never read them in the first instant
+  const settled = async (id) => until(async () => { const e = await eventsOf(id); return e.filter((x) => x.state === 'final').length >= 2 ? e : null; }, 'the sealed records of a chat after unlock');
+  const sealedBefore = { plain: summaryOf(await settled(plainThread)), kept: summaryOf(await settled(keptThread)) };
   assert(sealedBefore.plain.length >= 2 && sealedBefore.kept.length >= 2, 'both surviving chats have their records while sealed: ' + JSON.stringify(sealedBefore));
   const sealedPlain = await plainState();
   assert(!sealedPlain.all.includes('sealed question that stays') && !sealedPlain.ledgerRaw, 'while sealed nothing of the chats or the ledger is in plain storage');
