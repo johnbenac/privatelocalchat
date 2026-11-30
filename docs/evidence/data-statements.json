@@ -345,6 +345,17 @@
       "verified": "true"
     },
     {
+      "id": "lock.turn-off-records",
+      "kind": "ui-note",
+      "file": "chat/lock/lock.mjs",
+      "pieces": [
+        "That includes the records of who said what in your conversations, which are written back as ordinary unencrypted records."
+      ],
+      "section": "3",
+      "says": "Turning encryption off also writes the records of who said what in each conversation back as ordinary unencrypted records, like the chats themselves.",
+      "verified": "true"
+    },
+    {
       "id": "documents.not-uploaded",
       "kind": "ui-note",
       "file": "chat/documents/documents-ui.mjs",

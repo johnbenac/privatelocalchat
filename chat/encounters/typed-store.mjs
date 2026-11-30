@@ -95,7 +95,8 @@ export function createTypedEncounterStore({ vault, store, ledgerBlocked }) {
     return cachedView;
   }
 
-  async function critical(run) {
+  // options.allowDisable: only the turning-off conversion (T542) runs inside the vault's own turning-off transition; every other typed write is refused while it runs.
+  async function critical(run, { allowDisable = false } = {}) {
     return store.critical(async () => {
       if (ledgerBlocked()) return refused('newer', 'The saved conversation records were made by a newer version and have been left as they are.');
       try {
@@ -149,8 +150,11 @@ export function createTypedEncounterStore({ vault, store, ledgerBlocked }) {
             read: () => ({ ok: true, ledger: materialize(projected) }),
             threads: projected.threads,
             write,
+            // T542: write the plain ledger text for turning the vault off, read it back, and take it out again if the turning-off fails (see chat/vault/vault-store.mjs)
+            convertForOff: (text) => scope.convertLedgerForOff(text),
+            undoConvertForOff: (text) => scope.undoLedgerForOff(text),
           });
-        });
+        }, { allowDisable });
       } catch (error) {
         return refused(error?.code || 'encrypted-storage', error?.message || 'The encrypted conversation records could not be accessed.');
       }

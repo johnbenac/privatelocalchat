@@ -113,6 +113,37 @@ export function createEncounters(host) {
     if (result.error) throw result.error;
     return result.value;
   }
+  // Sorted-key text, so two ledgers are compared by what they hold and not by the order their keys were written in.
+  const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((key) => [key, x[key]])) : x));
+  /**
+   * Turning the vault OFF while typed records exist (T542): the records are written back into the plain ledger (plc.encounters.v1) in one step, under the conversation lock and the vault's
+   * writer lease, read back from the raw storage and compared with what the typed records hold, and only then does `run` (the rest of the turning-off: chats, documents, removing the vault)
+   * go on. Refuses, changing nothing, when a typed operation is pending or cannot be settled, the index is unreadable, a plain ledger already there differs, a newer version wrote the records, or
+   * the lease or session is gone. If `run` fails, the plain ledger written here is taken out again, so the typed records stay the only copy. Chats deleted while sealed are not in the typed
+   * records and so are never written back. The only thing reported is counts (host.onTypedOff), never text or ids.
+   */
+  async function withTypedRecordsOff(run) {
+    if (!typed || !host.vaultOn()) return run();
+    const fail = (r) => Object.assign(new Error((r.message || 'The encrypted conversation records could not be opened.') + (/nothing was changed/i.test(r.message || '') ? '' : ' Encryption was not turned off and nothing was changed.')), { code: r.code || 'typed-records' });
+    const result = await typed.critical(async (tx) => {
+      const read = tx.read();
+      if (!read.ok) return read;
+      const text = JSON.stringify(read.ledger), parsed = parseLedger(text);
+      if (!parsed.ok || canon(parsed.ledger) !== canon(read.ledger)) return { ok: false, code: 'invalid-plan', message: 'The conversation records could not be prepared for writing back.' };
+      tx.convertForOff(text);
+      try {
+        const value = await run();
+        try { host.onTypedOff?.({ encounters: Object.keys(read.ledger.encounters).length, participants: Object.keys(read.ledger.participants).length, events: Object.keys(read.ledger.events).length }); } catch { /* a listener must not stop turning encryption off */ }
+        return { ok: true, value };
+      } catch (error) {
+        tx.undoConvertForOff(text);
+        return { ok: true, error };
+      }
+    }, { allowDisable: true });
+    if (!result.ok) throw fail(result);
+    if (result.error) throw result.error;
+    return result.value;
+  }
   async function init(raw) {
     const r = commit.init(raw);        // `raw`: the very text the host just read and showed; the baseline is that, not a second read
     // an interrupted earlier commit (a tab killed between the two stores) is finished here, in the lock, before this tab shows or records anything more
@@ -220,5 +251,5 @@ export function createEncounters(host) {
     ledgerState: () => { const s = snapshot(); return { ok: s.ok, code: s.code || null, epoch: s.ledger.epoch }; },
     lastResult: () => commit.lastResult(),
   };
-  return { saveThreads, prepare, withPlainVaultSource, init, clearAll, markImported: commit.markImported, markBranch: commit.markBranch, unmarkImported: commit.unmarkImported, unmarkBranch: commit.unmarkBranch, attribution, project, facade, commit, store, snapshot };
+  return { saveThreads, prepare, withPlainVaultSource, withTypedRecordsOff, init, clearAll, markImported: commit.markImported, markBranch: commit.markBranch, unmarkImported: commit.unmarkImported, unmarkBranch: commit.unmarkBranch, attribution, project, facade, commit, store, snapshot };
 }

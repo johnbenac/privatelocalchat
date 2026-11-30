@@ -232,7 +232,7 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
       } },
       { label: 'Turn encryption off', danger: true, close: false, run: async d => {
         if (!pc.value) { msg.textContent = 'Type the current passphrase to turn encryption off.'; return; }
-        const sure = await confirmDialog('Turn encryption off?', 'Your chats, documents, memory and settings will be stored in this browser without encryption, readable by anyone with the device.', 'Turn it off', { danger: true });
+        const sure = await confirmDialog('Turn encryption off?', 'Your chats, documents, memory and settings will be stored in this browser without encryption, readable by anyone with the device. That includes the records of who said what in your conversations, which are written back as ordinary unencrypted records.', 'Turn it off', { danger: true });
         if (!sure) return;
         const off = async (options) => { await vault.disable(pc.value, options); lockCfg = null; syncLockUi(); d.close(); showToast('Encryption is off.'); };
         try { msg.textContent = 'Turning off…'; await off(); }

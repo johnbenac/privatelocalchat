@@ -13,7 +13,7 @@ const needExclusive = (app, what) => {
   if (!app.exclusive) throw new VaultError("no-exclusive", "This browser cannot guarantee that only this tab is changing the encrypted vault (no Web Locks), so " + what + " is not done here. Your saved data is untouched.");
 };
 
-export function createVaultControl({ app, adapter = null, realLocal = globalThis.localStorage, realSession = globalThis.sessionStorage, docs, events = null, reload = () => location.reload(), iterations = DEFAULT_ITERATIONS, dropDocsDb = defaultDropDocsDb, now = () => Date.now(), locks = undefined, withPlainChatSource = (run) => run(), prepareEncryptedChats = null } = {}) {
+export function createVaultControl({ app, adapter = null, realLocal = globalThis.localStorage, realSession = globalThis.sessionStorage, docs, events = null, reload = () => location.reload(), iterations = DEFAULT_ITERATIONS, dropDocsDb = defaultDropDocsDb, now = () => Date.now(), locks = undefined, withPlainChatSource = (run) => run(), prepareEncryptedChats = null, withTypedChatsOff = (run) => run() } = {}) {
   const store = () => (adapter ||= createIndexedDbAdapter());
   // One claim attempt. A page that just gave the lock back, or a read-only page's temporary waiter request, can hold it for an instant, so a refusal is tried again a few times before it is believed.
   const claimOnce = async () => {
@@ -141,51 +141,56 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
         await createVault({ adapter: store() }).unlock(passphrase).then((s) => s.lock()); // throws bad-passphrase
         current();
         await app.flush(); current();
-        if (fence.session.typedHold) throw new VaultError("typed-hold", "Encryption stays on while there are encrypted conversation records. Keep the vault on to preserve them.");
-        // Writing the encrypted values back overwrites the plain copy. A raw value EQUAL to the stored one is simply replaced by the newer live one. A raw value that DIFFERS is never replaced
-        // by default, whatever the key is called (there is no key-name exception: nothing here knows why a differing copy exists, and it could be the only record of something the person
-        // wrote). Only the separate explicit choice replaces those, naming exactly the text that was seen. Everything else that restoring would overwrite is kept and refuses: a newer-format
-        // value, an unreadable list, and any raw value that changed after it was checked.
-        const entries = await inspectPlaintext({ session: fence.session, adapter: store(), realLocal, realSession }); current();
-        const allow = { local: {}, session: {} };
-        for (const e of entries) if (e.status === "equal" || (replaceDiffering && e.status === "conflict")) allow[e.kind][e.key] = e.raw;
-        // documents: read until what was read is what the vault holds now (a document saved during the wait must not be lost)
-        let documents = null;
-        for (let attempt = 0; attempt < 4 && !documents; attempt++) {
-          const read = app.docsBackend ? await app.docsBackend.all() : []; current();
-          await app.flush(); current();
-          const live = fence.session.state.docs, same = read.length === live.size && read.every((d) => JSON.stringify(live.get(String(d.id))) === JSON.stringify(d));
-          if (same) documents = read;
-        }
-        if (!documents) throw new VaultError("busy", "Documents kept changing, so encryption was not turned off. Try again.");
-        // From here to the detach nothing is awaited: the raw values are compared again NOW, and nothing is written unless every one of them is still what was checked.
-        current();
-        let blockedNow = [];
-        try { const keys = []; for (let i = 0; i < realLocal.length; i++) keys.push(realLocal.key(i)); blockedNow = findNewer({ registry: parseRegistry(realLocal.getItem(REGISTRY_KEY)), storedKeys: keys }).blocked; } catch { /* unreadable storage: nothing newer is known */ }
-        const snapshot = app.snapshot();
-        restorePlaintext(snapshot, realLocal, realSession, { allow, blocked: blockedNow }); // throws conflict with the keys, writing nothing
-        app.detach();
-        // Our own detach changed the lifecycle counter, so the fence captured at the start can never hold again. Note the counter that THIS detach produced and require it to stay: if anything
-        // attached a session while a document was being written (a replacement), this action stops before it clears the replacement's vault or its marker.
-        const detachedEpoch = app.epoch, stillOurs = () => !app.active && app.epoch === detachedEpoch;
-        const afterDetach = () => { if (!stillOurs()) throw changed(); };
-        try {
-          for (const d of documents) { await docs.put(d); afterDetach(); }
-          afterDetach();
-          await store().clear({ guard: stillOurs }); // checked again by the adapter after ITS open / at its transaction's activity
-          afterDetach();
-          try { realLocal.removeItem(VAULT_MARKER); } catch { /* ignore */ }
-        } catch (error) {
-          // The vault is not off: do not leave the page treating a protected origin as plain. If nothing replaced us, the stored vault is still there and our lock is still ours, the SAME session is
-          // attached again with the SAME handle. What was already written (the plain copies, any documents) is not rolled back, and a replacement session is never touched.
-          if (stillOurs() && lease?.owned && !fence.session.locked) {
-            let header = null; try { header = await store().readHeader(); } catch { header = null; }
-            if (header && stillOurs()) app.attach(fence.session, { writer: true, lease, adapter: store() });
+        // Typed conversation records (T542): they are written back into the plain ledger first, in one verified step (chat/encounters/encounters.mjs withTypedRecordsOff), and only that exact converted
+        // state lets the rest of this action go on. Without the wrapper, or when the conversion did not happen, the hold still refuses and nothing is changed.
+        const rest = async () => {
+          if (fence.session.typedHold && !app.typedOffReady) throw new VaultError("typed-hold", "Encryption stays on while there are encrypted conversation records. Keep the vault on to preserve them.");
+          // Writing the encrypted values back overwrites the plain copy. A raw value EQUAL to the stored one is simply replaced by the newer live one. A raw value that DIFFERS is never replaced
+          // by default, whatever the key is called (there is no key-name exception: nothing here knows why a differing copy exists, and it could be the only record of something the person
+          // wrote). Only the separate explicit choice replaces those, naming exactly the text that was seen. Everything else that restoring would overwrite is kept and refuses: a newer-format
+          // value, an unreadable list, and any raw value that changed after it was checked.
+          const entries = await inspectPlaintext({ session: fence.session, adapter: store(), realLocal, realSession }); current();
+          const allow = { local: {}, session: {} };
+          for (const e of entries) if (e.status === "equal" || (replaceDiffering && e.status === "conflict")) allow[e.kind][e.key] = e.raw;
+          // documents: read until what was read is what the vault holds now (a document saved during the wait must not be lost)
+          let documents = null;
+          for (let attempt = 0; attempt < 4 && !documents; attempt++) {
+            const read = app.docsBackend ? await app.docsBackend.all() : []; current();
+            await app.flush(); current();
+            const live = fence.session.state.docs, same = read.length === live.size && read.every((d) => JSON.stringify(live.get(String(d.id))) === JSON.stringify(d));
+            if (same) documents = read;
           }
-          throw error;
-        }
-        // Everything is durable and the epoch is still ours: now, and only now, give back this page's own writer lock, and wait until it is physically free (another page can take it at once).
-        if (lease) await lease.release();
+          if (!documents) throw new VaultError("busy", "Documents kept changing, so encryption was not turned off. Try again.");
+          // From here to the detach nothing is awaited: the raw values are compared again NOW, and nothing is written unless every one of them is still what was checked.
+          current();
+          let blockedNow = [];
+          try { const keys = []; for (let i = 0; i < realLocal.length; i++) keys.push(realLocal.key(i)); blockedNow = findNewer({ registry: parseRegistry(realLocal.getItem(REGISTRY_KEY)), storedKeys: keys }).blocked; } catch { /* unreadable storage: nothing newer is known */ }
+          const snapshot = app.snapshot();
+          restorePlaintext(snapshot, realLocal, realSession, { allow, blocked: blockedNow }); // throws conflict with the keys, writing nothing
+          app.detach();
+          // Our own detach changed the lifecycle counter, so the fence captured at the start can never hold again. Note the counter that THIS detach produced and require it to stay: if anything
+          // attached a session while a document was being written (a replacement), this action stops before it clears the replacement's vault or its marker.
+          const detachedEpoch = app.epoch, stillOurs = () => !app.active && app.epoch === detachedEpoch;
+          const afterDetach = () => { if (!stillOurs()) throw changed(); };
+          try {
+            for (const d of documents) { await docs.put(d); afterDetach(); }
+            afterDetach();
+            await store().clear({ guard: stillOurs }); // checked again by the adapter after ITS open / at its transaction's activity
+            afterDetach();
+            try { realLocal.removeItem(VAULT_MARKER); } catch { /* ignore */ }
+          } catch (error) {
+            // The vault is not off: do not leave the page treating a protected origin as plain. If nothing replaced us, the stored vault is still there and our lock is still ours, the SAME session is
+            // attached again with the SAME handle. What was already written (the plain copies, any documents) is not rolled back, and a replacement session is never touched.
+            if (stillOurs() && lease?.owned && !fence.session.locked) {
+              let header = null; try { header = await store().readHeader(); } catch { header = null; }
+              if (header && stillOurs()) app.attach(fence.session, { writer: true, lease, adapter: store() });
+            }
+            throw error;
+          }
+          // Everything is durable and the epoch is still ours: now, and only now, give back this page's own writer lock, and wait until it is physically free (another page can take it at once).
+          if (lease) await lease.release();
+        };
+        if (fence.session.typedHold) await withTypedChatsOff(rest); else await rest();
         emit("vault:locked", { off: true });
       });
     },

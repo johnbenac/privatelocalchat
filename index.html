@@ -984,7 +984,7 @@
       const { loadCrypto, passField, buildBackup, askPassphrase, restoreExtras } = backups;
 
       // ---- app lock and the not-locked reminder (chat/lock/lock.mjs) ----
-      const vaultControl = createVaultControl({ app: vaultApp, docs: vaultDocs, events, withPlainChatSource: encounters.withPlainVaultSource, prepareEncryptedChats: encounters.prepare });
+      const vaultControl = createVaultControl({ app: vaultApp, docs: vaultDocs, events, withPlainChatSource: encounters.withPlainVaultSource, prepareEncryptedChats: encounters.prepare, withTypedChatsOff: encounters.withTypedRecordsOff });
       const lock = createLock({
         vault: vaultControl, busy: () => generationBusy, el, createEmoji, readJson, writeJson, openAppDialog, confirmDialog, showToast, loadCrypto, passField,
         focusComposer: options => messageInput.focus(options),

@@ -8,7 +8,7 @@
 // `bootVault()` runs first in every entry point: if a vault exists it shows the unlock screen and resolves once the person is in.
 
 import { KEY_CLASSES, isVaulted } from "./key-classes.mjs";
-import { createVault, VaultError, SEMANTIC_FORMAT } from "./vault.mjs";
+import { createVault, VaultError, SEMANTIC_FORMAT, INDEX_KEY } from "./vault.mjs";
 import { createIndexedDbAdapter } from "./vault-db.mjs";
 import { createCompactionScheduler } from "./compaction-scheduler.mjs";
 import { REGISTRY_KEY, parseRegistry, findNewer, stampedRegistry } from "./data-formats.mjs";
@@ -53,6 +53,7 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
   let lease = null;                      // the claimWriter handle attached with the session (its live ownership decides `exclusive`)
   let epoch = 0;                      // bumped by every attach and detach: a multi-await action captured (session, epoch) and refuses once either changed, even if the same session is attached again
   let inFlight = null;                   // the one scoped transition (retry, cleanup, turning off) that may run at a time on this page: { kind, promise }
+  let offProof = null;                   // turning off with typed encounter records: { session, index, text } = the plain ledger THIS page wrote and read back for exactly this typed state (T542: the typed index record at that moment); snapshot() accepts the typed hold only for it
   const memoryOnly = new Set();          // keys not stored at all (API keys when "remember" is off)
   const blocked = new Set();             // keys whose stored data comes from a newer version: still readable, never written or removed (chat/vault/data-formats.mjs)
   const refuse = (key) => { if (!blocked.has(key)) return false; try { onBlockedWrite(key); } catch { /* a listener must not stop the page */ } return true; };
@@ -103,13 +104,15 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
   // The chat content of a projection: everything but the base reference. Equal content means the stored chats and their records are what a plan was made from.
   const chatContent = ({ base, ...rest }) => JSON.stringify(rest);
   const sameChatContent = (a, b) => chatContent(a) === chatContent(b);
+  const offReady = () => { try { return Boolean(offProof && session && offProof.session === session && !session.locked && session.state.kv.get(INDEX_KEY) === offProof.index && session.typedHold !== "pending" && realLocal.getItem(LEGACY_EN) === offProof.text); } catch { return false; } };
 
   // The encounter controller already holds the conversation Web Lock. Capture the
   // vault's separate writer lease and attached session for every durable step.
-  async function withChatProjection(run) {
+  // `allowDisable` is for the ONE caller that runs inside the turning-off transition itself (the typed-to-plain conversion, T542): every other typed write is refused while the vault is being turned off.
+  async function withChatProjection(run, { allowDisable = false } = {}) {
     const fence = { session, epoch }, owner = lease;
     const guard = () => Boolean(fence.session && session === fence.session && epoch === fence.epoch && !session.locked &&
-      !readOnly && lease === owner && owner?.owned === true && owner?.supported === true && inFlight?.kind !== "disable" &&
+      !readOnly && lease === owner && owner?.owned === true && owner?.supported === true && (allowDisable || inFlight?.kind !== "disable") &&
       !blocked.has(THREADS) && !held.has(THREADS));
     if (!guard()) throw sessionChanged();
     await flush();
@@ -141,6 +144,33 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
           recovery.heldValues?.delete(LEGACY_EN);
         }
         return true;
+      },
+      /**
+       * Turning the vault off with typed records (T542): write the plain ledger text to the raw storage, read it back, and remember that exactly THIS typed state (session, sequence number)
+       * has its plain copy. Refuses, changing nothing, when a raw ledger is already there and differs, when the key is blocked by a newer version, when the write does not read back, or when
+       * the authority is gone. A later typed write (the typed index record changes) or a changed raw value makes the proof void; a write to anything else (a setting, a document) does not, so snapshot() refuses again.
+       */
+      convertLedgerForOff(text) {
+        if (typeof text !== "string" || !text) throw new VaultError("invalid-plan", "The conversation records could not be prepared, so encryption was not turned off.");
+        if (!guard()) throw sessionChanged();
+        if (blocked.has(LEGACY_EN)) throw new VaultError("newer", "The saved conversation records were made by a newer version of the app, so encryption was not turned off and nothing was changed.");
+        const present = realLocal.getItem(LEGACY_EN);
+        if (present !== null && present !== text) throw new VaultError("legacy-source-changed", "Unencrypted conversation records already exist here and differ from the encrypted ones. They were kept, encryption was not turned off and nothing was changed.");
+        try { realLocal.setItem(LEGACY_EN, text); }
+        catch { throw new VaultError("write-failed", "The conversation records could not be written back (storage may be full), so encryption was not turned off and nothing was changed."); }
+        if (realLocal.getItem(LEGACY_EN) !== text) {
+          try { realLocal.removeItem(LEGACY_EN); } catch { /* the check below is what matters */ }
+          throw new VaultError("write-failed", "The conversation records could not be confirmed after writing them back, so encryption was not turned off and nothing was changed.");
+        }
+        if (!guard()) { try { if (realLocal.getItem(LEGACY_EN) === text) realLocal.removeItem(LEGACY_EN); } catch { /* best effort */ } throw sessionChanged(); }
+        offProof = { session: current, index: current.state.kv.get(INDEX_KEY), text };
+        return true;
+      },
+      /** Take the plain ledger back out again (the turning-off failed after the conversion): only the exact text this page wrote, and only while it is still there. */
+      undoLedgerForOff(text) {
+        offProof = null;
+        try { if (typeof text === "string" && realLocal.getItem(LEGACY_EN) === text) { realLocal.removeItem(LEGACY_EN); return realLocal.getItem(LEGACY_EN) === null; } } catch { /* the caller reports it */ }
+        return false;
       },
       async commit(plan, sourceGuard = () => true) {
         const guardedSource = () => guard() && sourceGuard() === true;
@@ -267,11 +297,13 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
     onChange("*");
     try { onAttach(); } catch { /* a listener must not stop the page */ }
   }
-  function detach() { try { onDetach(); } catch { /* a listener must not stop the page */ } epoch++; exclusive = false; lease = null; session = null; docsBackend = null; _adapter = null; held.clear(); heldValue.clear(); recovery = null; mirror.local.clear(); mirror.session.clear(); threadsById.clear(); threadJson.clear(); order = []; threadsCache = null; memoryOnly.clear(); }
+  function detach() { try { onDetach(); } catch { /* a listener must not stop the page */ } epoch++; exclusive = false; lease = null; session = null; docsBackend = null; _adapter = null; held.clear(); heldValue.clear(); recovery = null; mirror.local.clear(); mirror.session.clear(); threadsById.clear(); threadJson.clear(); order = []; threadsCache = null; memoryOnly.clear(); offProof = null; }
 
   return {
     local, session: sessionStore, attach, detach, flush, withChatProjection,
     get active() { return Boolean(session); },
+    /** True only while the plain ledger written for turning off (T542) still matches exactly this typed state: same session, the typed index record unchanged, the raw text unchanged. */
+    get typedOffReady() { return offReady(); },
     get protected() {
       try { return Boolean(session || realLocal.getItem(VAULT_MARKER)); }
       catch { return true; }
@@ -350,7 +382,7 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
     },
     /** Everything vaulted, as the plain storage would hold it (for turning the vault off, a check after migrating, or a backup). */
     snapshot() {
-      if (session?.typedHold) throw new VaultError("typed-hold", "Typed encounters exist (or an operation is pending), so this snapshot is refused. Use the typed projection.");
+      if (session?.typedHold && !offReady()) throw new VaultError("typed-hold", "Typed encounters exist (or an operation is pending), so this snapshot is refused. Use the typed projection.");
       const out = { local: {}, session: {} };
       for (const kind of ["local", "session"]) for (const [k, v] of mirror[kind]) out[kind][k] = v;
       if (threadsById.size || order.length) out.local[THREADS] = threadsJson();
