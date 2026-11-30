@@ -1,0 +1,120 @@
+// T542 in the real app: turning encryption OFF while encrypted conversation records exist writes them back as the plain ledger (docs/ENCOUNTERS.md), in real Chromium on the built app.
+// A person's whole path with visible controls only: chats before encryption, encryption on, more chats and a permanent delete while sealed, reload and unlock, then "Turn encryption off";
+// the plain storage then holds the chats and the records (the deleted chat's text nowhere), the app keeps saving in plain mode with no refusal, a reload needs no passphrase, and the same
+// cycle (on again, off again) gives the same records back. SCOPE: the answering model is the suite's fake provider (tests/e2e/fake-api.mjs): it qualifies the record pathways, not a real model.
+// NOT covered here (unit level only, tests/vault-typed-off.test.mjs): every refusal and the rollback after a failure, and crashes between the steps: a browser cannot kill itself at an exact step.
+//   node scripts/e2e.mjs vault-typed-off
+import { launch, assert } from './harness.mjs';
+import { newProfileDir } from './profile-root.mjs';
+const ok = (n) => console.log('PASS ' + n);
+const h = await launch({ port: 18551, profileDir: newProfileDir('vault-typed-off') });
+const { page } = h;
+const LEDGER = 'plc.encounters.v1', PASSPHRASE = 'correct horse battery staple 542';
+const ready = async () => { await page.waitForSelector('#messageInput'); await page.waitForFunction(() => window.__plcBooted === true && Boolean(window.plcShell), null, { timeout: 20000 }); await page.waitForFunction(() => !document.querySelector('#messageInput').disabled); };
+const settle = async () => { await page.waitForFunction(() => /^(Response complete\.|Response stopped|The response was interrupted)/.test(document.querySelector('#generationStatus').textContent) && !document.querySelector('#stopGeneration').offsetParent, null, { timeout: 30000 }); };
+const send = async (text) => { await page.fill('#messageInput', text); await page.click('#sendBtn'); await settle(); };
+const until = async (fn, what, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } throw new Error('timed out waiting for ' + what); };
+const f = (fn, arg) => page.evaluate(fn, arg);
+const threadId = () => page.evaluate(() => window.plcApp.currentThreadId());
+const eventsOf = (id) => f((thread) => window.plcApp.encounters.events(thread), id);
+const plainState = () => f((L) => ({ chats: JSON.parse(localStorage.getItem('chatThreads') || 'null'), ledgerRaw: localStorage.getItem(L), all: JSON.stringify({ ...localStorage }), marker: localStorage.getItem('plc.vault.v1') }), LEDGER);
+const chatMenu = async (text, item) => { await page.locator('#threadList li[data-id]').filter({ hasText: text }).locator('.thread-menu-btn').click(); await page.locator('.thread-menu button', { hasText: item }).click(); };
+const openSecurity = async () => { await page.click('button[aria-label="This device menu"]'); await page.click('.shell-pop-row:has-text("Settings")'); await page.click('.settings-nav-item[data-section="security"]'); await page.click('.set-row:has-text("App lock") button'); };
+const closeSettings = () => page.click('button[aria-label="Close settings"]').catch(() => {});
+const summaryOf = (events) => events.map((e) => (e.content?.text || '') + '|' + e.speaker + '|' + e.state).sort();
+const turnOn = async () => {
+  await openSecurity();
+  await page.check('#lockEncrypt'); await page.fill('#lockNew1', PASSPHRASE); await page.fill('#lockNew2', PASSPHRASE); await page.click('.app-dialog button:has-text("Lock the app")');
+  const cleanup = page.locator('.app-dialog:has-text("Remove the unencrypted copy")');
+  await cleanup.waitFor({ timeout: 30000 }); await cleanup.getByRole('button', { name: 'Remove it', exact: true }).click();
+  await page.waitForFunction((L) => !localStorage.getItem('chatThreads') && !localStorage.getItem(L), LEDGER, { timeout: 20000 });
+  await closeSettings();
+};
+const turnOff = async () => {
+  await openSecurity();
+  await page.fill('#lockCurrent', PASSPHRASE);
+  await page.click('.app-dialog button:has-text("Turn encryption off")');
+  const sure = page.locator('.app-dialog:has-text("Turn encryption off?")');
+  await sure.waitFor({ timeout: 10000 });
+  const said = await sure.innerText();
+  assert(/records of who said what/.test(said), 'the confirmation says the records of who said what come back unencrypted: ' + said.slice(0, 300));
+  await sure.getByRole('button', { name: 'Turn it off', exact: true }).click();
+  await page.waitForFunction(() => !localStorage.getItem('plc.vault.v1'), null, { timeout: 60000 });
+  await page.locator('.app-dialog:has-text("Turn encryption off?")').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+  await closeSettings();
+};
+try {
+  await ready();
+
+  // 1. a chat before encryption, then encryption on
+  await page.click('#newChatBtn'); await send('before encryption question');
+  const plainThread = await threadId();
+  await until(async () => (await eventsOf(plainThread)).filter((e) => e.state === 'final').length >= 2, 'the plain records of the first chat');
+  await turnOn();
+  await until(async () => (await eventsOf(plainThread)).length >= 2, 'the first chat records after the move into the vault');
+
+  // 2. while sealed: a second chat that stays, a third that is deleted for good, then reload and unlock
+  await page.click('#newChatBtn'); await send('sealed question that stays');
+  const keptThread = await threadId();
+  await page.click('#newChatBtn'); await send('sealed question that is deleted');
+  const goneThread = await threadId();
+  await until(async () => (await eventsOf(goneThread)).filter((e) => e.state === 'final').length >= 2, 'the records of the chat that will be deleted');
+  await chatMenu('sealed question that is deleted', 'Delete');
+  await page.click('button[aria-label="This device menu"]'); await page.click('.shell-pop-row:has-text("Settings")'); await page.click('.settings-nav-item[data-section="data"]');
+  await page.click('.set-row:has-text("Recently deleted") button');
+  await chatMenu('sealed question that is deleted', 'Delete permanently');
+  await page.locator('.app-dialog').getByRole('button', { name: 'Delete permanently', exact: true }).click();
+  await until(async () => !(await eventsOf(goneThread)).length, 'the deleted chat loses its records');
+  await closeSettings();
+  await page.reload();
+  await page.waitForSelector('#lockScreen', { state: 'visible', timeout: 20000 }); await page.fill('#unlockPass', PASSPHRASE); await page.press('#unlockPass', 'Enter'); await page.waitForSelector('#lockScreen', { state: 'hidden', timeout: 30000 });
+  await ready();
+  const sealedBefore = { plain: summaryOf(await eventsOf(plainThread)), kept: summaryOf(await eventsOf(keptThread)) };
+  assert(sealedBefore.plain.length >= 2 && sealedBefore.kept.length >= 2, 'both surviving chats have their records while sealed: ' + JSON.stringify(sealedBefore));
+  const sealedPlain = await plainState();
+  assert(!sealedPlain.all.includes('sealed question that stays') && !sealedPlain.ledgerRaw, 'while sealed nothing of the chats or the ledger is in plain storage');
+  ok('sealed: chats and records exist only in the vault, one chat deleted for good, reload and unlock');
+
+  // 3. turn encryption off
+  await turnOff();
+  const off = await plainState();
+  assert(off.marker === null, 'the vault marker is gone');
+  assert(off.ledgerRaw, 'the plain ledger was written back');
+  const ids = off.chats.map((t) => t.id).sort();
+  assert(JSON.stringify(ids) === JSON.stringify([plainThread, keptThread].sort()), 'exactly the two surviving chats are plain again: ' + JSON.stringify(ids));
+  assert(!off.all.includes('sealed question that is deleted'), 'nothing of the chat deleted while sealed is written back (chats or ledger)');
+  const ledger = JSON.parse(off.ledgerRaw);
+  assert(Object.values(ledger.events).every((e) => e.encounter !== 'enc:' + goneThread), 'the deleted chat has no records in the plain ledger');
+  const afterOff = { plain: summaryOf(await eventsOf(plainThread)), kept: summaryOf(await eventsOf(keptThread)) };
+  assert(JSON.stringify(afterOff) === JSON.stringify(sealedBefore), 'the records are exactly the ones that were sealed (text, speaker, state): ' + JSON.stringify(afterOff));
+  ok('off: the plain ledger and chats equal what was sealed; the deleted chat is nowhere');
+
+  // 4. the app keeps saving in plain mode, and a reload needs no passphrase
+  await page.click('#newChatBtn'); await send('plain question after turning off');
+  const laterThread = await threadId();
+  await until(async () => (await eventsOf(laterThread)).filter((e) => e.state === 'final').length >= 2, 'plain records of a chat saved after turning off');
+  const saved = await plainState();
+  assert(saved.chats.some((t) => t.id === laterThread) && JSON.parse(saved.ledgerRaw).events && Object.values(JSON.parse(saved.ledgerRaw).events).some((e) => e.content?.text === 'plain question after turning off'), 'the new chat and its records are plain');
+  await page.reload(); await ready();
+  assert((await page.locator('#lockScreen').isVisible().catch(() => false)) === false, 'no lock screen after reload');
+  assert(JSON.stringify(summaryOf(await eventsOf(keptThread))) === JSON.stringify(sealedBefore.kept), 'the records are still there after a reload');
+  ok('plain again: saving works with no refusal, and a reload needs no passphrase');
+
+  // 5. on again, off again: the same records come back
+  await turnOn();
+  const resealed = await until(async () => { const e = summaryOf(await eventsOf(keptThread)); return JSON.stringify(e) === JSON.stringify(sealedBefore.kept) ? e : null; }, 'the records after turning encryption on again');
+  assert(resealed.length >= 2, 'turned on again: the records moved into the vault once more');
+  await turnOff();
+  const again = await plainState();
+  assert(again.ledgerRaw && again.marker === null, 'off again: the plain ledger is there');
+  assert(JSON.stringify(summaryOf(await eventsOf(keptThread))) === JSON.stringify(sealedBefore.kept) && JSON.stringify(summaryOf(await eventsOf(plainThread))) === JSON.stringify(sealedBefore.plain), 'the second round trip gives the same records');
+  ok('round trip: on again and off again give the same records');
+
+  const unexpected = h.errors.filter((e) => !/ResizeObserver|API responded with status 500|network error/.test(e));
+  assert(unexpected.length === 0, 'no unexpected page errors: ' + JSON.stringify(unexpected));
+  console.log('vault-typed-off e2e: ok');
+} catch (e) {
+  console.error(e); console.error(h.errors);
+  console.error('DIALOGS:', await page.evaluate(() => [...document.querySelectorAll('.app-dialog,.toast,#chatNotice')].map((n) => n.className + ': ' + n.textContent.slice(0, 240))).catch(() => ''));
+  process.exitCode = 1;
+} finally { await h.close(); }
