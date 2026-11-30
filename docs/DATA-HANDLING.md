@@ -70,7 +70,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `user` | what the person wrote or chose to keep (chats, drafts, memory, documents, API keys): goes into the vault |
 | `vault` | the encrypted store itself: nothing in it is readable without the passphrase |
 
-**Keys in local and session storage (40)**
+**Keys in local and session storage (41)**
 
 | Key | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
@@ -103,6 +103,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.presets.v1` | local storage | `user` | the person's own prompt presets | 1 | v0.8.0 |
 | `plc.privateGguf.v1` | local storage | `setting` | locally verified manifest for the registered private GGUF model | 1 | unreleased |
 | `plc.privateGguf.v2` | local storage | `setting` | verified owner GGUF registration with pinned terms acceptance | 2 | unreleased |
+| `plc.receiverPolicy.v1` | local storage | `setting` | what a receiving individual may be told: personal items, older lines, kinds of recorded line, and the names reports use; the safe default shares nothing personal | 1 | unreleased |
 | `plc.shell.collapsed` | local storage | `plain` | side panel open or closed | 1 | v0.15.0 |
 | `plc.shell.pins.v1` | local storage | `user` | pinned items; may name chats | 1 | v0.15.0 |
 | `plc.speechInputUnusable` | local storage | `plain` | this browser's speech input did not work | 1 | v0.11.0 |
@@ -233,6 +234,18 @@ Only when the person has set one up ("Talk with a mind", docs/MIND-CONVERSATION.
 - **Through a relay.** One WebSocket to the relay address and channel the person typed (or an operator configured). The app never names a relay. The person's messages and the mind's answers pass through it as one contract frame per message; the relay is built to pass them along without reading or keeping them, which is the relay operator's promise, not something this page can check. A frame over 1 MiB is never sent.
 - **The access token** for a relay is typed by the person, kept for the tab only in session storage (`plc.mind.relayToken.v1`) and presented to the relay as a WebSocket subprotocol. It is never put in an address, in a message, in a saved chat, in a chat history file or in a backup. The channel's address and the relay's address are part of the chat and travel with a chat history file.
 - **Check** in the setup connects once and sends nothing. It connects as the same person, so a conversation open in another tab is stopped by it.
+
+### m. A request made for a receiving individual
+
+Ordinary chat is unchanged. A request made for a receiving individual (a participant of a conversation other than you and the default assistant) is composed on the device by `chat/context/composer.mjs`, before anything is looked up, summarised or sent, and then goes to the provider you chose, like any other request. No screen starts such a request yet; the sender takes it from the app's own code. What it carries is set by your saved sharing choices (Settings, Data controls, "What a receiving individual is told"; `docs/RECEIVER-POLICY.md`):
+
+- the lines of the conversation the individual was meant to hear, as the app recorded them. Older lines with no record of who they were for are left out unless you say otherwise;
+- your memory, your preferences and the chat's instructions only if you switched each one on, and never memory in a temporary chat;
+- the documents the conversation's own messages carried, only when the message that carried them is itself shared with that individual. A document longer than 20,000 characters, a picture, or one that cannot be read is left out and listed as left out in the preview;
+- a character's design and lore only when they belong to that individual;
+- a package report only when its audience names that individual, and a name in a report stands for a participant only through the list you keep in the same place. A name is never marked as checked.
+
+The choices are saved in this browser under `plc.receiverPolicy.v1` like other settings (kept in the vault when it is on). The "show what it would be told" preview shows counts and reasons only, never the text, and sends nothing.
 
 ### Hosts the app's files name
 

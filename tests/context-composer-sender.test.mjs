@@ -165,7 +165,8 @@ test('the sender wiring is the documented one: receiver is an option of runReply
   assert.ok(sender.includes("async function runReply(threadId, { mode = 'new', message = null, receiver = null } = {})"));
   assert.ok(sender.includes('buildInferenceMessages(thread, index, mode, { receiver })'));
   const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(page.includes('receiverContext: createReceiverContext({ encounters: encounters.facade'));
+  assert.ok(page.includes('const receiverContext = createReceiverContext({ encounters: encounters.facade'));   // T901: the page builds it once, with the saved policy and the documents (tests/receiver-policy-sender.test.mjs)
+  assert.ok(/sender = createSender\(\{[\s\S]*?\n\s+receiverContext\s*\n\s*\}\);/.test(page));
 });
 
 test('the composer words for legacy memory and preferences are the ones the assistant already sends', async () => {

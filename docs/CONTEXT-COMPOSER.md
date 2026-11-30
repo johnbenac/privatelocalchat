@@ -40,7 +40,7 @@ The producer schema accepts a whitespace-only `individual`, `run`, `participant`
 ## Limits (stated, not hidden)
 
 * No resident or real provider was run: the tests use a stand-in provider that records the messages array it is handed, and synthetic data. No browser evidence yet.
-* Not wired: documents from the real store (the page passes none for a receiver), admitted design/lore from the character store, package reports and a person-facing control for the sharing policy. The composer accepts them; the page does not yet gather them. Until it does, a receiver gets no design, lore, documents or reports from the page.
-* The policy (what personal inputs a receiver may see) has no screen yet; the default is the safe one (nothing personal).
+* Wired by T901 (`docs/RECEIVER-POLICY.md`): the documents the conversation's own messages carry (`chat/context/receiver-documents.mjs`) and the saved sharing policy (`chat/context/receiver-policy.mjs`, with its Settings control). Not wired: admitted design/lore from the character store, and package reports (the app keeps none yet: the character store does not retain a package's evidence, T418/T428); the handle map is kept and applied, but there are no stored reports to apply it to.
+* The policy has a control (Settings, Data controls); the default is still the safe one (nothing personal, older lines with no record left out).
 * Records are not in backups or transfers (T428); a restored chat is legacy.
 * Retrieval and embedding of real documents is not re-run per receiver here; the stages are the seam.

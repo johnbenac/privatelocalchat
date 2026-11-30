@@ -2,6 +2,7 @@
 // Roberta's page. It rearranges the existing controls (it moves the real elements, so their behaviour and element ids are untouched)
 // and adds the new ones. Everything is built from the registry so a place in the app is one entry.
 
+import { createReceiverPolicyView } from "../context/receiver-policy-ui.mjs";
 import { iconNode } from "../icons.mjs";
 import { createRegistry } from "./registry.mjs";
 import { buildModelsPage } from "./models-page.mjs";
@@ -444,6 +445,7 @@ function buildSettings({ app, shell, registry, moved }) {
       row("Recently deleted", "Kept for 30 days, then removed for good.", btn("View", () => { settings.close(); app.setThreadView("trash"); openPanel(); })),
       row("Storage & backups", "Where chats live on this device, and how to keep them.", btn("Open", () => app.openStorage()))));
     w.append(h("div", { class: "set-moved" }, moved.backupFiles));
+    if (app.receiverPolicy) { const policy = createReceiverPolicyView({ h, row, card, btn, api: app.receiverPolicy, dialogs: app.dialogs }); w.append(policy.element); w.addEventListener("shell-refresh", () => policy.refresh()); }
     w.append(h("p", { class: "set-note", text: "Nothing is sent anywhere to train on. There is no account." }));
     return w;
   });

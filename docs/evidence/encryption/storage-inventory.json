@@ -239,6 +239,15 @@
       "since": "unreleased"
     },
     {
+      "key": "plc.receiverPolicy.v1",
+      "store": "localStorage",
+      "class": "setting",
+      "owner": "chat/context/receiver-policy.mjs",
+      "note": "what a receiving individual may be told: personal items, older lines, kinds of recorded line, and the names reports use; the safe default shares nothing personal",
+      "format": 1,
+      "since": "unreleased"
+    },
+    {
       "key": "plc.modelSourceNotice.v1",
       "store": "localStorage",
       "class": "plain",

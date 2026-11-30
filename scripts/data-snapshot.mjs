@@ -168,6 +168,19 @@ try{
     await sourceSection.getByText('Private mirror fixture', {exact:true}).waitFor();
     await closeSettings();
   }
+  // the sharing choices for receiving individuals (docs/RECEIVER-POLICY.md): written through the visible controls of Settings > Data controls, so a real build writes the key
+  if (await page.evaluate(() => Boolean(window.plcApp?.receiverPolicy))) {
+    await openSettings('data');
+    const policyBox = page.locator('#receiverPolicy');
+    await policyBox.getByLabel('Share your memory with a receiving individual', {exact:true}).check();
+    await page.waitForFunction(() => window.plcApp.receiverPolicy.read().policy?.personal.memory === true);
+    await page.locator('#receiverPolicy').getByLabel('Tell a receiving individual older lines with no record', {exact:true}).check();
+    await page.waitForFunction(() => window.plcApp.receiverPolicy.read().policy?.legacyTranscript === 'include');
+    await page.locator('#receiverPolicy summary').click();
+    await page.locator('#receiverPolicy').getByLabel('Include: Corrections', {exact:true}).uncheck();
+    await page.waitForFunction(() => Array.isArray(window.plcApp.receiverPolicy.read().policy?.standings));
+    await closeSettings();
+  }
   const privateGguf = opt('private-gguf');
   if (privateGguf) {
     await openSettings('models');
