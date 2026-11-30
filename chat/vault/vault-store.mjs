@@ -104,7 +104,8 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
   // The chat content of a projection: everything but the base reference. Equal content means the stored chats and their records are what a plan was made from.
   const chatContent = ({ base, ...rest }) => JSON.stringify(rest);
   const sameChatContent = (a, b) => chatContent(a) === chatContent(b);
-  const offReady = () => { try { return Boolean(offProof && session && offProof.session === session && !session.locked && session.state.kv.get(INDEX_KEY) === offProof.index && session.typedHold !== "pending" && realLocal.getItem(LEGACY_EN) === offProof.text); } catch { return false; } };
+  // (a pending typed operation needs no clause of its own here: it exists only as a change of the typed index record, which already voids the proof; none can be pending when the proof is made, the conversion settles it first)
+  const offReady = () => { try { return Boolean(offProof && session && offProof.session === session && !session.locked && session.state.kv.get(INDEX_KEY) === offProof.index && realLocal.getItem(LEGACY_EN) === offProof.text); } catch { return false; } };
 
   // The encounter controller already holds the conversation Web Lock. Capture the
   // vault's separate writer lease and attached session for every durable step.

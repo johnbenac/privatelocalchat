@@ -13,7 +13,7 @@ const needExclusive = (app, what) => {
   if (!app.exclusive) throw new VaultError("no-exclusive", "This browser cannot guarantee that only this tab is changing the encrypted vault (no Web Locks), so " + what + " is not done here. Your saved data is untouched.");
 };
 
-export function createVaultControl({ app, adapter = null, realLocal = globalThis.localStorage, realSession = globalThis.sessionStorage, docs, events = null, reload = () => location.reload(), iterations = DEFAULT_ITERATIONS, dropDocsDb = defaultDropDocsDb, now = () => Date.now(), locks = undefined, withPlainChatSource = (run) => run(), prepareEncryptedChats = null, withTypedChatsOff = (run) => run() } = {}) {
+export function createVaultControl({ app, adapter = null, realLocal = globalThis.localStorage, realSession = globalThis.sessionStorage, docs, events = null, reload = () => location.reload(), iterations = DEFAULT_ITERATIONS, dropDocsDb = defaultDropDocsDb, now = () => Date.now(), locks = undefined, withPlainChatSource = (run) => run(), prepareEncryptedChats = null, withTypedChatsOff = (run, options) => run() } = {}) {
   const store = () => (adapter ||= createIndexedDbAdapter());
   // One claim attempt. A page that just gave the lock back, or a read-only page's temporary waiter request, can hold it for an instant, so a refusal is tried again a few times before it is believed.
   const claimOnce = async () => {
@@ -190,7 +190,9 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
           // Everything is durable and the epoch is still ours: now, and only now, give back this page's own writer lock, and wait until it is physically free (another page can take it at once).
           if (lease) await lease.release();
         };
-        if (fence.session.typedHold) await withTypedChatsOff(rest); else await rest();
+        // vaultStillExists: asked only after a failure, to decide whether the plain ledger written for the conversion may be taken out again: it may only while the stored vault is confirmed to be there.
+        const vaultStillExists = async () => { try { return Boolean(await store().readHeader()); } catch { return false; } };
+        if (fence.session.typedHold) await withTypedChatsOff(rest, { vaultStillExists }); else await rest();
         emit("vault:locked", { off: true });
       });
     },

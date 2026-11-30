@@ -17,11 +17,11 @@ const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && 
 
 function setup() {
   const base = createMemoryAdapter();
-  const ctrl = { allowReplaces: null, dropLedgerWrites: false };
+  const ctrl = { allowReplaces: null, dropLedgerWrites: false, throwLedgerWrites: false };
   // an adapter that can start refusing every typed write (a crash between the phases), and a raw storage that can silently lose the plain ledger write
   const adapter = { ...base, async replaceLog(args) { if (ctrl.allowReplaces !== null && args.expected) { if (ctrl.allowReplaces <= 0) throw new Error('storage refused'); ctrl.allowReplaces -= 1; } return base.replaceLog(args); } };
   const plain = memoryStorage();
-  const realLocal = Object.assign(Object.create(Object.getPrototypeOf(plain)), plain, { setItem: (k, v) => { if (ctrl.dropLedgerWrites && k === LEDGER_KEY) return; plain.setItem(k, v); }, getItem: (k) => plain.getItem(k), removeItem: (k) => plain.removeItem(k), key: (i) => plain.key(i), get length() { return plain.length; } });
+  const realLocal = Object.assign(Object.create(Object.getPrototypeOf(plain)), plain, { setItem: (k, v) => { if (ctrl.throwLedgerWrites && k === LEDGER_KEY) throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' }); if (ctrl.dropLedgerWrites && k === LEDGER_KEY) return; plain.setItem(k, v); }, getItem: (k) => plain.getItem(k), removeItem: (k) => plain.removeItem(k), key: (i) => plain.key(i), get length() { return plain.length; } });
   const realSession = memoryStorage();
   const vault = createAppStorage({ realLocal, realSession });
   const locks = fakeLocks();
@@ -331,4 +331,110 @@ test('the conversion proof holds only for exactly the state it was made for', as
   await withScope(ctx, (scope) => scope.undoLedgerForOff(text));
   assert.equal(ctx.realLocal.getItem(LEDGER_KEY), null);
   assert.equal(ctx.vault.typedOffReady, false);
+});
+
+// ---- review fixes (T542): the plain ledger is the only copy once the vault is cleared ----
+
+test('B1: when turning off fails AFTER the vault was cleared, the plain ledger is kept and every record is readable', async () => {
+  const ctx = setup();
+  const sealed = await sealedWithData(ctx);
+  const before = sealed.enc.facade.summary();
+  const clearedThenFail = { ...ctx.adapter, clear: async (options) => { await ctx.adapter.clear(options); throw new Error('lifecycle moved after the clear'); } };
+  let error = null;
+  try { await ctx.controlFor(sealed.enc, { control: { adapter: clearedThenFail } }).disable(PASSWORD); } catch (e) { error = e; }
+  assert.ok(error && /lifecycle moved after the clear/.test(error.message), 'the failure is reported');
+  assert.equal(await ctx.adapter.readHeader(), null, 'the vault really is gone');
+  const raw = ctx.realLocal.getItem(LEDGER_KEY);
+  assert.ok(raw, 'the plain ledger is still there: it is the only copy');
+  assert.equal(parseLedger(raw).ok, true);
+  const { enc } = ctx.actor();
+  await enc.init(ctx.realLocal.getItem(CHAT_KEY));
+  assert.deepEqual(enc.facade.summary().encounters, before.encounters, 'every encounter record is readable from the plain ledger');
+  assert.equal(enc.facade.project('after').a1.expression, 'model');
+});
+
+test('undo removes only the exact text it wrote: a ledger someone else wrote meanwhile stays', async () => {
+  const ctx = setup();
+  const sealed = await sealedWithData(ctx);
+  let trapped = false;
+  const trap = { ...ctx.adapter, readHeader: async () => { if (!trapped && ctx.vault.typedOffReady) { trapped = true; ctx.realLocal.setItem(LEDGER_KEY, 'written by something else'); } return ctx.adapter.readHeader(); } };
+  let error = null;
+  try { await ctx.controlFor(sealed.enc, { control: { adapter: trap } }).disable(PASSWORD); } catch (e) { error = e; }
+  assert.ok(trapped, 'the trap fired after the conversion');
+  assert.ok(error, 'turning off stopped (the proof is void once the plain text changed)');
+  assert.equal(ctx.realLocal.getItem(LEDGER_KEY), 'written by something else', 'what another writer put there is not removed');
+  assert.equal(ctx.vault.active, true);
+});
+
+test('a write that throws is reported as a failed write, not as the typed hold', async () => {
+  const ctx = setup();
+  const sealed = await sealedWithData(ctx);
+  ctx.ctrl.throwLedgerWrites = true;
+  const error = await refusalLeavesEverything(ctx, sealed, () => ctx.controlFor(sealed.enc).disable(PASSWORD), 'write-failed');
+  assert.match(error.message, /could not be written back/);
+  assert.doesNotMatch(error.message, /stays on/);
+});
+
+test('records that cannot be written as a valid plain ledger refuse with a plain-words message', async () => {
+  const ctx = setup();
+  const sealed = await sealedWithData(ctx);
+  const original = sealed.session.readChatProjection.bind(sealed.session);
+  sealed.session.readChatProjection = async (options) => { const p = await original(options); return { ...p, index: { ...p.index, logical: { ...p.index.logical, v: 99 } } }; };
+  const error = await refusalLeavesEverything(ctx, sealed, () => ctx.controlFor(sealed.enc).disable(PASSWORD), 'invalid-plan');
+  assert.match(error.message, /could not be prepared for writing back, so encryption was not turned off and nothing was changed/);
+});
+
+test('a differing unencrypted ledger is refused in words that fit turning off, not turning on', async () => {
+  const ctx = setup();
+  const sealed = await sealedWithData(ctx);
+  ctx.realLocal.setItem(LEDGER_KEY, JSON.stringify({ v: 1, rev: 99, epoch: 0, encounters: {}, participants: {}, events: {}, holders: {} }));
+  const error = await refusalLeavesEverything(ctx, sealed, () => ctx.controlFor(sealed.enc).disable(PASSWORD), 'legacy-source-changed');
+  assert.match(error.message, /already exist here and differ from the encrypted ones/);
+  assert.doesNotMatch(error.message, /during conversion/);
+});
+
+test('when it cannot be told whether the vault still exists the plain ledger is kept, and the next typed access removes the equal copy', async () => {
+  const ctx = setup();
+  const sealed = await sealedWithData(ctx);
+  const before = sealed.enc.facade.summary();
+  const blind = { ...ctx.adapter, readHeader: async () => { if (ctx.vault.typedOffReady) throw new Error('storage unavailable'); return ctx.adapter.readHeader(); } };
+  let error = null;
+  try { await ctx.controlFor(sealed.enc, { control: { adapter: blind } }).disable(PASSWORD); } catch (e) { error = e; }
+  assert.ok(error, 'turning off failed');
+  const raw = ctx.realLocal.getItem(LEDGER_KEY);
+  assert.ok(raw && parseLedger(raw).ok, 'both copies exist: the plain ledger was not taken out because the vault could not be confirmed');
+  assert.ok(ctx.vault.vaultSession.typedHold, 'and the typed records are still there');
+  // the vault is still on here: the next typed access finds the equal plain ledger and removes it, leaving the typed records as they were
+  assert.equal((await sealed.enc.prepare()).ok, true);
+  assert.equal(ctx.realLocal.getItem(LEDGER_KEY), null, 'the equal plaintext ledger is removed');
+  assert.deepEqual(sealed.enc.facade.summary().encounters, before.encounters);
+});
+
+test('nothing of the plain ledger text is kept in the vault store after turning off succeeds', async () => {
+  const ctx = setup();
+  const sealed = await sealedWithData(ctx);
+  await ctx.controlFor(sealed.enc).disable(PASSWORD);
+  assert.equal(ctx.vault.typedOffReady, false);
+  assert.equal(ctx.vault.active, false);
+});
+
+test('the hook keeps the plain ledger when the existence check fails or says no, and removes it only when it says yes', async () => {
+  const ctx = setup();
+  const sealed = await sealedWithData(ctx);
+  const boom = async () => { throw new Error('the rest of turning off failed'); };
+  // the check itself throws: unknown, so keep
+  await assert.rejects(() => sealed.enc.withTypedRecordsOff(async () => { assert.ok(ctx.realLocal.getItem(LEDGER_KEY), 'the plain ledger exists while the rest runs'); await boom(); }, { vaultStillExists: async () => { throw new Error('cannot tell'); } }), /rest of turning off failed/);
+  assert.ok(ctx.realLocal.getItem(LEDGER_KEY), 'unknown: kept');
+  ctx.realLocal.removeItem(LEDGER_KEY);
+  // the check says no: kept
+  await assert.rejects(() => sealed.enc.withTypedRecordsOff(boom, { vaultStillExists: async () => false }), /rest of turning off failed/);
+  assert.ok(ctx.realLocal.getItem(LEDGER_KEY), 'the vault is gone: kept');
+  ctx.realLocal.removeItem(LEDGER_KEY);
+  // no check given at all: kept (the safe default)
+  await assert.rejects(() => sealed.enc.withTypedRecordsOff(boom), /rest of turning off failed/);
+  assert.ok(ctx.realLocal.getItem(LEDGER_KEY), 'no check: kept');
+  ctx.realLocal.removeItem(LEDGER_KEY);
+  // the check says yes: taken out again
+  await assert.rejects(() => sealed.enc.withTypedRecordsOff(boom, { vaultStillExists: async () => true }), /rest of turning off failed/);
+  assert.equal(ctx.realLocal.getItem(LEDGER_KEY), null, 'the vault exists: taken out again');
 });

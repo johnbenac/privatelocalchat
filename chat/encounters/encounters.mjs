@@ -115,30 +115,47 @@ export function createEncounters(host) {
   }
   // Sorted-key text, so two ledgers are compared by what they hold and not by the order their keys were written in.
   const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((key) => [key, x[key]])) : x));
+  // What a person is told when turning encryption off is refused, by the code of the refusal (the generic wording of the typed store was written for turning ON).
+  const OFF_REFUSALS = {
+    'legacy-source-changed': 'Unencrypted conversation records already exist here and differ from the encrypted ones. They were kept, encryption was not turned off and nothing was changed.',
+    'legacy-pending': 'Unencrypted conversation records here contain an unfinished save. They were kept, encryption was not turned off and nothing was changed.',
+    'private-legacy': 'The vault holds an old private copy of the conversation records. It was kept, encryption was not turned off and nothing was changed.',
+    'unknown-outcome': 'The last encrypted conversation save could not be confirmed yet, so encryption was not turned off and nothing was changed. Try again in a moment.',
+    'typed-unreadable': 'The encrypted conversation records could not be read, so encryption was not turned off and nothing was changed.',
+    'missing-chat-owner': 'Some conversation records refer to a chat that is not there. They were kept, encryption was not turned off and nothing was changed.',
+    'unsupported-ownership': 'Some conversation records cannot be assigned to a chat, so encryption was not turned off and nothing was changed.'
+  };
   /**
    * Turning the vault OFF while typed records exist (T542): the records are written back into the plain ledger (plc.encounters.v1) in one step, under the conversation lock and the vault's
    * writer lease, read back from the raw storage and compared with what the typed records hold, and only then does `run` (the rest of the turning-off: chats, documents, removing the vault)
    * go on. Refuses, changing nothing, when a typed operation is pending or cannot be settled, the index is unreadable, a plain ledger already there differs, a newer version wrote the records, or
-   * the lease or session is gone. If `run` fails, the plain ledger written here is taken out again, so the typed records stay the only copy. Chats deleted while sealed are not in the typed
-   * records and so are never written back. The only thing reported is counts (host.onTypedOff), never text or ids.
+   * the lease or session is gone. If `run` fails the plain ledger written here is taken out again ONLY while the encrypted copy is still confirmed to exist (`vaultStillExists()` resolves true):
+   * once the vault has been cleared the plain ledger is the only copy left and is never removed, whatever failed afterwards. Chats deleted while sealed are not in the typed records and so are
+   * never written back. The only thing reported is counts (host.onTypedOff), never text or ids; the plain text is not kept after this returns.
    */
-  async function withTypedRecordsOff(run) {
+  async function withTypedRecordsOff(run, { vaultStillExists = async () => false } = {}) {
     if (!typed || !host.vaultOn()) return run();
-    const fail = (r) => Object.assign(new Error((r.message || 'The encrypted conversation records could not be opened.') + (/nothing was changed/i.test(r.message || '') ? '' : ' Encryption was not turned off and nothing was changed.')), { code: r.code || 'typed-records' });
+    const fail = (r) => Object.assign(new Error(OFF_REFUSALS[r.code] || ((r.message || 'The encrypted conversation records could not be opened.') + (/nothing was changed/i.test(r.message || '') ? '' : ' Encryption was not turned off and nothing was changed.'))), { code: r.code || 'typed-records' });
     const result = await typed.critical(async (tx) => {
-      const read = tx.read();
-      if (!read.ok) return read;
-      const text = JSON.stringify(read.ledger), parsed = parseLedger(text);
-      if (!parsed.ok || canon(parsed.ledger) !== canon(read.ledger)) return { ok: false, code: 'invalid-plan', message: 'The conversation records could not be prepared for writing back.' };
-      tx.convertForOff(text);
+      let read = tx.read(), text = null;
       try {
-        const value = await run();
-        try { host.onTypedOff?.({ encounters: Object.keys(read.ledger.encounters).length, participants: Object.keys(read.ledger.participants).length, events: Object.keys(read.ledger.events).length }); } catch { /* a listener must not stop turning encryption off */ }
-        return { ok: true, value };
-      } catch (error) {
-        tx.undoConvertForOff(text);
-        return { ok: true, error };
-      }
+        if (!read.ok) return read;
+        text = JSON.stringify(read.ledger);
+        const parsed = parseLedger(text);
+        if (!parsed.ok || canon(parsed.ledger) !== canon(read.ledger)) return { ok: false, code: 'invalid-plan', message: 'The conversation records could not be prepared for writing back, so encryption was not turned off and nothing was changed.' };
+        tx.convertForOff(text);
+        try {
+          const value = await run();
+          try { host.onTypedOff?.({ encounters: Object.keys(read.ledger.encounters).length, participants: Object.keys(read.ledger.participants).length, events: Object.keys(read.ledger.events).length }); } catch { /* a listener must not stop turning encryption off */ }
+          return { ok: true, value };
+        } catch (error) {
+          // Take the plain ledger back out only while the encrypted copy is confirmed to still exist. If the vault is already gone (or this cannot be told) the plain ledger is the only copy: keep it.
+          let encryptedCopyExists = false;
+          try { encryptedCopyExists = (await vaultStillExists()) === true; } catch { encryptedCopyExists = false; }
+          if (encryptedCopyExists) tx.undoConvertForOff(text);
+          return { ok: true, error };
+        }
+      } finally { read = null; text = null; }
     }, { allowDisable: true });
     if (!result.ok) throw fail(result);
     if (result.error) throw result.error;
