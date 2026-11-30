@@ -60,14 +60,19 @@ incompatible versions or definitions, byte/root mismatch, malformed/oversized/de
 and `update` (`continue`, attach, host movement, report-memory, archive restore: `purpose`, refused before the package is read). Optional unsupported meanings
 are named omissions, not errors.
 
-## Vendored producer code
+## The producer code
 
-`chat/characters/vendor/t415/` holds eight pure modules (authored profile, definitions, T15 content, bundles, consumer projections, content schema, providers)
-copied byte-exact from the accepted T415 source `de5e9231730cc2b0d3a6725d006a5d3d48878fd0`; `SOURCE.json` records source path, size and SHA-256 of each, and of the fixtures in
-`tests/fixtures/characters/` (the three real bundles, their content sources, definitions, the original CC0 resources and the producer's receiving fixtures).
-`tests/character-package.test.mjs` fails when any file differs. The source repository has no licence file; its fixture resources are CC0-1.0 (`resources/NOTICE.md`).
-The modules mention another receiver's vocabulary (`sonalon:`): it is a scoped entry in
-`tests/neutrality.config.json` and `docs/evidence/split/network-origins.json`.
+The producer's validators are not copied into `chat/characters/`. They come from the shared package `authored-profiles` (owner Cosmogenitor), which PLC
+holds read-only in `vendor/authored-profiles/`, pinned by exact version and SHA-256 in `vendor.lock.json` (1.2.0 when this was written; `tests/vendor-lock.test.mjs`
+fails when any vendored file is edited, added or removed). `chat/characters/character-package.mjs` imports only the package's **neutral entry**
+(`openAuthored`, `receivingFixture` and `LIMITS` from `vendor/authored-profiles/neutral/rich.mjs`), whose import closure names no other project or web address,
+so a copy made for others can ship it. Change the producer code in the package's own repository and re-pin it; never edit it here (`docs/AGENTS-REFERENCE.md`).
+
+`tests/fixtures/characters/` holds the three real bundles (`examples/`), the producer's receiving fixtures (`fixtures/`), the protected definitions
+(`definitions.v1.json`) and the original CC0 fixture resources (`resources/`, `NOTICE.md`). The first test in `tests/character-package.test.mjs` fails when an
+example bundle or a resource file differs from the one in the pinned package (`vendor/authored-profiles/authored-profiles/examples`, `.../resources`), and
+the resource files are also checked against the hashes in `resources/manifest.json`. The older `chat/characters/vendor/t415/` copy (eight modules and a
+`SOURCE.json`, source commit `de5e9231`) no longer exists; some test headers still say "T415" for the producer's authored-profile format, which is the same format.
 
 ## Tests
 
