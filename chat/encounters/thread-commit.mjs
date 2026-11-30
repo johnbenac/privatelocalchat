@@ -135,7 +135,7 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
     const s = tx.typed ? { ok: true, list: tx.threads } : readStored(); if (!s.ok) return s;
     if (L.ok && epoch != null && L.ledger.epoch !== epoch) return fail('stale', 'Your chat history was cleared in another tab. Reload this tab to continue; nothing from this tab was saved.', { epoch: L.ledger.epoch });
     const ledger = L.ok ? L.ledger : null;
-    if (!L.ok) result.recording = tx.chatOnly?.recording || 'newer';
+    if (!L.ok) { result.recording = tx.chatOnly?.recording || 'newer'; result.recordingCode = tx.chatOnly?.code || 'newer'; }   // why no record is made: 'newer' | 'unconvertible' and the refusal code that names the case
     const storedById = new Map(s.list.filter((t) => t && typeof t.id === 'string').map((t) => [t.id, t]));
     const tabThreads = (getThreads() || []).filter((t) => t && typeof t.id === 'string' && !t.temporary);
 

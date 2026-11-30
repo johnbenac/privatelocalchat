@@ -31,9 +31,12 @@ export function createEncounters(host) {
       // A refusal or a conflict is told by the ACTION that asked for the save, in its own words (chat/core/thread-state.mjs persist(), with chat/encounters/save-outcome.mjs): the sender
       // says "your message was not sent", an import says "the import was not saved". Nothing is suppressed there; this callback only tells what no action owns.
       if (r.ok && r.recording === 'failed') tell('rec-failed', 'Your chat was saved, but its conversation records could not be (storage may be full).');
-      // T1640: the chat is saved, but nothing is recorded about who said what, and the person is told once per page which of the two cases it is.
-      if (r.ok && r.recording === 'newer') tell('rec-newer', 'Your chat was saved. Its saved conversation records (who said what) were made by a newer version of the app, so this version leaves them as they are and does not add to them.');
-      if (r.ok && r.recording === 'unconvertible') tell('rec-unconvertible', 'Your chat was saved. The older unencrypted conversation records (who said what) on this device could not be moved into the encrypted vault, so they were left untouched and new ones are not recorded for now. Nothing was deleted.');
+      // T1640: the chat is saved, but nothing is recorded about who said what, and the person is told once per page which case it is. Turning encryption off is refused in every one of
+      // these cases (it writes the records back, which needs a usable ledger) and the app has no control that changes that, so the notice says so rather than leaving a person to try.
+      const NO_WAY_OUT = host.vaultOn?.() ? ' Encryption cannot be turned off while this is so, and nothing in the app can change that yet.' : '';
+      if (r.ok && r.recording === 'newer') tell('rec-newer', 'Your chat was saved. The saved conversation records (who said what) were made by a newer version of the app, so this version leaves them as they are and does not add to them.' + NO_WAY_OUT);
+      if (r.ok && r.recording === 'unconvertible' && r.recordingCode === 'private-legacy') tell('rec-private-legacy', 'Your chat was saved. The vault holds an old private copy of the conversation records (who said what), so new ones are not recorded for now. Nothing was deleted.' + NO_WAY_OUT);
+      else if (r.ok && r.recording === 'unconvertible') tell('rec-unconvertible', 'Your chat was saved. The older unencrypted conversation records (who said what) on this device could not be moved into the encrypted vault, so they were left untouched and new ones are not recorded for now. Nothing was deleted.' + NO_WAY_OUT);
     }
   });
 

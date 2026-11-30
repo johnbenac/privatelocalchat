@@ -84,6 +84,10 @@ for (const [name, damage, recording, code] of unconvertibleCases) {
     assert.ok(projection.order.includes('after'), 'the new chat is in the vault');
     assert.equal(projection.encounters.some(({ id }) => id === 'enc:after'), false);
     // a second save in the same state also works, and the person was told once per page
+    // the case is named by the code a record request is refused with (so each class is held for its own reason, not merely held)
+    const refusal = await enc.facade.registerParticipant({ thread: 'after', name: 'Someone', kind: 'human' });
+    assert.equal(refusal.ok, false);
+    assert.equal(refusal.code, code);
     threads[threads.length - 1].messages.push(msg('third', 'user', 'again'));
     assert.equal((await enc.saveThreads()).ok, true);
     assert.equal(ctx.realLocal.getItem(LEDGER_KEY), ledgerText);
@@ -94,7 +98,6 @@ for (const [name, damage, recording, code] of unconvertibleCases) {
     const ids = (await reopened.readChatProjection()).order;
     assert.ok(ids.includes('after'));
     reopened.lock();
-    assert.ok(code);
   });
 }
 
@@ -219,4 +222,133 @@ test('T1640 gap: equal names, nested corrections and shared-link holders survive
   assert.equal(names.length, 2);
   assert.equal(new Set(names.map((p) => p.id)).size, 2);
   again.lock();
+});
+
+// ---- T1640 review round: the holds that were only exercised by accident, the notices, the unknown outcome ----------------------------------------------------------------------
+
+test('a plain ledger that changes between the read and the commit is not converted, and nothing of it reaches the vault', async () => {
+  const { ctx, session, ledgerText } = await plainThenVault();
+  const changed = JSON.stringify({ ...JSON.parse(ledgerText), rev: JSON.parse(ledgerText).rev + 7 });
+  const replaceLog = ctx.adapter.replaceLog.bind(ctx.adapter);
+  let armed = true;
+  ctx.adapter.replaceLog = async (args) => { if (armed && args.expected) { armed = false; ctx.realLocal.setItem(LEDGER_KEY, changed); } return replaceLog(args); };
+  const { enc, threads } = ctx.actor();
+  const prepared = await enc.prepare();
+  assert.equal(prepared.ok, false, JSON.stringify(prepared));
+  assert.equal(ctx.realLocal.getItem(LEDGER_KEY), changed, 'the changed ledger is kept as it is');
+  assert.equal((await stored(session)).encounters.length, 0, 'no record of the ledger that changed reached the vault');
+  assert.equal(prepared.code, 'authority', 'the commit was refused at its source guard');
+});
+
+test('an old private copy of the records inside the vault holds conversion, the chats still save, and the notice names the vault, not an unencrypted copy', async () => {
+  const ctx = setup();
+  const session = await ctx.enable();
+  await session.setKv('l/' + LEDGER_KEY, JSON.stringify({ v: 1, rev: 1, epoch: 0, encounters: {}, participants: {}, events: {}, holders: {} }));
+  const { enc, threads } = ctx.actor();
+  await enc.prepare(); await enc.init();
+  threads.push(thread('after', [msg('m', 'user', 'saved beside a private copy')]));
+  const r = await enc.saveThreads();
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.recording, 'unconvertible');
+  assert.equal(r.recordingCode, 'private-legacy');
+  const refusal = await enc.facade.registerParticipant({ thread: 'after', name: 'Someone', kind: 'human' });
+  assert.equal(refusal.code, 'private-legacy');
+  const told = ctx.toasts.filter((t) => /Your chat was saved/.test(t));
+  assert.equal(told.length, 1);
+  assert.match(told[0], /inside the vault|The vault holds an old private copy/);
+  assert.doesNotMatch(told[0], /unencrypted/);
+  assert.match(told[0], /Encryption cannot be turned off while this is so/);
+});
+
+test('the notices say that turning encryption off is not possible while the records are not usable, and each case is told', async () => {
+  const { ctx } = await plainThenVault((l) => { l.futureField = 1; });
+  const { enc, threads } = ctx.actor();
+  await enc.prepare(); await enc.init();
+  threads.push(thread('a', [msg('ma', 'user', 'one')]));
+  assert.equal((await enc.saveThreads()).recording, 'unconvertible');
+  // the same page then meets a ledger the vault flags as newer: both are told, neither is swallowed by the other
+  ctx.flags.ledgerBlocked = true;
+  threads.push(thread('b', [msg('mb', 'user', 'two')]));
+  assert.equal((await enc.saveThreads()).recording, 'newer');
+  const told = ctx.toasts.filter((t) => /Your chat was saved/.test(t));
+  assert.equal(told.length, 2, JSON.stringify(told));
+  assert.ok(told.some((t) => /could not be moved into the encrypted vault/.test(t)));
+  assert.ok(told.some((t) => /newer version of the app/.test(t)));
+  assert.ok(told.every((t) => /Encryption cannot be turned off while this is so/.test(t)));
+});
+
+test('conversion of a ledger with no records but moved counters: once converted, a different ledger is never converted over it', async () => {
+  const { ctx, session } = await plainThenVault((l) => { l.encounters = {}; l.participants = {}; l.events = {}; l.holders = {}; l.rev = 3; l.epoch = 1; });   // a history cleared once: no records, counters moved
+  const remove = ctx.realLocal.removeItem;
+  ctx.realLocal.removeItem = () => { throw new Error('simulated interruption before cleanup'); };
+  assert.equal((await ctx.actor().enc.prepare()).ok, false);
+  ctx.realLocal.removeItem = remove;
+  const projection = await stored(session);
+  assert.deepEqual(projection.index.logical, { v: 1, rev: 3, epoch: 1 }, 'the counters were converted');
+  assert.equal(projection.encounters.length, 0);
+  // a different ledger appears: it must be recognised as a change to a converted source, not converted over the first one
+  const other = JSON.parse(ctx.realLocal.getItem(LEDGER_KEY)); other.rev = 9;
+  ctx.realLocal.setItem(LEDGER_KEY, JSON.stringify(other));
+  const { enc } = ctx.actor();
+  const outcome = await enc.prepare();
+  assert.equal(outcome.code, 'legacy-source-changed', JSON.stringify(outcome));
+  assert.deepEqual((await stored(session)).index.logical, { v: 1, rev: 3, epoch: 1 });
+  assert.equal(ctx.realLocal.getItem(LEDGER_KEY), JSON.stringify(other));
+});
+
+test('a chat-only write whose outcome is unknown is not saved twice by the retry', async () => {
+  const { ctx, session } = await plainThenVault((l) => { l.futureField = 1; });
+  const { enc, threads } = ctx.actor();
+  await enc.prepare(); await enc.init();
+  const replaceLog = ctx.adapter.replaceLog.bind(ctx.adapter);
+  const lease = { supported: true, owned: true };
+  ctx.vault.attach(session, { lease, adapter: ctx.adapter });
+  let phases = 0;
+  ctx.adapter.replaceLog = async (args) => {
+    const result = await replaceLog(args);
+    if (args.expected && ++phases === 2) { lease.owned = false; ctx.vault.detach(); }   // the P2 commit is durable, then this writer is lost
+    return result;
+  };
+  threads.push(thread('once', [msg('m1', 'user', 'saved once')]));
+  const first = await enc.saveThreads();
+  assert.equal(first.ok, false, JSON.stringify(first));
+  assert.equal(first.code, 'unknown-outcome');
+  session.lock();
+  const reopened = await unlock(ctx.adapter);
+  ctx.vault.attach(reopened, { lease: { supported: true, owned: true }, adapter: ctx.adapter });
+  ctx.adapter.replaceLog = replaceLog;
+  await enc.prepare();
+  const retry = await enc.saveThreads();
+  assert.equal(retry.ok, true, JSON.stringify(retry));
+  assert.equal(retry.conflicts.length, 0, 'the retry found its own earlier write and did not treat it as a conflict');
+  const projection = await reopened.readChatProjection();
+  assert.equal(projection.order.filter((id) => id === 'once').length, 1);
+  const chat = projection.threads.find((t) => String(t.id) === 'once');
+  assert.equal(chat.messages.length, 1, 'the message exists once');
+  reopened.lock();
+});
+
+test('chat-only edits to the chat the old ledger describes: the stale event is corrected by the next save of that chat (pinned, see docs/ENCOUNTERS.md)', async () => {
+  const { ctx, session } = await plainThenVault((l) => { l.futureField = 1; });
+  const { enc, threads } = ctx.actor();
+  await enc.prepare(); await enc.init();
+  threads[0].messages.splice(0, 1, msg('replacement', 'user', 'changed while chat-only'));
+  assert.equal((await enc.saveThreads()).ok, true);
+  const fixed = JSON.parse(ctx.realLocal.getItem(LEDGER_KEY)); delete fixed.futureField;
+  ctx.realLocal.setItem(LEDGER_KEY, JSON.stringify(fixed));
+  const next = ctx.actor(); await next.enc.prepare(); await next.enc.init();
+  const converting = await next.enc.saveThreads();
+  assert.equal(converting.ok, true, JSON.stringify(converting));
+  assert.equal(ctx.realLocal.getItem(LEDGER_KEY), null, 'converted');
+  const inTranscript = async () => {
+    const proj = await stored(session);
+    const entry = proj.encounters.find(({ id }) => id === 'enc:before');
+    return Object.values(entry.value.events).filter((e) => e.message === 'first').map((e) => e.inTranscript);
+  };
+  // TODAY: the conversion save writes nothing for that chat, so the message that was removed while chat-only is still marked as in the chat. This is the same as a chat changed by an older build.
+  assert.deepEqual(await inTranscript(), [true]);
+  // the next save that touches the chat records what the chat now holds and corrects it
+  next.threads.find((t) => t.id === 'before').messages.push(msg('late', 'user', 'after conversion'));
+  assert.equal((await next.enc.saveThreads()).ok, true);
+  assert.deepEqual(await inTranscript(), [false]);
 });
