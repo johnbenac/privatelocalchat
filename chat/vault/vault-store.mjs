@@ -100,6 +100,10 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
     threadsCache = null;
   }
 
+  // The chat content of a projection: everything but the base reference. Equal content means the stored chats and their records are what a plan was made from.
+  const chatContent = ({ base, ...rest }) => JSON.stringify(rest);
+  const sameChatContent = (a, b) => chatContent(a) === chatContent(b);
+
   // The encounter controller already holds the conversation Web Lock. Capture the
   // vault's separate writer lease and attached session for every durable step.
   async function withChatProjection(run) {
@@ -121,6 +125,7 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
     }
     if (!guard()) throw sessionChanged();
     adoptProjectedThreads(projection);
+    let basis = projection;   // the projection the caller's next plan is made from: the one read at the start, then the one read after each commit
     return run({
       projection,
       readLegacy: () => realLocal.getItem(LEGACY_EN),
@@ -142,6 +147,16 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
         const deletion = plan.threads?.remove?.length || plan.standalone?.destroy?.length;
         if (deletion && guardedSource()) removed();
         let receipt = await current.commitChatProjection(plan, { guard: guardedSource });
+        // The engine refuses a write whose snapshot is not the stored log any more (stale-base), and writes nothing. Appends that are NOT about chats (the composer draft, the open chat, a
+        // preference) land in the same log at any moment, so a save met by one of them was refused although nothing it was built from had changed. Only then, and only while the chat content
+        // is exactly what the plan was made from, the plan is made again on the fresh base and written; any change to the chats themselves keeps the refusal (the caller decides).
+        for (let tries = 0; receipt.status === "not-written" && receipt.reason === "stale-base" && tries < 3 && guardedSource(); tries++) {
+          let fresh;
+          try { fresh = await read(); } catch { break; }
+          if (!sameChatContent(basis, fresh)) break;
+          plan = { ...plan, base: fresh.base }; basis = fresh;
+          receipt = await current.commitChatProjection(plan, { guard: guardedSource });
+        }
         if (receipt.status !== "committed" && current.needsReconcile && guard()) {
           const settled = await reconcile();
           if (settled.id === receipt.id && settled.status === "committed") receipt = settled;
@@ -153,6 +168,7 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
         catch { return { receipt: { ...receipt, status: "unknown" } }; }
         if (!guard()) return { receipt: { ...receipt, status: "unknown" } };
         adoptProjectedThreads(after);
+        basis = after;
         if (deletion) removed();
         try { channel?.postMessage({ seq: current.lastSeq }); } catch { /* reload is still available */ }
         try { onChange(THREADS); } catch { /* the projection is already committed */ }
