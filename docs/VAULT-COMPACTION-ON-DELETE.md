@@ -54,6 +54,6 @@ until the next unlock, which finishes it. The marker only says that *a* deletion
 
 ## Not covered
 
-* The typed projection path (`commitChatProjection`) removes owners itself and is not called by the app yet; when a consumer wires it, it must call `removalQueued()` the same way.
+* The typed projection path (`commitChatProjection`) removes owners itself. The app calls it: `chat/vault/vault-store.mjs` calls `removed()` after a typed delete (the thread removal, and the standalone destroy), which queues the compaction like the plain delete path. `tests/encounters-vault-integration.test.mjs` compacts after a delete and replays the stored log cold, and `tests/e2e/vault-compaction.e2e.mjs` runs it in a browser. Not proved: flash remanence, and a copy of the old log made before the delete.
 * A plain, unencrypted vault-off setup has no keys to shred; nothing runs.
 * The numbers (3 s, 30 s, the back-off, 8 attempts) are constants at the top of `compaction-scheduler.mjs` and arguments of `createCompactionScheduler`.
