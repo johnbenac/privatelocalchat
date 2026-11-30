@@ -13,7 +13,7 @@ const needExclusive = (app, what) => {
   if (!app.exclusive) throw new VaultError("no-exclusive", "This browser cannot guarantee that only this tab is changing the encrypted vault (no Web Locks), so " + what + " is not done here. Your saved data is untouched.");
 };
 
-export function createVaultControl({ app, adapter = null, realLocal = globalThis.localStorage, realSession = globalThis.sessionStorage, docs, events = null, reload = () => location.reload(), iterations = DEFAULT_ITERATIONS, dropDocsDb = defaultDropDocsDb, now = () => Date.now(), locks = undefined } = {}) {
+export function createVaultControl({ app, adapter = null, realLocal = globalThis.localStorage, realSession = globalThis.sessionStorage, docs, events = null, reload = () => location.reload(), iterations = DEFAULT_ITERATIONS, dropDocsDb = defaultDropDocsDb, now = () => Date.now(), locks = undefined, withPlainChatSource = (run) => run(), prepareEncryptedChats = null } = {}) {
   const store = () => (adapter ||= createIndexedDbAdapter());
   // One claim attempt. A page that just gave the lock back, or a read-only page's temporary waiter request, can hold it for an instant, so a refusal is tried again a few times before it is believed.
   const claimOnce = async () => {
@@ -61,11 +61,12 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
           if (!same()) throw changed();
           // The guard is the LIVE lease plus the inactive lifecycle captured at the start: it is asked where each record (header, every append, the marker) is actually written, so a stale enable stores nothing more.
           const guard = () => same() && claim.owned === true;
-          result = await createAndMigrate({ passphrase, adapter: store(), realLocal, realSession, documents, iterations, autoMinutes, guard });
+          result = await withPlainChatSource(() => createAndMigrate({ passphrase, adapter: store(), realLocal, realSession, documents, iterations, autoMinutes, guard }));
           if (!same()) { try { result.session.lock(); } catch { /* the replacement owns the vault now: nothing of it is touched */ } throw honestPartial(); }
           app.attach(result.session, { writer: true, lease: claim, adapter: store() }); kept = true;
           attached = app.fence(); // the ATTACHED session + epoch, taken right after our own attach (no await in between)
         } finally { if (!kept) await claim.release(); } // only THIS action's own handle; a refused or unsupported claim releases nothing
+        await prepareEncryptedChats?.();
         // After the encrypted copy is durable, the advisory storage.persist() is asked. If the session was locked, detached, replaced or the lease lost while it awaited,
         // do not publish success or vault:unlocked: the attached session is no longer valid for this page.
         try { await globalThis.navigator?.storage?.persist?.(); } catch { /* the browser decides; asking makes it less likely to clear the vault under storage pressure */ }
@@ -140,6 +141,7 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
         await createVault({ adapter: store() }).unlock(passphrase).then((s) => s.lock()); // throws bad-passphrase
         current();
         await app.flush(); current();
+        if (fence.session.typedHold) throw new VaultError("typed-hold", "Encryption stays on while there are encrypted conversation records. Keep the vault on to preserve them.");
         // Writing the encrypted values back overwrites the plain copy. A raw value EQUAL to the stored one is simply replaced by the newer live one. A raw value that DIFFERS is never replaced
         // by default, whatever the key is called (there is no key-name exception: nothing here knows why a differing copy exists, and it could be the only record of something the person
         // wrote). Only the separate explicit choice replaces those, naming exactly the text that was seen. Everything else that restoring would overwrite is kept and refuses: a newer-format

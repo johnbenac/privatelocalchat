@@ -6,6 +6,9 @@ import fs from 'node:fs';
 import { createEncounters } from '../chat/encounters/encounters.mjs';
 import { memStorage, fakeLocks, thread, msg } from './helpers/encounters-env.mjs';
 import { normalizeThread } from '../chat/threads.mjs';
+import { createCharactersUi, CHARACTERS_KEY } from '../chat/characters/characters-ui.mjs';
+import { createCharacterStore } from '../chat/characters/character-store.mjs';
+import { plainWriteScope } from './helpers/character-write-scope.mjs';
 
 import crypto from 'node:crypto';
 
@@ -17,12 +20,40 @@ const fixtureBytes = fs.readFileSync(new URL(provenance.file, FIXTURES));
 assert.equal(crypto.createHash('sha256').update(fixtureBytes).digest('hex'), provenance.sha256, 'the copied T412 fixture is byte for byte what the provenance pins');
 const fixture = () => JSON.parse(fixtureBytes.toString('utf8'));
 
-function app({ storage = memStorage(), locks = fakeLocks(), threads = [] } = {}) {
+function app({ storage = memStorage(), locks = fakeLocks(), threads = [], getStoredCharacter } = {}) {
   let n = 0; const list = threads;
-  const enc = createEncounters({ storage, locks, threads: () => list, normalizeThread, newId: () => 'rx' + ++n, showToast: () => {}, now: () => 5000 });
+  const enc = createEncounters({ storage, locks, threads: () => list, normalizeThread, newId: () => 'rx' + ++n, showToast: () => {}, now: () => 5000, getStoredCharacter });
   enc.init();
   return { enc, f: enc.facade, list, storage };
 }
+
+test('registration carries the selected saved character identity into encounter attribution', async () => {
+  const storage = memStorage();
+  const store = createCharacterStore({ storage, key: CHARACTERS_KEY, locks: fakeLocks(), crypto: crypto.webcrypto, runWriteScope: plainWriteScope(storage) });
+  const text = fs.readFileSync(new URL('./fixtures/characters/examples/minimal.bundle.json', import.meta.url), 'utf8');
+  const admit = async () => {
+    const prepared = await store.prepare({ text });
+    assert.equal(prepared.ok, true);
+    const outcome = await store.commit(prepared.preparation);
+    assert.equal(outcome.ok, true);
+    return outcome.individualId;
+  };
+  const otherId = await admit();
+  const individualId = await admit();
+  assert.notEqual(otherId, individualId);
+  const { getStoredCharacter } = createCharactersUi({ storage, crypto: crypto.webcrypto });
+  const { f } = app({ storage, getStoredCharacter });
+  const { encounter } = await f.openEncounter({ id: 'saved-character' });
+  const spec = { encounter, id: 'participant:saved', storedCharacterId: individualId, name: 'On air' };
+  assert.equal((await f.registerParticipant({ ...spec, storedCharacterId: 'Pip' })).code, 'gone');
+  assert.equal((await f.registerParticipant({ ...spec, individualId: otherId })).code, 'character-identity-conflict');
+  assert.equal(f.participants(encounter).length, 0);
+  assert.equal((await f.registerParticipant(spec)).ok, true);
+  const [participant] = f.participants(encounter);
+  assert.equal(participant.name, 'On air');
+  assert.equal(participant.individualId, individualId);
+  assert.equal(participant.kind, 'agent');
+});
 const reported = fixture();
 const rows = Object.fromEntries(reported.events.map((e) => [e.id, e]));
 const SPEAKER = { 'participant:chris-a': 'participant:chris-a', 'participant:chris-b': 'participant:chris-b', 'participant:resident': 'participant:resident' };

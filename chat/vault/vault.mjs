@@ -617,6 +617,9 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
       header, damaged: [], destroyedRecords: 0,
       history: Object.freeze({ observedHistoryComplete: false, seenKvKeys: new Set() }), // replaced by unlockWithKey with what the stored log showed
       get state() { return state; },
+      get chatEncounterView() {
+        return { index: indexOf(state) || defaultIndex(), encounters: refsOf(state).map(({ id }) => ({ id, value: jclone(state.encounters.get(id).value) })) };
+      },
       get lastSeq() { return seq; },
       get locked() { return locked; },
       /**

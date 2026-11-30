@@ -1,6 +1,5 @@
-// Turning the vault on leaves the plain legacy conversation ledger (plc.encounters.v1) in browser storage, because it is held and never copied into the vault. When the person then asks to
-// remove the unencrypted copy, the ledger must go with the chats it repeats (otherwise the original text of every conversation stays readable beside the vault), but never while the chats
-// themselves were not verified. Synthetic data only.
+// Unverified legacy ledgers can be the sole copy of attributed events. Only
+// the typed encounter writer can remove a ledger after converting it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { memoryStorage, createAndMigrate, removeVerifiedPlaintext } from '../chat/vault/vault-store.mjs';
@@ -15,12 +14,12 @@ async function enabled(extra = {}) {
 }
 const remove = (c, more = {}) => removeVerifiedPlaintext({ session: c.session, adapter: c.adapter, realLocal: c.realLocal, realSession: c.realSession, exclusive: true, ...more });
 
-test('the plain ledger stays after enabling (held, never copied) and is removed with the unencrypted copy', async () => {
+test('generic plaintext cleanup preserves an unconverted ledger even with verified chats', async () => {
   const c = await enabled();
   assert.equal(c.realLocal.getItem('plc.encounters.v1'), LEDGER, 'held, not touched by enabling');
   const out = await remove(c);
-  assert.ok(out.removed.includes('chatThreads') && out.removed.includes('plc.encounters.v1'), JSON.stringify(out));
-  assert.equal(c.realLocal.getItem('plc.encounters.v1'), null);
+  assert.ok(out.removed.includes('chatThreads') && out.kept.some(({ key }) => key === 'plc.encounters.v1'), JSON.stringify(out));
+  assert.equal(c.realLocal.getItem('plc.encounters.v1'), LEDGER);
 });
 
 test('the ledger is kept when the chats were not verified and so not removed', async () => {
@@ -33,8 +32,8 @@ test('the ledger is kept when the chats were not verified and so not removed', a
 
 test('a session change during removal stops it before the ledger is touched', async () => {
   const c = await enabled(); let asked = 0;
-  await assert.rejects(() => remove(c, { fence: () => ++asked < 4 }), (e) => e.code === 'session-changed');
-  assert.ok(c.realLocal.getItem('plc.encounters.v1') === LEDGER || asked >= 3);
+  await assert.rejects(() => remove(c, { fence: () => ++asked < 3 }), (e) => e.code === 'session-changed');
+  assert.equal(c.realLocal.getItem('plc.encounters.v1'), LEDGER);
 });
 
 test('with no ledger present nothing else changes', async () => {

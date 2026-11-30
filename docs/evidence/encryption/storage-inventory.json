@@ -95,7 +95,7 @@
       "store": "localStorage",
       "class": "user",
       "owner": "chat/encounters/encounters.mjs",
-      "note": "who said what in each conversation: encounters, participants and events (speaker, source, audience, modality, order, corrections, original text), written only under the Web Lock plc-encounters together with every conversation save; chatThreads keeps its format",
+      "note": "plain-mode encounters, participants and events, written with conversation saves under the plc-encounters Web Lock. In vault mode the writer projects the ledger into chat-owned or standalone vault records. Legacy plaintext is eligible for removal after the typed projection is verified.",
       "alsoIn": [
         "chat/encounters/ledger-store.mjs",
         "index.html"

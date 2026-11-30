@@ -21,6 +21,14 @@ const threadId=()=>page.evaluate(()=>window.plcApp.currentThreadId());
 const chatMenu=async(text,item)=>{await page.locator('#threadList li[data-id]').filter({hasText:text}).locator('.thread-menu-btn').click();await page.locator('.thread-menu button',{hasText:item}).click();};
 const editFirstPrompt=async(text)=>{await page.locator('.message.user').first().locator('[data-action="edit-message"]').click();await page.fill('.edit-box textarea',text);await page.click('.edit-box button:has-text("Save and resend")');await settle();};
 const f=(fn,arg)=>page.evaluate(fn,arg);
+// A fixture that writes raw keys represents data from before this app recorded
+// its initial digest. Clear the previous fixture's witness before booting it.
+const resetFixtureWitness=()=>f(()=>new Promise((resolve,reject)=>{
+ const request=indexedDB.deleteDatabase('plc-encounters-coord');
+ request.onsuccess=resolve;
+ request.onerror=()=>reject(request.error);
+ request.onblocked=()=>reject(new Error('the fixture witness database is still open'));
+}));
 
 try{
  await ready();
@@ -72,6 +80,7 @@ try{
  // 5. a legacy chat (saved before records existed): honest projection with stable ids; first rewrite writes that exact id down
  const legacy={id:'legacy-t',title:'Legacy chat',systemPrompt:'',createdAt:5,updatedAt:5,messages:[{id:'lm1',role:'user',content:'legacy question',at:5},{id:'lm2',role:'assistant',content:'legacy answer',at:6,model:'OldModel'}]};
  await f(([l,L])=>{const c=JSON.parse(localStorage.getItem('chatThreads')||'[]');c.push(l);localStorage.setItem('chatThreads',JSON.stringify(c));},[legacy,LEDGER]);
+ await resetFixtureWitness();
  await page.reload();await ready();
  await page.locator('#threadList li[data-id]').filter({hasText:'Legacy chat'}).locator('.thread-name').click();
  await page.waitForFunction(()=>document.querySelector('#messages .message[data-id="lm1"]'));
@@ -150,12 +159,14 @@ try{
  // 8. data from a newer version is left alone; chats keep working
  const newerLedger=JSON.stringify({v:2,rev:99,epoch:0,future:{keep:'me'}});
  await f(([L,t])=>{localStorage.setItem(L,t);},[LEDGER,newerLedger]);
+ await resetFixtureWitness();
  await page.reload();await ready();
  await page.fill('#messageInput','a message while the ledger is from a newer version');await page.click('#sendBtn');await settle();
  await until(async()=>(await read()).chat.some(t=>t.messages.some(m=>m.content==='a message while the ledger is from a newer version')),'the chat save');
  assert((await read()).raw===newerLedger,'a ledger written by a newer version is never touched');
  await f(([L])=>{localStorage.removeItem(L);},[LEDGER]);
  await f(()=>{localStorage.setItem('plc.encounters.v2',JSON.stringify({v:2}));});
+ await resetFixtureWitness();
  await page.reload();await ready();
  await page.waitForSelector('.app-dialog',{timeout:15000});
  assert(/conversation records saved by a newer version/.test(await page.locator('.app-dialog').innerText()),'the guard names the store in words: '+await page.locator('.app-dialog').innerText());
@@ -167,23 +178,49 @@ try{
  await f(()=>{localStorage.removeItem('plc.encounters.v2');const r=JSON.parse(localStorage.getItem('plc.formats.v1')||'{}');if(r.formats)delete r.formats['plc.encounters.v1'];localStorage.setItem('plc.formats.v1',JSON.stringify(r));});
  ok('newer data: a newer ledger and a newer key are left exactly as they are, chats still save, the guard names the store');
 
- // 9. the encrypted vault: records go through the vault, not plain storage; they reload after unlocking
+ // 9. Move existing records into the encrypted vault and keep recording after the move.
  await page.reload();await ready();
+ await page.click('#newChatBtn');await send('pre-vault migration question');
+ const migratedThread=await threadId();
+ const beforeVault=await until(async()=>{
+  const {ledger}=await read();
+  const event=Object.values(ledger?.events||{}).find(e=>e.content?.text==='pre-vault migration question'&&e.state==='final');
+  return event||false;
+ },'the existing plain encounter event');
+ const vaultEvents=id=>f(thread=>window.plcApp.encounters.events(thread),id);
  await page.click('button[aria-label="This device menu"]');await page.click('.shell-pop-row:has-text("Settings")');await page.click('.settings-nav-item[data-section="security"]');await page.click('.set-row:has-text("App lock") button');
  await page.check('#lockEncrypt');await page.fill('#lockNew1',PASSPHRASE);await page.fill('#lockNew2',PASSPHRASE);await page.click('.app-dialog button:has-text("Lock the app")');
- await page.waitForSelector('.app-dialog:has-text("Remove the unencrypted copy")',{timeout:30000});await page.click('.app-dialog button:has-text("Remove it")');
+ const cleanup=page.locator('.app-dialog:has-text("Remove the unencrypted copy")');
+ await cleanup.waitFor({timeout:30000});await cleanup.getByRole('button',{name:'Remove it',exact:true}).click();
  await page.waitForFunction(L=>!localStorage.getItem('chatThreads')&&!localStorage.getItem(L),LEDGER,{timeout:20000});
+ const migrated=await until(async()=>(await vaultEvents(migratedThread)).find(e=>e.id===beforeVault.id),'the original event in the vault');
+ assert(migrated.content.text===beforeVault.content.text&&migrated.speaker===beforeVault.speaker,'migration preserves the exact event identity, text and speaker');
+ const typed=await f(async({thread,event})=>{
+  const url='/releases/'+window.APP_BUILD.commit+'/chat/vault/vault-store.mjs';
+  const {app}=await import(url);
+  const projection=await app.vaultSession.readChatProjection();
+  return projection.encounters.some(e=>e.owner.type==='thread'&&e.owner.id===thread&&Object.hasOwn(e.value.events,event));
+ },{thread:migratedThread,event:beforeVault.id});
+ assert(typed,'the original event belongs to a typed record owned by its chat');
  await page.click('button[aria-label="Close settings"]').catch(()=>{});
  await page.click('#newChatBtn');await send('vault question');
- await until(async()=>f(()=>window.plcApp.encounters.summary().events>=2),'records in the vault');
- const plain=await f(()=>JSON.stringify({...localStorage}));assert(!plain.includes('vault question')&&!plain.includes('hello there'),'nothing readable in plain storage with the vault on');
- await page.waitForTimeout(2500);
+ const vaultThread=await threadId();
+ await until(async()=>(await vaultEvents(vaultThread)).filter(e=>e.state==='final').length===2,'new records in the vault');
+ const plain=await f(()=>JSON.stringify({...localStorage}));assert(!plain.includes('vault question')&&!plain.includes('pre-vault migration question'),'both chats are absent from plaintext storage');
  await page.reload();
  await page.waitForSelector('#lockScreen',{state:'visible',timeout:20000});await page.fill('#unlockPass',PASSPHRASE);await page.press('#unlockPass','Enter');await page.waitForSelector('#lockScreen',{state:'hidden',timeout:30000});
  await ready();
  const vs=await f(()=>{const e=window.plcApp.encounters;const t=window.plcApp.threads().find(x=>x.messages.some(m=>m.content==='vault question'));return {summary:e.summary(),proj:t?Object.values(e.project(t.id)).map(p=>[p.legacy,p.expression]):null};});
  assert(vs.summary.events>=2&&vs.proj&&vs.proj.every(p=>p[0]===false),'after unlocking the vault the records are there and attribute the messages: '+JSON.stringify(vs));
- ok('vault: records are stored encrypted, not in plain storage, and are back after unlocking');
+ assert((await vaultEvents(migratedThread)).some(e=>e.id===beforeVault.id),'the original migrated event is still present after unlock');
+ await chatMenu('vault question','Delete');
+ await page.click('button[aria-label="This device menu"]');await page.click('.shell-pop-row:has-text("Settings")');await page.click('.settings-nav-item[data-section="data"]');
+ await page.click('.set-row:has-text("Recently deleted") button');
+ await chatMenu('vault question','Delete permanently');
+ await page.locator('.app-dialog').getByRole('button',{name:'Delete permanently',exact:true}).click();
+ await until(async()=>!(await vaultEvents(vaultThread)).length,'the deleted chat loses its encounter records');
+ assert((await vaultEvents(migratedThread)).some(e=>e.id===beforeVault.id),'deleting a chat preserves the other chat’s records');
+ ok('vault: existing records migrate, new records survive unlock, and deletion removes the chat’s records');
 
  const unexpected=h.errors.filter(e=>!/ResizeObserver|API responded with status 500|network error/.test(e));
  assert(unexpected.length===0,'no unexpected page errors: '+JSON.stringify(unexpected));

@@ -126,6 +126,7 @@ export function createLedgerStore({ storage, key = 'plc.encounters.v1', locks = 
     try {
       return await locks.request(lockName, controller ? { signal: controller.signal } : {}, async () => {
         if (timer) clearTimeout(timer);
+        const nowBlocked = writeBlock(); if (nowBlocked) return nowBlocked;
         const coord = activeCoord();
         let pending = null, receipt = null;
         if (coord) { const a = await coord.acquire(); if (!a.ok) { return a; } pending = a.pending || null; receipt = a.last || null; }

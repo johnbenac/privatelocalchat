@@ -30,8 +30,14 @@ const LIVE = new Set(['streaming', 'preparing']);
 const NO_LOCKS = 'This browser cannot keep chats and conversation records safely when the app is open in more than one tab (it lacks Web Locks), so changes are not saved. Nothing was changed.';
 const BLOCKED = 'Your saved chats were made by a newer version of the app, so this version leaves them as they are.';
 
-export function createThreadCommit({ storage, store, key = 'chatThreads', activeKey = 'plc.activeThread.v1', locks = globalThis.navigator?.locks, normalize = (t) => t, getThreads, isBlocked = () => false, now = () => Date.now(), onResult = () => {}, onPhase = () => {} } = {}) {
+export function createThreadCommit({ storage, store, typed = null, vaultOn = () => false, key = 'chatThreads', activeKey = 'plc.activeThread.v1', locks = globalThis.navigator?.locks, normalize = (t) => t, getThreads, isBlocked = () => false, now = () => Date.now(), onResult = () => {}, onPhase = () => {} } = {}) {
   const locksOk = Boolean(locks?.request);
+  const mode = () => typed && vaultOn() ? typed : store;
+  function critical(run) {
+    const current = mode();
+    return current.critical((tx) => current === mode() ? run(tx)
+      : fail('mode-changed', 'Encryption changed while this save was waiting. Try again.'));
+  }
   const base = new Map();          // threadId -> canonical copy of what this tab last synchronised with storage
   let epoch = null;                // the ledger epoch this tab started with (null: no usable ledger)
   const hints = { imported: new Map(), branch: new Map(), planned: new Map() };   // imported: threadId -> mark number; planned: messageId -> { thread, spec }
@@ -72,7 +78,7 @@ export function createThreadCommit({ storage, store, key = 'chatThreads', active
     base.clear(); attempts.clear();
     const s = raw === undefined ? readStored() : parseStored(raw);
     if (s.ok) for (const t of s.list) if (t && typeof t.id === 'string' && !t.temporary) { const c = canon(t); if (c) base.set(c.id, c); }
-    const l = store.read(); epoch = l.ok ? l.ledger.epoch : null;
+    const l = mode().read(); epoch = l.ok ? l.ledger.epoch : null;
     return { threads: base.size, epoch };
   }
 
@@ -123,7 +129,7 @@ export function createThreadCommit({ storage, store, key = 'chatThreads', active
       result.recovered = r.recovered; settled = r.settled || null; L = tx.read();
       if (!L.ok && L.code !== 'newer') return fail(L.code, L.message);
     }
-    let s = readStored(); if (!s.ok) return s;
+    const s = tx.typed ? { ok: true, list: tx.threads } : readStored(); if (!s.ok) return s;
     if (L.ok && epoch != null && L.ledger.epoch !== epoch) return fail('stale', 'Your chat history was cleared in another tab. Reload this tab to continue; nothing from this tab was saved.', { epoch: L.ledger.epoch });
     const ledger = L.ok ? L.ledger : null;
     if (!L.ok) result.recording = 'newer';
@@ -177,7 +183,7 @@ export function createThreadCommit({ storage, store, key = 'chatThreads', active
     if (!changedPlans.length && !removedIds.length) {
       const capNoChange = captureHints(plans);
       defer(() => { finishBase(); releaseHints(capNoChange); });
-      if (ledger && removals.length) {   // already gone elsewhere: only the leftover records
+      if (ledger && removals.length && !tx.typed) {   // already gone elsewhere: only the leftover records
         const d = clone(ledger);
         if (sweepThreads(d, removals.map((r) => r.id)).removed) {
           const b = await tx.begin([{ [tx.key]: tx.preview(d) }], { back: { [tx.key]: L.raw } }); if (!b.ok) return fail(b.code, b.message);
@@ -210,6 +216,17 @@ export function createThreadCommit({ storage, store, key = 'chatThreads', active
       for (const p of changedPlans) {
         const r = observeThread(draft, { thread: p.patched, stored: p.stored, now: now(), hints: { imported: hints.imported.has(p.id), branch: !p.existed ? hints.branch.get(p.id) : null, planned: plannedFor(p.id) } });
         for (const x of r.refused || []) result.refused.push({ ...x, thread: p.id });
+      }
+      if (tx.typed) {
+        if (draft.rev >= Number.MAX_SAFE_INTEGER) return fail('exhausted', 'The conversation records cannot be advanced further.');
+        sweepThreads(draft, removals.map((r) => r.id));
+        const w = await tx.write({ ...draft, rev: draft.rev + 1 }, newList);
+        if (!w.ok) {
+          if (w.unknown?.op) freeze(w.unknown.op);
+          return { ...w, conflicts: result.conflicts, refused: result.refused };
+        }
+        defer(() => applyEffect({ op: w.op, items: frozenItems, removals: frozenRemovals, hints: hintCap }));
+        return { ...result, wrote: true };
       }
       const undo = diffLedger(ledger, draft);
       const intent = { id: newUuid(), kind: 'commit', startedAt: now(), threads: Object.fromEntries(changedPlans.map((p) => [p.id, { sig: sigOf(p.patched) }])), removed: removedIds, sweep: removals.map((r) => r.id), undo };
@@ -327,7 +344,7 @@ export function createThreadCommit({ storage, store, key = 'chatThreads', active
   async function run() {
     if (isBlocked()) return finish(fail('blocked', BLOCKED));
     let after = null, begun = null;
-    const r = await store.critical((tx) => commitStep(tx, (fn) => { after = fn; }, (e) => { begun = e; }));
+    const r = await critical((tx) => commitStep(tx, (fn) => { after = fn; }, (e) => { begun = e; }));
     if (r && r.ok && after) after();               // the stable ACK happened: only now does this tab's baseline move
     // an attempt that began but was not acknowledged keeps its frozen effect (memory only) until its outcome is proven; a definite failure (nothing can have been stored) drops it
     else if (begun && (r?.unknown || r?.code === 'write-failed')) attempts.set(begun.op, begun);
@@ -350,18 +367,23 @@ export function createThreadCommit({ storage, store, key = 'chatThreads', active
    * fn(draft) -> { result } | { refuse, message }
    */
   function mutateLedger(fn, { thread = null } = {}) {
-    return store.critical(async (tx) => {
+    return critical(async (tx) => {
       let L = tx.read(); if (!L.ok) return L;
       if (tx.pending || L.ledger.intent) { const r = await recover(tx); if (!r.ok) return fail(r.code, r.message); L = tx.read(); if (!L.ok) return L; }
       if (epoch != null && L.ledger.epoch !== epoch) return fail('stale', 'Your chat history was cleared in another tab. Reload this tab to continue; nothing was recorded.', { epoch: L.ledger.epoch });
       if (thread) {
-        const s = readStored(); if (!s.ok) return s;
+        const s = tx.typed ? { ok: true, list: tx.threads } : readStored(); if (!s.ok) return s;
         if (!s.list.some((t) => t?.id === thread)) return fail('no-such-conversation', 'That conversation is not saved (it was deleted, cleared or is temporary), so nothing was recorded.');
       }
       const draft = clone(L.ledger);
       const made = fn(draft) || {};
       if (made.refuse) return fail(made.refuse, made.message || 'Refused.', made.extra || {});
       if (JSON.stringify({ ...draft, rev: 0 }) === JSON.stringify({ ...L.ledger, rev: 0 })) return { ok: true, result: made.result, wrote: false, ledger: L.ledger };
+      if (tx.typed) {
+        if (draft.rev >= Number.MAX_SAFE_INTEGER) return fail('exhausted', 'The conversation records cannot be advanced further.');
+        const w = await tx.write({ ...draft, rev: draft.rev + 1 }, tx.threads);
+        return w.ok ? { ...w, result: made.result, wrote: true } : w;
+      }
       const begun = await tx.begin([{ [tx.key]: tx.preview(draft) }], { back: { [tx.key]: L.raw } }); if (!begun.ok) return begun;
       const bw = await tx.beforeWrite(1); if (!bw.ok) return bw;
       const w = tx.write(draft); if (!w.ok) return w;
@@ -375,10 +397,20 @@ export function createThreadCommit({ storage, store, key = 'chatThreads', active
     if (!locksOk) return fail('unsupported', NO_LOCKS);
     await tail.catch(() => {});
     let after = null;
-    const r = await store.critical(async (tx) => {
+    const resetBaseline = (nextEpoch) => { base.clear(); attempts.clear(); epoch = nextEpoch; hints.imported.clear(); hints.branch.clear(); hints.planned.clear(); };
+    const r = await critical(async (tx) => {
       onPhase('in-lock');
       let L = tx.read();
       if (!L.ok && L.code !== 'newer') return fail(L.code, L.message);   // malformed / unreadable records: Clear history refuses rather than deleting chats beside records it cannot judge
+      if (tx.typed) {
+        const { rev, epoch: curEpoch } = L.ledger;
+        if (Math.max(rev, curEpoch) >= Number.MAX_SAFE_INTEGER) return fail('exhausted', 'The conversation records cannot be advanced further.');
+        const w = await tx.write({ ...emptyLedger(curEpoch + 1), rev: rev + 1 }, []);
+        if (!w.ok) return w;
+        try { storage.removeItem(activeKey); } catch { /* the typed removal is already committed */ }
+        after = () => resetBaseline(curEpoch + 1);
+        return { ok: true };
+      }
       if (tx.pending || (L.ok && L.ledger.intent)) { const r = await recover(tx); if (!r.ok) return fail(r.code, r.message); L = tx.read(); if (!L.ok && L.code !== 'newer') return fail(L.code, L.message); }
       let written = null, nextEpoch = epoch, clearOp = null;
       if (L.ok) {
@@ -405,7 +437,7 @@ export function createThreadCommit({ storage, store, key = 'chatThreads', active
         const bw = await tx.beforeWrite(3); if (!bw.ok) return bw;
         const w = tx.write(fin); if (!w.ok) return fail('records-finish-failed', 'History was cleared but the conversation records could not be finished, so the result is not confirmed yet. Try again.');
       }
-      after = () => { base.clear(); attempts.clear(); epoch = nextEpoch; hints.imported.clear(); hints.branch.clear(); hints.planned.clear(); };   // only after the stable ACK
+      after = () => resetBaseline(nextEpoch);   // only after the stable ACK
       return { ok: true };
     });
     if (r && r.ok && after) after();
@@ -418,7 +450,7 @@ export function createThreadCommit({ storage, store, key = 'chatThreads', active
    */
   async function prepare() {
     if (!locksOk) return fail('unsupported', NO_LOCKS);
-    return store.critical(async (tx) => {
+    return critical(async (tx) => {
       const L = tx.read();
       if (!L.ok) return L.code === 'newer' ? { ok: true, recovered: null, recording: 'newer' } : fail(L.code, L.message);
       if (!tx.pending && !L.ledger.intent) return { ok: true, recovered: null };
@@ -438,7 +470,7 @@ export function createThreadCommit({ storage, store, key = 'chatThreads', active
     unmarkBranch: (id) => { hints.branch.delete(id); },
     /** an explicitly attributed message about to enter the transcript: validated and recorded inside the commit that stores it */
     plan: (messageId, thread, spec) => hints.planned.set(messageId, { thread, spec }),
-    refreshEpoch: () => { const l = store.read(); epoch = l.ok ? l.ledger.epoch : null; return epoch; },
+    refreshEpoch: () => { const l = mode().read(); epoch = l.ok ? l.ledger.epoch : null; return epoch; },
     defaults: { personId, assistantId },
   };
 }

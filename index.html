@@ -809,8 +809,9 @@
         storage: appLocal, watch: [THREAD_KEY], threads: () => threads, normalizeThread: t => M.model.normalizeThread(t), newId: () => M.model.newId(), showToast,
         onTranscriptChanged: t => { if (t.id === currentThreadId) messagesView.renderMessages(t, { keepScroll: true }); renderThreadList(); },   // a message a receiver added or a refused one taken back
         onCommitted: () => messagesView.refreshAttribution(currentThread()),   // the records follow the save: bring the labels on screen up to date
-        isBlocked: () => vaultApp.blocked.includes(THREAD_KEY), isLedgerBlocked: () => vaultApp.active || vaultApp.blocked.includes('plc.encounters.v1'),   // with the vault on no plain ledger is kept: conversation text would sit unencrypted beside encrypted chats (the vault refuses the key: LEGACY_HOLD); typed records are T540-T542
-        isReadOnly: () => vaultApp.readOnly,
+        vault: vaultApp, getStoredCharacter: (individualId) => characters.getStoredCharacter(individualId),
+        isBlocked: () => vaultApp.blocked.includes(THREAD_KEY), isLedgerBlocked: () => vaultApp.blocked.includes('plc.encounters.v1'),
+        isReadOnly: () => vaultApp.readOnly || (vaultApp.protected && !vaultApp.active),
         exclusiveWriter: () => vaultApp.exclusive === true,   // ONLY the shared vault's verified claim (supported && writer && !readOnly): never vault-on / not-read-only alone. Without it a vault-on page refuses persistent writes (vault-writer-unverified); no digest of vault payload is ever kept
         vaultOn: () => Boolean(vaultApp.active)
       });
@@ -983,7 +984,7 @@
       const { loadCrypto, passField, buildBackup, askPassphrase, restoreExtras } = backups;
 
       // ---- app lock and the not-locked reminder (chat/lock/lock.mjs) ----
-      const vaultControl = createVaultControl({ app: vaultApp, docs: vaultDocs, events });
+      const vaultControl = createVaultControl({ app: vaultApp, docs: vaultDocs, events, withPlainChatSource: encounters.withPlainVaultSource, prepareEncryptedChats: encounters.prepare });
       const lock = createLock({
         vault: vaultControl, busy: () => generationBusy, el, createEmoji, readJson, writeJson, openAppDialog, confirmDialog, showToast, loadCrypto, passField,
         focusComposer: options => messageInput.focus(options),

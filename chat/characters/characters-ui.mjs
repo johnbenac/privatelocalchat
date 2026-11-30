@@ -453,5 +453,11 @@ export function createCharactersUi(host) {
     root.append(resourceList(tracked, candidate), claimsList(record));
   }
 
-  return { chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, get temporaryStore() { return temp?.store || null; } };
+  function getStoredCharacter(individualId) {
+    const found = persistent.get(individualId);
+    if (!found.ok) return found;
+    return { ok: true, individualId: found.record.individualId, name: found.record.preview.name };
+  }
+
+  return { chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, get temporaryStore() { return temp?.store || null; } };
 }

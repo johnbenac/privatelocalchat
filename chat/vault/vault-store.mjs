@@ -8,7 +8,7 @@
 // `bootVault()` runs first in every entry point: if a vault exists it shows the unlock screen and resolves once the person is in.
 
 import { KEY_CLASSES, isVaulted } from "./key-classes.mjs";
-import { createVault, VaultError } from "./vault.mjs";
+import { createVault, VaultError, SEMANTIC_FORMAT } from "./vault.mjs";
 import { createIndexedDbAdapter } from "./vault-db.mjs";
 import { createCompactionScheduler } from "./compaction-scheduler.mjs";
 import { REGISTRY_KEY, parseRegistry, findNewer, stampedRegistry } from "./data-formats.mjs";
@@ -88,6 +88,78 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
   let threadsCache = null;
 
   const removed = () => { try { onRemoval(); } catch { /* a listener must not stop the page */ } }; // a chat or document and its key are about to be removed: the compaction trigger marks it pending first
+
+  function adoptProjectedThreads(projected) {
+    threadsById.clear(); threadJson.clear();
+    for (const thread of projected.threads) {
+      const id = String(thread.id);
+      threadsById.set(id, thread);
+      threadJson.set(id, JSON.stringify(thread));
+    }
+    order = projected.order;
+    threadsCache = null;
+  }
+
+  // The encounter controller already holds the conversation Web Lock. Capture the
+  // vault's separate writer lease and attached session for every durable step.
+  async function withChatProjection(run) {
+    const fence = { session, epoch }, owner = lease;
+    const guard = () => Boolean(fence.session && session === fence.session && epoch === fence.epoch && !session.locked &&
+      !readOnly && lease === owner && owner?.owned === true && owner?.supported === true && inFlight?.kind !== "disable" &&
+      !blocked.has(THREADS) && !held.has(THREADS));
+    if (!guard()) throw sessionChanged();
+    await flush();
+    if (!guard()) throw sessionChanged();
+    const current = fence.session;
+    const read = () => current.readChatProjection({ guard });
+    const reconcile = () => current.reconcileChatProjection({ guard });
+    let projection = await read();
+    if (projection.index.pending || current.needsReconcile) {
+      const settled = await reconcile();
+      if (!["clean", "committed", "abandoned"].includes(settled.status)) throw new VaultError("unknown-outcome", "The last encrypted conversation save could not be confirmed.");
+      projection = await read();
+    }
+    if (!guard()) throw sessionChanged();
+    adoptProjectedThreads(projection);
+    return run({
+      projection,
+      readLegacy: () => realLocal.getItem(LEGACY_EN),
+      privateLegacy: current.state.kv.has(ns("local", LEGACY_EN)),
+      removeLegacy(raw) {
+        if (!guard() || blocked.has(LEGACY_EN) || realLocal.getItem(LEGACY_EN) !== raw) return false;
+        realLocal.removeItem(LEGACY_EN);
+        if (realLocal.getItem(LEGACY_EN) !== null) return false;
+        held.delete(LEGACY_EN);
+        heldValue.delete(LEGACY_EN);
+        if (recovery) {
+          recovery.held = recovery.held.filter(({key}) => key !== LEGACY_EN);
+          recovery.heldValues?.delete(LEGACY_EN);
+        }
+        return true;
+      },
+      async commit(plan, sourceGuard = () => true) {
+        const guardedSource = () => guard() && sourceGuard() === true;
+        const deletion = plan.threads?.remove?.length || plan.standalone?.destroy?.length;
+        if (deletion && guardedSource()) removed();
+        let receipt = await current.commitChatProjection(plan, { guard: guardedSource });
+        if (receipt.status !== "committed" && current.needsReconcile && guard()) {
+          const settled = await reconcile();
+          if (settled.id === receipt.id && settled.status === "committed") receipt = settled;
+          if (settled.id === receipt.id && settled.status === "abandoned") receipt = { ...receipt, status: "not-written" };
+        }
+        if (receipt.status !== "committed") return { receipt };
+        let after;
+        try { after = await read(); }
+        catch { return { receipt: { ...receipt, status: "unknown" } }; }
+        if (!guard()) return { receipt: { ...receipt, status: "unknown" } };
+        adoptProjectedThreads(after);
+        if (deletion) removed();
+        try { channel?.postMessage({ seq: current.lastSeq }); } catch { /* reload is still available */ }
+        try { onChange(THREADS); } catch { /* the projection is already committed */ }
+        return { receipt, projection: after };
+      },
+    });
+  }
 
   function setThreads(json) {
     let list; try { list = JSON.parse(json); } catch { list = null; }
@@ -182,8 +254,12 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
   function detach() { try { onDetach(); } catch { /* a listener must not stop the page */ } epoch++; exclusive = false; lease = null; session = null; docsBackend = null; _adapter = null; held.clear(); heldValue.clear(); recovery = null; mirror.local.clear(); mirror.session.clear(); threadsById.clear(); threadJson.clear(); order = []; threadsCache = null; memoryOnly.clear(); }
 
   return {
-    local, session: sessionStore, attach, detach, flush,
+    local, session: sessionStore, attach, detach, flush, withChatProjection,
     get active() { return Boolean(session); },
+    get protected() {
+      try { return Boolean(session || realLocal.getItem(VAULT_MARKER)); }
+      catch { return true; }
+    },
     /** Keys whose data a newer version wrote: reads still work, writes and removals are refused. */
     setBlocked(keys) { blocked.clear(); for (const k of keys || []) blocked.add(String(k)); },
     get blocked() { return [...blocked].sort(); },
@@ -430,7 +506,7 @@ export async function readbackState({ adapter, session }) {
   const header = await adapter.readHeader();
   if (!header) throw new VaultError("verify", "The encrypted copy could not be found to check it.");
   const fresh = await createVault({ adapter }).unlockWithKey(header, session.dekBytes());
-  const out = { kv: new Map(fresh.state.kv), threads: new Map(fresh.state.threads), damaged: fresh.damaged, history: { observedHistoryComplete: fresh.history.observedHistoryComplete, seenKvKeys: new Set(fresh.history.seenKvKeys) } };
+  const out = { format: fresh.header.format, kv: new Map(fresh.state.kv), threads: new Map(fresh.state.threads), damaged: fresh.damaged, history: { observedHistoryComplete: fresh.history.observedHistoryComplete, seenKvKeys: new Set(fresh.history.seenKvKeys) } };
   fresh.lock();
   return out;
 }
@@ -467,7 +543,12 @@ export async function reconcileRaw({ session, adapter, realLocal, writer, exclus
     let stored = null;
     try { stored = await readbackState({ adapter, session }); } catch { stored = null; }
     check();
-    if (stored && !writer) { for (const [k, v] of stored.kv) session.state.kv.set(k, v); for (const [id, t] of stored.threads) session.state.threads.set(id, t); } // a read-only tab may have unlocked before the writer saved something
+    if (stored && !writer && stored.format !== SEMANTIC_FORMAT && session.header.format !== SEMANTIC_FORMAT) {
+      // A read-only tab may have unlocked before a writer saved. Typed sessions
+      // keep their unlock snapshot together, including owners and encounters.
+      for (const [k, v] of stored.kv) session.state.kv.set(k, v);
+      for (const [id, t] of stored.threads) session.state.threads.set(id, t);
+    }
     let blocked = [];
     try { const keys = []; for (let i = 0; i < realLocal.length; i++) keys.push(realLocal.key(i)); blocked = findNewer({ registry: parseRegistry(realLocal.getItem(REGISTRY_KEY)), storedKeys: keys }).blocked; } catch { /* unreadable storage: nothing to compare */ }
     const history = stored?.history || { observedHistoryComplete: false, seenKvKeys: new Set() };
@@ -566,6 +647,10 @@ export async function removeVerifiedPlaintext({ session, adapter, realLocal, rea
   if (fence && !fence()) throw sessionChanged();
   const real = { local: realLocal, session: realSession }, removed = [], kept = [], discarded = [];
   for (const e of entries) {
+    if (e.kind === "local" && LEGACY_HOLD.includes(e.key)) {
+      kept.push({ key: e.key, reason: "waiting for verified conversion into encrypted conversation records" });
+      continue;
+    }
     const allowed = !entries.damaged && (e.status === "equal" || (discardDiffering && (e.status === "conflict" || e.status === "stale")));
     if (!allowed) { kept.push({ key: e.key, reason: entries.damaged ? WHY.damaged : WHY[e.status] || "not verified" }); continue; }
     try {
@@ -573,19 +658,6 @@ export async function removeVerifiedPlaintext({ session, adapter, realLocal, rea
       if (real[e.kind].getItem(e.key) !== e.raw) { kept.push({ key: e.key, reason: WHY.changed }); continue; }
       real[e.kind].removeItem(e.key); removed.push(e.key); if (e.status !== "equal") discarded.push({ key: e.key, status: e.status });
     } catch (error) { if (error?.code === "session-changed") throw error; kept.push({ key: e.key, reason: "could not be removed" }); }
-  }
-  // The held legacy ledger (plc.encounters.v1) is never copied into the vault, so the loop above never sees it, yet it keeps the original text of every conversation readable beside the vault.
-  // When the person asks to remove the unencrypted copy it goes too, but ONLY once the chats themselves are in the vault and were removed (or were never there): the ledger only repeats
-  // what the chats hold. A chat store that was kept (not verified) keeps the ledger as well.
-  const chatsKept = kept.some((k) => k.key === THREADS);
-  if (!entries.damaged && !chatsKept) {
-    for (const key of LEGACY_HOLD) {
-      try {
-        if (real.local.getItem(key) == null) continue;
-        if (fence && !fence()) throw sessionChanged();
-        real.local.removeItem(key); removed.push(key); discarded.push({ key, status: "held-ledger" });
-      } catch (error) { if (error?.code === "session-changed") throw error; kept.push({ key, reason: "could not be removed" }); }
-    }
   }
   if (!entries.damaged) { try { realLocal.removeItem("plc.lock.v1"); } catch { /* ignore */ } }
   return { removed, kept, discarded };

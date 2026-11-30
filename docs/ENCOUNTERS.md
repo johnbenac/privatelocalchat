@@ -13,7 +13,7 @@ What it is not: hosted invitation or guest authority, rich package admission, co
 | Events a change produces | `chat/encounters/thread-events.mjs` |
 | The one locked writer of chats **and** records | `chat/encounters/thread-commit.mjs`, `chat/encounters/ledger-store.mjs` |
 | The feature, the screen label and the facade | `chat/encounters/encounters.mjs` (`window.plcApp.encounters`) |
-| Stored | appLocal key `plc.encounters.v1` (format 1, class user, so vaulted when the vault is on), Web Lock `plc-encounters` |
+| Stored | Plain key `plc.encounters.v1` with encryption off. Per-owner vault records with encryption on (`chat/encounters/typed-store.mjs`). Both use the Web Lock `plc-encounters`. |
 
 ## Saving a conversation is one commit
 
@@ -23,7 +23,7 @@ Every ordinary writer (send, edit, regenerate, retry, continue, stop, branch, du
 2. fence: a tab whose epoch is not the ledger's (Clear history happened elsewhere) writes nothing and says so;
 3. apply this tab's **patch** (what it changed since it last synchronised) to the fresh stored chats: untouched chats and messages from other tabs are never overwritten; changing something another tab changed is an explicit per-chat conflict (not written, told once, retried on the next save); a chat deleted elsewhere does not come back;
 4. derive the events from the fresh stored copy and the patched copy;
-5. write the ledger **with an intent** (what is about to be written and how to undo the record changes), then `chatThreads`, then the ledger without the intent and with the records of removed chats swept.
+5. In plain mode, write the ledger **with an intent** (what is about to be written and how to undo the record changes), then `chatThreads`, then the ledger without the intent and with the records of removed chats swept. In vault mode, pass the chat and encounter changes to the typed engine for one transaction.
 
 A tab killed between the writes leaves the intent; the next lock holder (any commit, any facade call, or the start of a tab) recovers it before anything is read: if every intended chat is stored it rolls forward, otherwise the added records are undone. An interrupted Clear history is finished (forward).
 
@@ -43,11 +43,19 @@ A tab killed between the writes leaves the intent; the next lock holder (any com
 
 **Freshness is proven, not waited out** (`chat/encounters/coordination.mjs`). The Web Lock orders the tabs but a tab's localStorage view can lag another renderer's write by milliseconds, and a compare-and-set on such a read erases that write. One small durable IndexedDB record (`plc-encounters-coord`: a generation, `stable`/`open`, and SHA-256 digests of the exact text of `chatThreads` and `plc.encounters.v1`, never any payload) says what the last complete hold left. A hold decides nothing until its own view has exactly those digests (bounded wait, then a refusal); before its first write it records the end state it is about to produce (`open`); at the end its own view becomes the new `stable` state, which is the acknowledgement point. A holder that dies leaves `open`; the next holder adopts it at once when its view already is the recorded end state, and otherwise only a document that started after the record and has seen an unchanged state for a settle period may judge the half-finished state (a tab opened before it refuses and asks for a reload). With the vault on no record is kept (one encrypted writer, synchronous in-memory storage), and the plain record is removed.
 
-The one exception is a **recognised newer ledger** (`v` above this version): a distinct blocked store. Chats still save under the same lock as a patch (compare and set), attribution is unavailable (`recording: 'newer'`) and the ledger is not written at all; Clear history likewise only removes chats; an explicit transcript receive, which needs the ledger, is refused (`attribution-unavailable`). This is not a fallback for a missing lock or a full storage.
+In plain mode, a **recognised newer ledger** (`v` above this version) is a distinct blocked store. Chats still save under the same lock as a patch (compare and set), attribution is unavailable (`recording: 'newer'`) and the ledger is not written at all. Clear history only removes chats. An explicit transcript receive, which needs the ledger, is refused (`attribution-unavailable`).
 
 **Stored state is validated, never repaired.** A current-format ledger whose recognised header (`v` ≥ 1, `rev`, `epoch` nonnegative safe integers), map containers (`encounters`, `participants`, `events`, `holders`) or record references (events point at an existing encounter and participant, `msgs` at an existing event, holders at a participant, positions and `seq` safe integers) are malformed is refused (`malformed`) and left byte for byte as it is; it is never normalised into an empty or reset ledger. Unknown fields of an otherwise valid ledger are kept. Counters are never normalised or wrapped.
 
 **Recovery before use.** `encounters.prepare()` finishes an interrupted commit or Clear under the lock; the host awaits it **before** it reads `chatThreads`, then reads and calls `init()` with no await in between (`chat/core/thread-state.mjs` `loadThreads` does).
+
+## Encrypted encounter records
+
+The page uses the vault's live writer lease and the encounter lock together. The engine compares the exact stored header and log before writing. It commits the chat and its encounter records in the same transaction, then verifies and settles the result. Each chat encounter uses the chat's key. A standalone encounter has its own key. See [the typed vault engine](OWNED-CONVERSATION-STORE.md).
+
+Turning encryption on first finishes any interrupted plain save and takes the encounter lock while copying the chats. The writer converts the plain ledger on enable or when opening a vault that still has a pre-vault ledger. It keeps the source until the typed commit settles and every owner payload and logical counter reads back as expected. It then removes the exact source it checked. If the page exits after the commit, the next writer can finish cleanup when the source still matches the stored projection. A newer, changed, unreadable, or unassignable source stays in storage and encrypted conversation writes pause. The unencrypted-copy dialog handles the remaining plaintext chats and settings.
+
+Permanent chat deletion removes the chat's owned encounter and key from the live projection. The vault's [compaction scheduler](VAULT-COMPACTION-ON-DELETE.md) removes the redundant sealed records and old key material from the log. Compaction can finish after the next unlock if the page closes during deletion.
 
 ## Schema (format 1)
 
@@ -70,10 +78,17 @@ The one exception is a **recognised newer ledger** (`v` above this version): a d
 
 App-internal, for a later receiver (T429/T442/T458). `registerParticipant`, `mapHolder`, `resolveHolder`, `openEncounter`, `receive` (`transcript: true` also shows the message in the chat, stored in the same commit; a refused one never enters the transcript; a **replay** of an occurrence already held returns the original receipt with `duplicate: true` and changes neither store, decided inside the lock before any line is appended; the same occurrence with other bytes is an `occurrence-conflict` with no mutation; a distinct occurrence with equal bytes is a distinct event), `project`, `participants`, `events`, `order`, `summary`. It stores what a trusted caller supplies and checks only the rules above. It starts no service and schedules nothing.
 
+To register a saved character as a participant, pass its saved `individualId` as
+`storedCharacterId` to `registerParticipant`. The page resolves that reference in the
+character store, records the same `individualId` on the agent participant, and uses
+the saved display name unless the caller supplies one. An unavailable character or
+a conflicting `individualId` refuses the registration. The participant keeps its own
+encounter-specific ID.
+
 ## Limits (stated, not hidden)
 
 * The ledger is not in history exports, protected backups or settings files, and a restored backup does not restore it: restored chats are legacy (T428 owns carrying it).
 * Another tab's new chats appear after a reload; its changes to chats this tab did not touch are never lost.
 * Where Web Locks are missing, saving and Clear history are refused (`unsupported`); the chats stay readable. The host's messages for refusals (and sender/import/clear results) are the later UI pass.
-* Turning the vault on/off migrates the key with the others; it is not an ordinary writer.
+* Turning encryption off refuses while encrypted encounter records or a typed write that needs recovery are present. T542 covers moving typed records back to plain storage while preserving attribution.
 * Evidence of attribution of real inference (a resident's words) is not provided here: the browser suites use a fixture provider, which qualifies the record pathways only.

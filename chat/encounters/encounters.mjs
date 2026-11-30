@@ -8,6 +8,7 @@
 // caller supplies; a source assertion, a name, a preset id or a link holder is never treated as a verified person.
 import { createLedgerStore } from './ledger-store.mjs';
 import { createThreadCommit } from './thread-commit.mjs';
+import { createTypedEncounterStore } from './typed-store.mjs';
 import { parseLedger, ensureEncounter, openExternalEncounter, addParticipant, mapHolder as mapHolderOp, resolveHolder, recordEvent, projectThread, orderEvents, ledgerSummary, personId, assistantId, emptyLedger, encounterId, encounterRefId } from './records.mjs';
 import { observeThread } from './thread-events.mjs';
 import { clone } from './thread-patch.mjs';
@@ -19,10 +20,11 @@ export function createEncounters(host) {
   const now = host.now || (() => Date.now());
   const locks = host.locks === undefined ? globalThis.navigator?.locks : host.locks;
   const store = createLedgerStore({ storage, key: LEDGER_KEY, locks, isReadOnly, isNewer: host.isLedgerBlocked || (() => false), watch: host.watch, coordination: host.coordination, exclusiveWriter: host.exclusiveWriter, vaultOn: host.vaultOn, unsafeNoCoordination: Boolean(host.unsafeNoCoordination), coordOptions: host.coordOptions });   // host.watch: the other key stored in the same lock hold (the chats); its freshness is proven with the ledger's (chat/encounters/coordination.mjs)
+  const typed = host.vault ? createTypedEncounterStore({ vault: host.vault, store, ledgerBlocked: host.isLedgerBlocked || (() => false) }) : null;
   const told = new Set();
   const tell = (key, text) => { if (told.has(key)) return; told.add(key); try { showToast(text, 9000); } catch { /* no UI */ } };
   const commit = createThreadCommit({
-    storage, store, locks, normalize: normalizeThread, getThreads: () => threads(), isBlocked, now, onPhase: host.onPhase,
+    storage, store, typed, vaultOn: host.vaultOn, locks, normalize: normalizeThread, getThreads: () => threads(), isBlocked, now, onPhase: host.onPhase,
     onResult: (r) => {
       if (host.onResult) host.onResult(r);
       if (r.ok && r.wrote && host.onCommitted) { try { snapshot(); host.onCommitted(r); } catch { /* the screen must not stop saving */ } }
@@ -46,7 +48,14 @@ export function createEncounters(host) {
 
   // ---- reading (synchronous; parsed again only when the stored text changes) ----
   let cache = { raw: undefined, ledger: emptyLedger(), ok: true };
+  let lastTyped = null;
   function snapshot() {
+    if (typed && host.vaultOn()) {
+      const view = typed.read();
+      if (lastTyped !== view) { lastTyped = view; projections.clear(); }
+      return view.ok ? view : { ...view, ledger: emptyLedger() };
+    }
+    if (lastTyped) { lastTyped = null; projections.clear(); }
     let raw = null; try { raw = storage.getItem(LEDGER_KEY); } catch { return cache; }
     if (raw !== cache.raw) { const p = parseLedger(raw); cache = { raw, ledger: p.ok ? p.ledger : emptyLedger(), ok: p.ok, code: p.code }; projections.clear(); }
     return cache;
@@ -83,7 +92,27 @@ export function createEncounters(host) {
    * prepare finishes an interrupted earlier commit under the Web Lock first, so the UI never consumes a half-finished state. -> { ok, recovered } | { ok: false, code } (a refusal does not
    * stop the app from showing what is stored; saving then refuses the same way).
    */
-  async function prepare() { const r = await commit.prepare(); snapshot(); return r; }
+  async function prepare() {
+    const r = await commit.prepare();
+    snapshot();
+    if (typed && host.vaultOn() && !r.ok && !isReadOnly()) tell('vault-records', r.message || 'The encrypted conversation records could not be opened.');
+    return r;
+  }
+
+  async function withPlainVaultSource(run) {
+    const prepared = await commit.prepare();
+    if (!prepared.ok) throw Object.assign(new Error(prepared.message), { code: prepared.code });
+    const result = await store.critical(async (tx) => {
+      const read = tx.read();
+      if (tx.pending || read.ledger?.intent) return { ok: false, code: 'legacy-pending', message: 'A conversation save was interrupted. Try again after it recovers.' };
+      if (!read.ok && read.code !== 'newer') return read;
+      try { return { ok: true, value: await run() }; }
+      catch (error) { return { ok: true, error }; }
+    });
+    if (!result.ok) throw Object.assign(new Error(result.message), { code: result.code });
+    if (result.error) throw result.error;
+    return result.value;
+  }
   async function init(raw) {
     const r = commit.init(raw);        // `raw`: the very text the host just read and showed; the baseline is that, not a second read
     // an interrupted earlier commit (a tab killed between the two stores) is finished here, in the lock, before this tab shows or records anything more
@@ -101,6 +130,14 @@ export function createEncounters(host) {
 
   async function registerParticipant(spec = {}) {
     const tref = spec.thread ?? null, eref = spec.encounter ?? null;
+    if (spec.storedCharacterId != null) {
+      const stored = host.getStoredCharacter?.(spec.storedCharacterId);
+      if (!stored?.ok) return failed(stored ?? { code: 'character-unavailable', message: 'Saved characters are unavailable.' });
+      if (spec.individualId != null && spec.individualId !== stored.individualId) {
+        return failed({ code: 'character-identity-conflict', message: 'The participant reference differs from the saved character reference.' });
+      }
+      spec = { ...spec, kind: 'agent', name: spec.name ?? stored.name, individualId: stored.individualId };
+    }
     if (tref && isTemp(tref)) {
       const r = addParticipant(memory, { thread: tref }, spec, now()); return r.ok ? { ok: true, participant: clone(r.participant), existing: Boolean(r.existing), memoryOnly: true } : failed(r);
     }
@@ -183,5 +220,5 @@ export function createEncounters(host) {
     ledgerState: () => { const s = snapshot(); return { ok: s.ok, code: s.code || null, epoch: s.ledger.epoch }; },
     lastResult: () => commit.lastResult(),
   };
-  return { saveThreads, prepare, init, clearAll, markImported: commit.markImported, markBranch: commit.markBranch, unmarkImported: commit.unmarkImported, unmarkBranch: commit.unmarkBranch, attribution, project, facade, commit, store, snapshot };
+  return { saveThreads, prepare, withPlainVaultSource, init, clearAll, markImported: commit.markImported, markBranch: commit.markBranch, unmarkImported: commit.unmarkImported, unmarkBranch: commit.unmarkBranch, attribution, project, facade, commit, store, snapshot };
 }
