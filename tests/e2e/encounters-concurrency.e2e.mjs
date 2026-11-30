@@ -34,7 +34,10 @@ const msg=(id,role,content,extra={})=>({id,role,content,at:1,...extra});
 const seedThreads=()=>[{id:'ct',title:'Concurrent chat',systemPrompt:'',createdAt:10,updatedAt:10,messages:[msg('u1','user','seed question'),msg('a1','assistant','seed answer',{model:'M'})]},{id:'ct2',title:'Second chat',systemPrompt:'',createdAt:9,updatedAt:9,messages:[msg('n1','user','second chat question')]}];
 const importFile=r=>JSON.stringify({format:'plc-history/1',threads:[{id:'imp-'+r,title:'Imported '+r,created:1,updated:1,messages:[{role:'user',content:'imported words '+r}]}]});
 const reseed=async(pages,{keepLedger=false}={})=>{ // the stored state a person would have before the race, then every tab loads it
- await pages[0].evaluate(([L,list,keep])=>{localStorage.setItem('chatThreads',JSON.stringify(list));if(!keep)localStorage.removeItem(L);localStorage.removeItem('plc.activeThread.v1');},[LEDGER,seedThreads(),keepLedger]);
+ // the fixture is an OUT-OF-APP write, so it is not the last state the app's durable coordination record (IndexedDB plc-encounters-coord) acknowledged and the next save would be refused as a
+ // stale view (chat/encounters/coordination.mjs acquire()); a synthetic fixture says so by dropping that record, and the next hold trusts the view once
+ await pages[0].evaluate(async([L,list,keep])=>{localStorage.setItem('chatThreads',JSON.stringify(list));if(!keep)localStorage.removeItem(L);localStorage.removeItem('plc.activeThread.v1');
+  await new Promise((res,rej)=>{const o=indexedDB.open('plc-encounters-coord');o.onerror=()=>rej(o.error);o.onsuccess=()=>{const db=o.result;if(!db.objectStoreNames.contains('state')){db.close();res();return;}const t=db.transaction('state','readwrite');t.objectStore('state').delete('main');t.oncomplete=()=>{db.close();res();};t.onerror=()=>rej(t.error);};});},[LEDGER,seedThreads(),keepLedger]);
  // the fixture write is itself a cross-process write: every tab must SEE it (before and after its reload) or an old tab/old value would be saved over it
  const want=JSON.stringify(seedThreads()),sees=p=>p.waitForFunction(([L,w,keep])=>localStorage.getItem('chatThreads')===w&&(keep||localStorage.getItem(L)===null),[LEDGER,want,keepLedger],{timeout:10000});
  await within(Promise.all(pages.map(sees)),15000,'every tab to see the fixture');
@@ -47,7 +50,7 @@ const arm=(page,name,arg)=>page.evaluate(({name,arg})=>{
  window.__out=null;
  const idle=()=>new Promise(r=>{const t=setInterval(()=>{if(/^(Response complete\.|Response stopped|The response was interrupted)/.test(document.querySelector('#generationStatus').textContent)&&!document.querySelector('#stopGeneration').offsetParent){clearInterval(t);r();}},20);});
  // a refused save is a visible outcome of its own (no reply is asked for): the actor is done when the app SAID so in words
- const refusedInWords=()=>new Promise(r=>{const t=setInterval(()=>{if(/was not saved|not saved|cleared in another tab|did not overwrite|could not be saved/i.test(document.body.innerText)){clearInterval(t);r();}},20);});
+ const refusedInWords=()=>new Promise(r=>{const t=setInterval(()=>{if(/was not saved|not saved|was not sent|cleared in another tab|did not overwrite|could not be saved/i.test(document.body.innerText)){clearInterval(t);r();}},20);});
  const fresh=(L,pid)=>{try{const l=JSON.parse(localStorage.getItem(L)||'null');return l?Boolean(l.participants[pid]):null;}catch{return 'unparseable';}};
  const acts={
   async send(){const i=document.querySelector('#messageInput');i.value=arg.text;i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#sendBtn').click();await new Promise(r=>setTimeout(r,60));const how=await Promise.race([idle().then(()=>'answered'),refusedInWords().then(()=>'refused')]);return {ok:true,how,selected:window.plcApp.currentThreadId()};},
@@ -148,8 +151,9 @@ try{
   assert(Object.keys(s.ledger.events).length===0&&Object.keys(s.ledger.encounters).filter(k=>!k.startsWith('enc:ext:')).length===0,'clear repeat '+r+': no record exists after Clear');
   assert(!s.ledger.intent,'clear repeat '+r+': no intent left');
   for(const [p,o,name] of [[A,out[0],'A'],[B,out[1],'B'],[D,out[3],'D']]){
+   // a refused save is told by the action that asked for it: the senders on screen, D (the facade) in the result's message
    const last=await p.evaluate(()=>window.plcApp.encounters.lastResult());
-   if(last&&!last.ok){assert(last.code==='stale','clear repeat '+r+': '+name+' was refused with an explicit code: '+last.code);assert(/cleared in another tab/.test(await toasts(p)),'clear repeat '+r+': '+name+' says so in words');refusedTold++;}
+   if(last&&!last.ok){assert(last.code==='stale','clear repeat '+r+': '+name+' was refused with an explicit code: '+last.code);assert(/cleared in another tab/.test(name==='D'?String(last.message||''):await toasts(p)),'clear repeat '+r+': '+name+' says so in words');refusedTold++;}
    if(name==='D'&&o&&!o.ok)assert(['stale','no-such-conversation'].includes(o.code),'clear repeat '+r+': the late receive was refused explicitly: '+o.code);
   }
  }
@@ -166,10 +170,16 @@ try{
   await new Promise(res=>setTimeout(res,350));
   const during=await stored(main);
   assert(JSON.stringify(during.chat)===JSON.stringify(before.chat)&&JSON.stringify(during.ledger)===JSON.stringify(before.ledger),'repeat '+r+': nothing is written while another tab holds the lock (the save waits on it)');
-  assert(await A.locator('.message.user:has-text("waiting for the lock")').count()===1,'repeat '+r+': the message is on screen meanwhile');
+  // the sender shows the message as sent and clears the composer only once the save is stored (chat/core/sender.mjs: persist() before renderMessages): while the lock is held the words stay in the composer
+  assert(await A.locator('.message.user:has-text("waiting for the lock")').count()===0&&await A.inputValue('#messageInput')==='waiting for the lock '+r,'repeat '+r+': meanwhile the words stay in the composer and are not shown as sent');
   await holder.close({runBeforeUnload:false});
   const after=await within(until(async()=>{const v=await stored(main);const t=v.chat?.find(x=>x.id==='ct');return t?.messages.some(m=>m.content==='waiting for the lock '+r)&&v.ledger&&Object.values(v.ledger.events).some(e=>e.content?.text==='waiting for the lock '+r)&&v;},'the waiting save'),25000,'the save after the holder was gone');
   assert(unique(after.chat.find(x=>x.id==='ct').messages.map(m=>m.id)),'repeat '+r+': no duplicate after the wait');
+  await within(A.waitForFunction(w=>document.querySelector('#messageInput').value===''&&[...document.querySelectorAll('.message.user')].some(m=>m.innerText.includes(w)),'waiting for the lock '+r,{timeout:20000}),25000,'the stored message to be shown and the composer cleared');
+  // the Send goes on after the user's message is stored: the answer is generated and saved by further commits. The next repeat's fixture write must not land in the middle of one of them
+  // (the app would rightly call a commit cut by an out-of-app write 'unknown-outcome'), so wait for the answer to finish and for its save to be stored, as the actors of the other phases do
+  await within(A.waitForFunction(()=>/^(Response complete\.|Response stopped|The response was interrupted)/.test(document.querySelector('#generationStatus').textContent)&&!document.querySelector('#stopGeneration').offsetParent,null,{timeout:20000}),25000,'the answer to the waiting Send');
+  await within(until(async()=>{const v=await stored(main);const t=v.chat?.find(x=>x.id==='ct');return v.ledger&&!v.ledger.intent&&t?.messages.some(m=>m.role==='assistant'&&m.content==='Reply to: waiting for the lock '+r)&&v;},'the answer to be stored'),25000,'the answer to be stored');
  }
  ok('the Web Lock is the path: a Send waits for another tab\'s hold, writes nothing meanwhile, completes when the holder is torn down (tab teardown, not a process kill), '+REPEATS+' repeats');
 
