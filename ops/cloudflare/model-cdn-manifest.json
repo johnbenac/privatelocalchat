@@ -9,7 +9,7 @@
       "runtime": "web-llm/0.2.86",
       "revision": "c7c5d3f5a81e37b8facbb72970940a1b131314a8",
       "baseUrl": "https://cdn.aiofourown.com/models/Qwen3.5-9B-q4f16_1-MLC/resolve/c7c5d3f5a81e37b8facbb72970940a1b131314a8/",
-      "modelLibUrl": "https://assets.privatelocal.chat/models/Qwen3.5-9B-q4f16_1-MLC/resolve/c7c5d3f5a81e37b8facbb72970940a1b131314a8/Qwen3.5-9B-q4f16_1_cs1k-webgpu.wasm",
+      "modelLibUrl": "app:runtime/providers/vendor/webllm/libs/Qwen3.5-9B-q4f16_1_cs1k-webgpu.wasm",
       "bytes": 5058588355,
       "license": "Apache-2.0"
     },
@@ -18,7 +18,7 @@
       "runtime": "web-llm/0.2.86",
       "revision": "f8f042bfb68cb88573af4c8e0ef9b1a26bef4ad0",
       "baseUrl": "https://cdn.aiofourown.com/models/Qwen3.5-9B-q4f32_1-MLC/resolve/f8f042bfb68cb88573af4c8e0ef9b1a26bef4ad0/",
-      "modelLibUrl": "https://assets.privatelocal.chat/models/Qwen3.5-9B-q4f32_1-MLC/resolve/f8f042bfb68cb88573af4c8e0ef9b1a26bef4ad0/Qwen3.5-9B-q4f32_1_cs1k-webgpu.wasm",
+      "modelLibUrl": "app:runtime/providers/vendor/webllm/libs/Qwen3.5-9B-q4f32_1_cs1k-webgpu.wasm",
       "bytes": 5058447543,
       "license": "Apache-2.0"
     },
@@ -79,8 +79,8 @@
       "modelId": "Kokoro-82M-v1.0-ONNX-q8",
       "runtime": "onnxruntime-web",
       "revision": "1939ad2a8e416c0acfeecc08a694d14ef25f2231",
-      "baseUrl": "https://cdn.aiofourown.com/models/Kokoro-82M-v1.0-ONNX-q8/1939ad2a8e416c0acfeecc08a694d14ef25f2231/",
-      "bytes": 96542690,
+      "baseUrl": "https://cdn.aiofourown.com/models/Kokoro-82M-v1.0-ONNX-q8/1939ad2a8e416c0acfeecc08a694d14ef25f2231-alloy1/",
+      "bytes": 97064930,
       "license": "Apache-2.0"
     }
   ],
@@ -1000,7 +1000,7 @@
       "bytes": 7488165,
       "sha256": "84fc5ef675ea0d8770deaf9a53e81fd663299a69d3cf66e94243914779f9877f",
       "key": "models/Qwen3.5-9B-q4f16_1-MLC/resolve/c7c5d3f5a81e37b8facbb72970940a1b131314a8/Qwen3.5-9B-q4f16_1_cs1k-webgpu.wasm",
-      "url": "https://assets.privatelocal.chat/models/Qwen3.5-9B-q4f16_1-MLC/resolve/c7c5d3f5a81e37b8facbb72970940a1b131314a8/Qwen3.5-9B-q4f16_1_cs1k-webgpu.wasm"
+      "url": "app:runtime/providers/vendor/webllm/libs/Qwen3.5-9B-q4f16_1_cs1k-webgpu.wasm"
     },
     {
       "path": "mlc-chat-config.json",
@@ -1917,7 +1917,7 @@
       "bytes": 7347353,
       "sha256": "c2f196c4bd3ee6fae01d2e234d3bcfe356aac66ae15cfe0a34e8d2ecb9ada579",
       "key": "models/Qwen3.5-9B-q4f32_1-MLC/resolve/f8f042bfb68cb88573af4c8e0ef9b1a26bef4ad0/Qwen3.5-9B-q4f32_1_cs1k-webgpu.wasm",
-      "url": "https://assets.privatelocal.chat/models/Qwen3.5-9B-q4f32_1-MLC/resolve/f8f042bfb68cb88573af4c8e0ef9b1a26bef4ad0/Qwen3.5-9B-q4f32_1_cs1k-webgpu.wasm"
+      "url": "app:runtime/providers/vendor/webllm/libs/Qwen3.5-9B-q4f32_1_cs1k-webgpu.wasm"
     },
     {
       "path": "qwen3.5-2b-text-q4_0-no-mtp-dd4623a74-00001-of-00013.gguf",

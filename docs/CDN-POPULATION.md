@@ -14,8 +14,10 @@ GitHub at run time (the models come from the configured model source, `docs/APP-
 |---|---|
 | 2026-11-17 | T587: the shipped model source became `https://cdn.aiofourown.com/models/`. Infra copied the 308 pinned files (nine families) server-side with their hashes checked, and published the search set's data files (`models/memory/79cbff1e617b319a/`, 8 objects, without the two runtime files). |
 | 2026-11-17 22:07 EST | T674: production (`privatelocal.chat`, commit `a1059ea`) and the site layer name the new host; a real-browser network log showed no request to the old host. |
-| 2026-11-17 22:10 EST | The old host `assets.privatelocal.chat` was made to 301-redirect `/models/*` to the shared CDN (applied by infra on PLC's written word on T674). `*.wasm` and `/models/catalog.json` stay on the old host. |
+| 2026-11-17 22:10 EST | The old host `assets.privatelocal.chat` was made to 301-redirect `/models/*` to the shared CDN (applied by infra on PLC's written word on T674). `*.wasm` and `/models/catalog.json` stay on the old host. Since then the host has gone from DNS altogether (it does not resolve, checked 2026-11-30), so this row is history and the redirect cannot be exercised. |
 | 2026-11-17 | T677: the old publishers, verifier and provisioning scripts were deleted from this repository (see below). |
+| 2026-11-20 | `af_alloy` added to Kokoro in a new folder, `models/Kokoro-82M-v1.0-ONNX-q8/<commit>-alloy1/` (13 files; a published folder is immutable). The manifest then pinned 309 files on the CDN (308 + 1). The first Kokoro folder, `<commit>/` (12 objects, 96,542,690 bytes), stays on the CDN for builds that still use it; no `files[]` entry pins it and `catalog.json` does not list it. |
+| 2026-11-30 | T1044: every pin checked against the live CDN ("Audit" below). Dead-host entries in the manifest repointed to the app-served files, the Kokoro model entry brought to the `-alloy1` folder, counts corrected. |
 
 Records of the retired bucket, kept as they were and not maintained: `ops/cloudflare/cdn-state.json` (account, zone, bucket, domain),
 `ops/cloudflare/public-cdn-verification.json` (its last public check, 2026-11-02), and `ops/cloudflare/cdn-inventory.json`.
@@ -27,15 +29,40 @@ under `models/<family>/<revision>/` (the two Qwen3.5-9B sets under `models/<fami
 
 | File | What it pins |
 |---|---|
-| `ops/cloudflare/model-cdn-manifest.json` | All 308 data files of the nine families (key, size, SHA-256, URL on the shared CDN); the four `.wasm` entries keep their old address and are app-served. Infra's retention reads it as PLC's list of pinned revisions. |
+| `ops/cloudflare/model-cdn-manifest.json` | All 309 data files of the nine families on the shared CDN (key, size, SHA-256, URL), plus two `files[]` entries for the WebLLM libraries (`*-webgpu.wasm`) whose `url` is the app-served path `app:runtime/providers/vendor/webllm/libs/...` (their `key` is kept so the revision folder stays named; no object exists at it on the CDN: data only). Each `models[]` entry's `bytes` is the sum of its files. Infra's retention reads it as PLC's list of pinned revisions. |
 | `ops/cloudflare/pinned-model-catalog.json` | The upstream revisions and hashes the app catalogue was generated from. |
 | `ops/cloudflare/gguf-models.json` | The wllama models (Qwen3.5-2B, LFM2.5, Granite, SmolLM2): source, files, prefix, licence, load context and sampling. |
 | `ops/cloudflare/voice-models.json` | The read-aloud voices (Kitten, Kokoro). |
 | `ops/cloudflare/memory-models.json` | The search model: the six `embed/` data files and the two app-served `runtime/` files. |
 | `ops/cloudflare/licenses/` | The licence texts published beside each model. |
 
-`tests/publish-files.test.mjs`, `tests/embedding-ort-pin.test.mjs` and `tests/models-catalog.test.mjs` check these files (hashes, sizes, unique
-prefixes, no foreign hosts, the version the app uses).
+`tests/publish-files.test.mjs`, `tests/embedding-ort-pin.test.mjs`, `tests/models-catalog.test.mjs` and `tests/cdn-manifest-pins.test.mjs` check these files
+(hashes, sizes, unique prefixes, no foreign or retired hosts, the pin files agreeing with each other and with the app's own files, the version the app
+uses). None of them touches the network: the live CDN is checked by the audit below.
+
+## Audit (T1044, 2026-11-30)
+
+Every address the pin files name on the shared CDN was fetched anonymously (one `Range: bytes=0-1` request, then one full download streamed through
+SHA-256, with `Origin: https://privatelocal.chat`) and compared with its pin. 317 addresses: the 309 files of the manifest and the six data files
+and two runtime files of the search model. Read-only; nothing was published. The per-file table is `docs/evidence/cdn-pin-audit-2026-11-30.tsv`.
+
+* **Pins against the bucket.** 315 files answered 206 with exactly the pinned size and SHA-256 (14,049,419,915 bytes in all). The other two are the search
+  model's `runtime/ort-wasm-simd-threaded.{mjs,wasm}`: they answer 404 on the CDN as the data-only rule says, and the app's own copies in
+  `chat/vendor/embedding/ort/` match the pins in `memory-models.json` byte for byte. The pin files agree with each other on every address more than one of them names.
+* **Headers.** All 315 answer with `Access-Control-Allow-Origin: *`, `Cross-Origin-Resource-Policy: cross-origin` and a `Content-Range` for the range request;
+  296 files (`.gguf`, `.bin`) are `no-store`, the other 19 `public, max-age=31536000, immutable`. No `Content-Encoding`. The ETag is never the SHA-256
+  (0 of 315): the server cannot vouch for a file, the app's own check is the only guard.
+* **Counts.** 308 was right on 2026-11-17; `af_alloy.bin` made it 309 on 2026-11-20. The baseline names 311 addresses: 309 downloads and the 2 app-served libraries
+  (`tests/models-manifest.test.mjs` asserts 309 downloads). An earlier "310" in these docs was wrong. The manifest's `models[]` entry for Kokoro still described the
+  first folder (12 files, 96,542,690 bytes) while `files[]`, `voice-models.json` and the app use the `-alloy1` folder (13 files, 97,064,930 bytes): corrected.
+* **The other direction (objects with no pin).** The bucket cannot be listed anonymously. The CDN's own index, `/catalog.json`, lists 13 published versions and
+  346 files; infra's `cdn_verify.py` reports 0 problems on them. Of the 342 under `models/`, PLC pins 315; the rest are the publisher's own `LICENSE`, `NOTICE`
+  and `manifest.json` files beside each model (16), and the Pocket TTS family (`models/Pocket-TTS-ONNX-English/`, 11 files, owned by Cosmogenitor, not a PLC pin).
+  Outside the catalog, the first Kokoro folder (12 objects) is live and unpinned, as above. Anything else unlisted would need an R2 listing, which needs the infra credential.
+* **Consumers: a wrong pin fails closed.** `install` and `repair` in `runtime/providers/model-host-core.mjs` pass `verifyHash: true`; the WebLLM and wllama adapters
+  (`fetchVerified`) refuse a download whose size or SHA-256 differs from the pin (`cache-corrupt`) and store nothing. Two things are tolerated by design: a file whose
+  pin has no `sha256` is size-checked only (every pin here has one: `tests/cdn-manifest-pins.test.mjs`), and the readiness inventory (`verifyInventory` in `verify.mjs`)
+  compares sizes only unless `deep`, so a same-size wrong file already stored is found by `repair`, not by a plain status check.
 
 ## Publishing a model (the shared tool)
 
