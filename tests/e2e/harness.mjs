@@ -1,7 +1,11 @@
 // Builds the app, serves dist/, starts the fake provider and returns a Playwright page already configured for API mode.
 import {execFileSync,spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
-const {chromium}=createRequire(import.meta.url)('playwright');
+const playwright=createRequire(import.meta.url)('playwright');
+// PLC_E2E_ENGINE picks the browser engine: chromium (the default), firefox or webkit. An unknown name is refused rather than falling back.
+const ENGINE=process.env.PLC_E2E_ENGINE||'chromium';
+const browserType=playwright[ENGINE];
+if(!['chromium','firefox','webkit'].includes(ENGINE)||!browserType)throw new Error(`PLC_E2E_ENGINE must be chromium, firefox or webkit, not "${ENGINE}"`);
 import {startFakeApi} from './fake-api.mjs';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {devSite} from '../helpers/dev-site.mjs';
@@ -15,8 +19,8 @@ export async function launch({build=true,port:basePort=18271,viewport={width:128
  const api=await startFakeApi();
  for(let i=0;i<50;i++){try{if((await fetch(`http://127.0.0.1:${port}/`)).ok)break;}catch{}await sleep(100);}
  const contextOptions={viewport,serviceWorkers,...(touch?{isMobile:true,hasTouch:true,deviceScaleFactor:2}:{})};
- const browser=profileDir?null:await chromium.launch({args:launchArgs});
- const context=profileDir?await chromium.launchPersistentContext(profileDir,{...contextOptions,args:launchArgs}):await browser.newContext(contextOptions);
+ const browser=profileDir?null:await browserType.launch({args:launchArgs});
+ const context=profileDir?await browserType.launchPersistentContext(profileDir,{...contextOptions,args:launchArgs}):await browser.newContext(contextOptions);
  const page=profileDir?(context.pages()[0]||await context.newPage()):await context.newPage();
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource|WebGPU|webgpu/i.test(m.text()))errors.push(m.text());});
  await page.addInitScript(({endpoint,storage})=>{
