@@ -8,7 +8,7 @@
   "SOURCE_DATE_EPOCH": "0",
   "SITE_DIR": ""
  },
- "fileCount": 306,
+ "fileCount": 309,
  "files": {
   "404.html": {
    "bytes": 101,
@@ -99,8 +99,8 @@
    "sha256": "0de05304e1a9c7280393b2c71942f691de16221aae843269ae9055090eda3543"
   },
   "index.html": {
-   "bytes": 88044,
-   "sha256": "2c5b656f916b54f05bb19ae3b580e0d6ec50d41407a1d9bca283a818df61684d"
+   "bytes": 89953,
+   "sha256": "e776541337608c41aa26fac2d45cfc68ebbb5c5b7c23e94f57647d4a621ba2b6"
   },
   "manifest.webmanifest": {
    "bytes": 635,
@@ -221,6 +221,18 @@
   "releases/0000000000000000000000000000000000000000/chat/context/receiver-context.mjs": {
    "bytes": 2187,
    "sha256": "b20863714cb746853533b0c517385b52198fed6cb895423bd935beb89d26460b"
+  },
+  "releases/0000000000000000000000000000000000000000/chat/context/receiver-documents.mjs": {
+   "bytes": 2279,
+   "sha256": "c15517bfbf41a60cefba093b5dc6c7331db05cc42e7eba33c41143bf565d99d8"
+  },
+  "releases/0000000000000000000000000000000000000000/chat/context/receiver-policy-ui.mjs": {
+   "bytes": 7659,
+   "sha256": "7aeb1667052bcae44fe3a59daa0ba0bac3795cd4012ea46c1fd9e0c2042759b3"
+  },
+  "releases/0000000000000000000000000000000000000000/chat/context/receiver-policy.mjs": {
+   "bytes": 13355,
+   "sha256": "1570b50938a70e13fa75171100f0c12587263141e359eac2e7968169c9070cd0"
   },
   "releases/0000000000000000000000000000000000000000/chat/core/messages-view.mjs": {
    "bytes": 22817,
@@ -555,8 +567,8 @@
    "sha256": "54174b1b0e1848cb5c6c3316ea269b33f76dbe9a9ff529a019a4396da6905094"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell/shell.mjs": {
-   "bytes": 52417,
-   "sha256": "7feb947cf194d092480a6cb9630e59962ccf89b6f4dc19b769fd97ee7a98de55"
+   "bytes": 52725,
+   "sha256": "811a381d6d2a5e0358e38ea95e13179c8547bea8cb602cd93cd5f0b979948229"
   },
   "releases/0000000000000000000000000000000000000000/chat/site/site-links.mjs": {
    "bytes": 5846,
@@ -643,8 +655,8 @@
    "sha256": "4ba0559cc4984a22f81bb7b0f1195c6082ce7b6862fbda47146785c699c6b276"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/key-classes.mjs": {
-   "bytes": 3697,
-   "sha256": "6aa42aa4d42a81029a51546f234b6abbd9936315cad702b00fbdb4a0b9d7abe2"
+   "bytes": 3773,
+   "sha256": "35deb2476b94eb687960406c826a87bd3cafac7c582afd45e684efabedead3ee"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/passkey.mjs": {
    "bytes": 5725,
@@ -807,20 +819,12 @@
    "sha256": "833817fc82390c96e9b64d2175f64c331410b204e44c0203ccdec98c043fd8bf"
   },
   "releases/0000000000000000000000000000000000000000/local-models.js": {
-   "bytes": 34440,
-   "sha256": "0cf6577f156ae55ca7340a69101d83090787405412af1f74c1369dc8fd4bbc57"
+   "bytes": 34799,
+   "sha256": "9328e1cf8f6195dd2d80b537fde24fe9af8acabb1f4e6add7c546e9be1d5179c"
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
-   "bytes": 43085,
-   "sha256": "7f7060645bfc628cbca0f0a2cd4a06fa63e581314ba18a4b4b1588764a6014e5"
-  },
-  "releases/0000000000000000000000000000000000000000/runtime/auto-load.mjs": {
-   "bytes": 565,
-   "sha256": "e886729cdb71c5cfa4867f0876f38d9a300b4b8e40c5deffddc7a432272235fc"
-  },
-  "releases/0000000000000000000000000000000000000000/runtime/download-recovery.mjs": {
-   "bytes": 7137,
-   "sha256": "adccc394d48b690b03818116e0f02cc37292a117ecabfe9b2afe9a07962d6051"
+   "bytes": 43598,
+   "sha256": "0cb98423a979734b43de95772573f8a07f8643840ad96562e16c3c48a67214a1"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4920,
@@ -837,10 +841,6 @@
   "releases/0000000000000000000000000000000000000000/runtime/offline-status.mjs": {
    "bytes": 866,
    "sha256": "5da04fb56fccd88373c394aea364904002e9e94d168ab08e7dbfec603d334551"
-  },
-  "releases/0000000000000000000000000000000000000000/runtime/prepare.mjs": {
-   "bytes": 6682,
-   "sha256": "d70a0ea17ce6f99a0a879983004159e7e6aebd14e0a6f7f31747865131f2cc84"
   },
   "releases/0000000000000000000000000000000000000000/runtime/private-gguf-runtime.json": {
    "bytes": 448,
@@ -954,6 +954,10 @@
    "bytes": 988,
    "sha256": "f1dd77990bdd27ebfc13e7cf3ec64e4f03cc98069f74ebd48475d28f8cf91205"
   },
+  "releases/0000000000000000000000000000000000000000/runtime/providers/image-tiny-sd.mjs": {
+   "bytes": 11098,
+   "sha256": "2fa3fd961d9904909256d2267f5024b40223ec3831f73e3890cded75f1e45c35"
+  },
   "releases/0000000000000000000000000000000000000000/runtime/providers/index.mjs": {
    "bytes": 1643,
    "sha256": "b20b7f5fc052869ef8ac334c0abd48f444219bb618037a02b15b91cc3afed4c4"
@@ -967,8 +971,8 @@
    "sha256": "1f352dd7933041117db43dd5081f574a5b0cb20c3fc9a9f2c3dadf309cfbc040"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/manifest-view.mjs": {
-   "bytes": 8290,
-   "sha256": "a4346838a41af177112ad2147189f972fa62bb535f35158a1757349282cca8d3"
+   "bytes": 11042,
+   "sha256": "b0f72a150ffc152c8c20367761680a2e58bc2af2130ba92072e86c8ddc2e1657"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/model-host-core.mjs": {
    "bytes": 41223,
@@ -997,6 +1001,10 @@
   "releases/0000000000000000000000000000000000000000/runtime/providers/ort-share.mjs": {
    "bytes": 4292,
    "sha256": "e54721e29a32ce2ffe8e54d120aa77c8b59fca3a447b052f930ab42495639289"
+  },
+  "releases/0000000000000000000000000000000000000000/runtime/providers/prepare-device.mjs": {
+   "bytes": 17164,
+   "sha256": "737c9c33ca4a1c422faf6a7732e7a103da26bdb55c40ff682c801b962155e126"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/registry-core.mjs": {
    "bytes": 934,
@@ -1045,6 +1053,10 @@
   "releases/0000000000000000000000000000000000000000/runtime/providers/think.mjs": {
    "bytes": 3537,
    "sha256": "62a8326cc7d05d249e59e2d22dbd5ffb37be9a1eb5c3114918a5780a8d15e663"
+  },
+  "releases/0000000000000000000000000000000000000000/runtime/providers/tiny-sd-pipeline.mjs": {
+   "bytes": 8283,
+   "sha256": "5cafe0825fdda321717fa6acebbf76a9cb4d4f7602c741eb101ccf01c833490c"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/vendor/noble-hashes/2.4.0/LICENSE": {
    "bytes": 1109,
@@ -1227,8 +1239,8 @@
    "sha256": "802e46c9e6bf5a295ed08ff9debdd12d3d5c3b6f16d898ffac0ed6a7b40b06f4"
   },
   "sw.js": {
-   "bytes": 29436,
-   "sha256": "f2f15ec8529e6f8d8301215e72c2af352cf26cacde1472e703ad69737b226653"
+   "bytes": 29740,
+   "sha256": "18c4836d1a8373c2cc70ecb4be987bcba978dcc48f6c4ca7a4f2f484bd8bc83a"
   },
   "version.json": {
    "bytes": 170,

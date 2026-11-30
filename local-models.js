@@ -1,7 +1,5 @@
-import {createDownloadRecovery} from './runtime/download-recovery.mjs';
-import {shouldAutoLoad} from './runtime/auto-load.mjs';
+import {createDownloadRecovery,createPreparer,shouldAutoLoad} from './runtime/providers/prepare-device.mjs';
 import {explainGpu} from './runtime/gpu-help.mjs';
-import {createPreparer} from './runtime/prepare.mjs';
 import {cpuBackendSupport,gpuRunsLight} from './runtime/providers/auto-tier.mjs';
 import {createOfflineStatusProbe} from './runtime/offline-status.mjs';
 import {legacyCatalog} from './runtime/providers/catalog.mjs';
@@ -341,7 +339,9 @@ function applyMode() {
   maybeAutoLoad();
 }
 async function action(fn) {try {await fn();} catch(e) {showError(e);} }
-downloadRecovery=createDownloadRecovery({host,
+// What this app passes to the shared preparer (model-runtime prepare-device): its own storage key (classified in chat/vault/key-classes.mjs), the six text tiers it may download, and its lock name.
+const DOWNLOAD_INTENT_KEY='plc.downloadIntent.v1',DOWNLOAD_TIERS=['light','default','lfm','granite','mini','nano'];
+downloadRecovery=createDownloadRecovery({host,storage:localStorage,intentKey:DOWNLOAD_INTENT_KEY,tiers:DOWNLOAD_TIERS,lockName:'plc:model-download:v1',
  sourceBinding:()=>readPersonalSources(appLocal)[0]?.id??null,
  beforeInstall:()=>{
   syncPersonalSources();
@@ -370,7 +370,7 @@ window.__plcDebugDownloadControl = action => {
   return {requested:true,installed:false,recovery:downloadRecovery.state};
 };
 /* DEV_DIAGNOSTICS_END */
-// Sending a message is enough: choose a model for this device, download it, load it, then answer (see runtime/prepare.mjs).
+// Sending a message is enough: choose a model for this device, download it, load it, then answer (see runtime/providers/prepare-device.mjs).
 preparer=createPreparer({host,
  selectedChoice:state=>isPrivateTier(state.selection.tier)
   ? {tier:state.tiers[privateTier].install.ok===true?privateTier:null,reason:'user-supplied',backend:'cpu'}
@@ -378,7 +378,7 @@ preparer=createPreparer({host,
 window.addEventListener('online',()=>downloadRecovery.wake());
 window.addEventListener('connection-changed',()=>{if(state)render(host.getState());}); // the connection layer (chat/connection/) says offline or back
 window.addEventListener('pageshow',()=>downloadRecovery.synchronize());
-window.addEventListener('storage',event=>{if(event.key==='plc.downloadIntent.v1')downloadRecovery.synchronize();});
+window.addEventListener('storage',event=>{if(event.key===DOWNLOAD_INTENT_KEY)downloadRecovery.synchronize();});
 // What a reload would interrupt, for the "new version ready" notice in index.html (docs/UPGRADE-BEHAVIOUR.md): it asks before reloading, and keeps an unsent message across the reload.
 window.plcUpdateGuard={
   reason(){

@@ -80,7 +80,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `chatThreads` | local storage | `user` | every saved chat, rewritten whole on each save | 1 | v0.0.0 |
 | `plc.activeThread.v1` | local storage | `user` | which chat is open (an id) | 1 | v0.6.0 |
 | `plc.characters.v1` | local storage | `user` | rich characters the person kept: reviewed package transport, structured meaning, exact resource bytes and one local reference each (coordinated by the plc-characters lock) | 1 | v0.66.0 |
-| `plc.downloadIntent.v1` | local storage | `plain` | a model download that should resume; about the device, not the person | 1 | v0.6.0 |
+| `plc.downloadIntent.v1` | local storage | `plain` | a model download that should resume; about the device, not the person; written by the shared recovery (model-runtime prepare-device) through the storage and key this page passes in | 1 | v0.6.0 |
 | `plc.draft` | session storage | `transient` | composer text kept across the page reload that applies an update | 1 | v0.6.0 |
 | `plc.drafts.v1` | local storage | `user` | unsent composer text per chat | 1 | v0.8.0 |
 | `plc.encounters.v1` | local storage | `user` | plain-mode encounters, participants and events, written with conversation saves under the plc-encounters Web Lock. In vault mode the writer projects the ledger into chat-owned or standalone vault records. Legacy plaintext is eligible for removal after the typed projection is verified. | 1 | v0.66.0 |
@@ -132,7 +132,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | OPFS model and voice files | `device` | runtime/providers/, chat/voice/voice-engine.mjs |
 | throw-away IndexedDB probe databases | `plain` | chat/connection/connection-glue.mjs, chat/connection/private-mode.mjs |
 
-41 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
+40 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
 <!-- data-handling:storage:end -->
 
 ## 2. What the app sends over the network

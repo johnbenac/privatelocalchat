@@ -194,11 +194,8 @@
       "key": "plc.downloadIntent.v1",
       "store": "localStorage",
       "class": "plain",
-      "owner": "runtime/download-recovery.mjs",
-      "note": "a model download that should resume; about the device, not the person",
-      "alsoIn": [
-        "local-models.js"
-      ],
+      "owner": "local-models.js",
+      "note": "a model download that should resume; about the device, not the person; written by the shared recovery (model-runtime prepare-device) through the storage and key this page passes in",
       "format": 1,
       "since": "v0.6.0"
     },
@@ -522,7 +519,6 @@
       "chat/voice/voice-ui.mjs",
       "index.html",
       "local-models.js",
-      "runtime/download-recovery.mjs",
       "runtime/memory-manager.mjs",
       "runtime/providers/adapters/webllm.mjs",
       "runtime/providers/adapters/wllama.mjs",

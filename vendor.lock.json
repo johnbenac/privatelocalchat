@@ -148,10 +148,11 @@
         "hash-blob.mjs": "522d58a7e2b61105d9fc464e8f0b58ac90bc9df5590e9cd2921ceec363a59798",
         "host-core.mjs": "6af35b686a78c6478927f3fea9aa9270b6b9deb74e7c730e77f9043033c8e1d8",
         "host.worker.mjs": "f1dd77990bdd27ebfc13e7cf3ec64e4f03cc98069f74ebd48475d28f8cf91205",
+        "image-tiny-sd.mjs": "2fa3fd961d9904909256d2267f5024b40223ec3831f73e3890cded75f1e45c35",
         "index.mjs": "b20b7f5fc052869ef8ac334c0abd48f444219bb618037a02b15b91cc3afed4c4",
         "kokoro-session-engine.mjs": "ca9c0d2a5e728da3afc61aefa6edffd31ec9e3f29adda042607fd46bb95a8167",
         "manifest-shipped.mjs": "1f352dd7933041117db43dd5081f574a5b0cb20c3fc9a9f2c3dadf309cfbc040",
-        "manifest-view.mjs": "a4346838a41af177112ad2147189f972fa62bb535f35158a1757349282cca8d3",
+        "manifest-view.mjs": "b0f72a150ffc152c8c20367761680a2e58bc2af2130ba92072e86c8ddc2e1657",
         "model-host-core.mjs": "b46fcfea207177603adba56e3ca3502cf718d38e8703bc52795a7c16a5afdb4a",
         "model-host.mjs": "d1e3e48d7adee2011808fdf65ee66e9a46d5a977d6f0da9b984640d1bdd38257",
         "model-selection.mjs": "9af207bb0d22fb718eb17e024cd6d3f42ed4e217b6f2401ac6b54b1504210a7f",
@@ -159,6 +160,7 @@
         "opfs-stream-writer.mjs": "2860f9e8834524a4ce4e35520c455d7009bb4d63fc7514dd32b83f91b15018f8",
         "opfs-write-worker.mjs": "d9eabaf9498bc59e22027daeb2ec8190ebc8da7c9158de320e78c1bf847646c7",
         "ort-share.mjs": "e54721e29a32ce2ffe8e54d120aa77c8b59fca3a447b052f930ab42495639289",
+        "prepare-device.mjs": "737c9c33ca4a1c422faf6a7732e7a103da26bdb55c40ff682c801b962155e126",
         "production-runtime.json": "7ffe6a49dedaafd181e5d067b6148f19adc8e727149285b1bfb554d405a1be41",
         "registry-core.mjs": "381b671425a83227d7f3e409c07f7a9b316139eb6aa4df802bd5d9abcab1ebc4",
         "registry.mjs": "d0f7c2eae2e1a8fb16f0fb8090cbd879396c64a643d2030ed11b2490aad0457d",
@@ -172,6 +174,7 @@
         "structured.mjs": "1de04d6694c7de2ccd9453cf12effbdbce54a00fdcf5fe8439e74f957411abfc",
         "tar-core.mjs": "63f6ae435bd3a846d08d168a2033a0aad38f01641afbc4363b52ce89b6f701c5",
         "think.mjs": "62a8326cc7d05d249e59e2d22dbd5ffb37be9a1eb5c3114918a5780a8d15e663",
+        "tiny-sd-pipeline.mjs": "5cafe0825fdda321717fa6acebbf76a9cb4d4f7602c741eb101ccf01c833490c",
         "vendor/noble-hashes/2.4.0/LICENSE": "4f221aee6e072336700c408c68ab3b96a3fc09f6aebe6f48f1bd99e5ef13faec",
         "vendor/noble-hashes/2.4.0/_md.js": "60cf3010fda89e3e4d3f0e7ff1ce249e9c467f34b4fd41b6fd6101d9f69be763",
         "vendor/noble-hashes/2.4.0/_u64.js": "b09da8c07fe8187c07649494cdb7cd0bcf13df90b506a9473d19e4d5f8c2e102",
@@ -196,13 +199,13 @@
       "name": "model-runtime",
       "owner": "plc",
       "package": {
-        "file": "model-runtime-1.6.0.tar.gz",
-        "sha256": "fe4de980560938e9865e4cf1ed688ba9d8ee2202274523da991e37ab277168fc",
+        "file": "model-runtime-1.8.0.tar.gz",
+        "sha256": "e53b70788308b5ca963fce5c5f4ddacfce80872b806e90f9655e27097691ee76",
         "type": "generic"
       },
       "path": "runtime/providers",
-      "tree_sha256": "b158dd27dc0c85a8ccd2b445595958d10a5b8dfeecc85a666610e57e43afd43b",
-      "version": "1.6.0"
+      "tree_sha256": "cae2c57296ba449c1e8dda572e279ef8d1adef7fec8c277070e9e48ad9fef0a0",
+      "version": "1.8.0"
     },
     {
       "files": {
