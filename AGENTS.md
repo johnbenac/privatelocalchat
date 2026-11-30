@@ -99,8 +99,7 @@ program:
 [[what-this-project-is]] — What Cosmoshot is and the near-term objectives for it.
 [[concept-systems-plugin-path-and-loading]] — Where the Concept Systems plugin lives and the command that loads it in Claude Code.
 [[conversation-archive-api-query]] — The Chat Cleave API schema location and supported GET search query fields.
-[[conversation-archive-search-location]] — The shared Chat Cleave helper for searching imported conversations and its source contract.
-[4/82 entries shown; cosmo-mem read program _index.md]
+[3/82 entries shown; cosmo-mem read program _index.md]
 ```
 
 
