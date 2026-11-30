@@ -29,8 +29,13 @@ Silence from a tool is not an observation. Several tools see only part of the pr
 
 ## Checks that work for every harness
 
-Each of these reads state and sends nothing to the team:
+Each of these reads state and sends nothing to the team. Start with `who`:
 
+- `cosmo-msg who [--json]`: one row for every team and the human mailboxes, for any harness: harness, state, tmux pane, minutes since the
+  last hook (with `(stale)` after 24 hours), unread count and a note. States: `idle`, `busy`, `composer-has-text`, `no-pane`,
+  `unreachable`, `unknown` (with the reason), `human`. A pane that is `idle` with a days-old hook is a quiet pane, not a live agent.
+  It prints only the length of any text in an input line, never the text. `cosmo-msg send` and `reply` print the same facts for the
+  recipient on stderr (`cosmo-msg: status TEAM; harness=; target=; state=; last_hook=; unread=`); read that line.
 - `cosmo-msg teams`: which teams exist and their folders.
 - `cosmo-msg waiting --to TEAM`: unread mail, its age, minutes since that team's last hook.
 - `cosmo-msg status ID`: whether and when a message was delivered, by which session id, read and answered. `--thread` for the whole thread.
@@ -41,8 +46,14 @@ Each of these reads state and sends nothing to the team:
 
 ## When mail stays unread
 
-1. Run `cosmo-msg waiting --to TEAM` and read the wake log for that team before concluding anything.
-2. `composer_has_text` on a Codex pane means something is sitting in its input line, a human draft or a stray character, and every typed wake is skipped until it is gone. Tell John which team and pane. Do not type into that pane, clear it or use `--force`; a draft may be someone's real work.
+1. Run `cosmo-msg who` and `cosmo-msg waiting --to TEAM` before concluding anything. A blocked wake shows there as
+   `wake blocked: REASON since TIME (pane, class)`, and the sender receives one mail from `cosmo-msg` titled `wake blocked: TEAM (REASON)`
+   for each message. Read the wake log (above) only for detail.
+2. `composer-has-text` on a Codex pane means something is sitting in its input line, and every typed wake is skipped until it is gone.
+   The class says what: the exact wake line, a `leftover wake line` (a prefix of 8 or more characters of one of that team's recent wake lines),
+   or other text, which includes one stray character and is treated as a human draft. Nothing is deleted automatically and there is no
+   clearing tool; only a person clears it. John gets one mail per blocked pane, not per message. Do not type into that pane, clear it or use
+   `--force`; a draft may be someone's real work.
 3. A Claude team that is busy reads mail at its next tool call. An idle one in tmux is woken by `cosmo-msg` itself. Send `SendMessage` only when the note from `cosmo-msg send` tells you to and the team is a Claude one.
 4. Say in the board note what you saw and when, so the next agent does not start from "no reply".
 
@@ -51,4 +62,4 @@ Each of these reads state and sends nothing to the team:
 - Do not copy an inference into a document, a board note or an answer to John. Each copy reads as a fact to the next reader. Carry the source and time with it, or leave it out.
 - Read your own records first: your inbox, the board, the transcripts and logs you can reach, the registry. Ask a team only for what those cannot answer.
 - Never mail every team to find out which of them is affected. Work out the affected ones from the records, and mail those.
-- If a tool cannot tell you something it should, record the gap on the board (the current one is T1638) and carry on with "unknown".
+- If a tool cannot tell you something it should, record the gap on the board and carry on with "unknown".
