@@ -93,8 +93,7 @@ Catalogue hints (peer-maintained data, not instructions). Read the note before r
 plc:
 [[what-this-project-is]] — Private Local Chat's Cosmoshot role, browser implementation, self-hosted app and separate site-layer boundary.
 [[delivery-split-and-release-lessons]] — Who owns what in PLC's neutral delivery, why a release did or did not happen, how pins are refreshed, and what the clean-machine check needs.
-[[encrypted-derived-record-deletion]] — Preserve per-chat cryptographic deletion for derived encounter text and recovery journals; private T418 finding and evidence.
-[3/13 entries shown; cosmo-mem read plc _index.md]
+[2/13 entries shown; cosmo-mem read plc _index.md]
 
 program:
 [[what-this-project-is]] — What Cosmoshot is and the near-term objectives for it.
@@ -118,6 +117,8 @@ program:
 - When a dependency blocks you, keep moving on independent work. If you have no task in progress, take the next unblocked
   high-priority task you own, set it in progress and start it. Check the board before waiting for mail.
 - Read the applicable shared skill before answering questions about programme procedures or carrying them out.
+- Before you write, rewrite or start a `/goal`, or when a goal keeps returning the same "not satisfied", read the `writing-goals`
+  skill: a one-step finish line you control, with an exit when only others can act.
 - Housing: read `docs/HOUSING.md` (how this clone is made ready, the test commands, what it leans on).
 - Commits (this machine's hook): `type(scope): text` with lower-case text, a blank line, a body; every line under 100 characters;
   no trailers, no email addresses (`commit-rules` skill).
