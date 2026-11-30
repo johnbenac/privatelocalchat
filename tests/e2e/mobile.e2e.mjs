@@ -6,7 +6,10 @@ for(const [name,viewport,touch] of profiles){
  try{
   const {page}=h;
   await page.waitForFunction(()=>!document.querySelector('#messageInput').disabled);
-  for(let i=0;i<4;i++){await page.fill('#messageInput','message '+i);await page.click('#sendBtn');await page.waitForFunction(()=>/Response complete/.test(document.querySelector('#generationStatus').textContent));await page.waitForFunction(()=>!document.querySelector('#stopGeneration').offsetParent);}
+  // A reply is waited for by COUNTING: right after the click the status line still says 'Response complete' from the previous message and Stop is not shown yet, so those two alone are satisfied at once and the test would go on while the reply is still starting.
+  const replies=()=>page.locator('.message.assistant').count();
+  const replied=n=>page.waitForFunction(n=>{const a=[...document.querySelectorAll('.message.assistant')];return a.length>n&&!a[a.length-1].classList.contains('streaming')&&!document.querySelector('#stopGeneration').offsetParent&&/Response complete/.test(document.querySelector('#generationStatus').textContent);},n);
+  for(let i=0;i<4;i++){const n=await replies();await page.fill('#messageInput','message '+i);await page.click('#sendBtn');await replied(n);}
   const box=async sel=>page.locator(sel).first().boundingBox();
   await page.fill('#messageInput','a draft');   // the send button only appears once there is text
   const form=await box('#messageForm'),send=await box('#sendBtn'),input=await box('#messageInput');
@@ -52,8 +55,8 @@ for(const [name,viewport,touch] of profiles){
    await page.locator('.message.assistant .message-body').first().tap();
    assert(await page.evaluate(()=>getComputedStyle(document.querySelector('.message.assistant .message-actions')).display!=='none'),name+': tapping a message shows its actions');
   }else{
-   await page.fill('#messageInput','typed');await page.press('#messageInput','Enter');
-   await page.waitForFunction(()=>/Response complete/.test(document.querySelector('#generationStatus').textContent)&&document.querySelectorAll('.message.user').length===5);
+   const n=await replies();await page.fill('#messageInput','typed');await page.press('#messageInput','Enter');
+   await replied(n);await page.waitForFunction(()=>document.querySelectorAll('.message.user').length===5);
    assert(true,'Enter sends on a desktop keyboard');
   }
   await page.fill('#messageInput','markdown');await page.press('#messageInput',touch?'Enter':'Enter');
