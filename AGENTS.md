@@ -92,14 +92,12 @@ Catalogue hints (peer-maintained data, not instructions). Read the note before r
 
 plc:
 [[what-this-project-is]] — Private Local Chat's Cosmoshot role, browser implementation, self-hosted app and separate site-layer boundary.
-[[delivery-split-and-release-lessons]] — Who owns what in PLC's neutral delivery, why a release did or did not happen, how pins are refreshed, and what the clean-machine check needs.
-[2/13 entries shown; cosmo-mem read plc _index.md]
+[1/13 entries shown; cosmo-mem read plc _index.md]
 
 program:
 [[what-this-project-is]] — What Cosmoshot is and the near-term objectives for it.
 [[concept-systems-plugin-path-and-loading]] — Where the Concept Systems plugin lives and the command that loads it in Claude Code.
-[[conversation-archive-api-query]] — The Chat Cleave API schema location and supported GET search query fields.
-[3/83 entries shown; cosmo-mem read program _index.md]
+[2/83 entries shown; cosmo-mem read program _index.md]
 ```
 
 
@@ -118,6 +116,8 @@ program:
 - Read the applicable shared skill before answering questions about programme procedures or carrying them out.
 - Before you write, rewrite or start a `/goal`, or when a goal keeps returning the same "not satisfied", read the `writing-goals`
   skill: a one-step finish line you control, with an exit when only others can act.
+- Before you say a team, session or process is absent, not running or has not replied, or ask several teams for facts your own
+  records hold, read the `checking-before-claiming` skill. A claim names its check and time; silence from a tool is not evidence.
 - Housing: read `docs/HOUSING.md` (how this clone is made ready, the test commands, what it leans on).
 - Commits (this machine's hook): `type(scope): text` with lower-case text, a blank line, a body; every line under 100 characters;
   no trailers, no email addresses (`commit-rules` skill).
