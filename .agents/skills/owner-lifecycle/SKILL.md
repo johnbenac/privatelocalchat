@@ -51,10 +51,19 @@ a Codex agent unused for days has stale rules, so it starts **fresh** (not `resu
 | 1 Say go | John | Names the owner and the incoming harness. Until step 7 the outgoing agent stays the primary. |
 | 2 Drain | outgoing | Finish or park in-flight work: commit and push, end executors and watchers. Leave NOTHING in progress on the board: split each task in work (the finished part as its own done task linked as a dependency, the remainder not started); add, merge, edit or drop tasks as the work really is (see `board`). The gate fails while any task is in progress. |
 | 3 Write the pack | outgoing | ONE handover note, template below: the memory note `handover` (`OWNER-handover` in `program` (an underscore in the owner name becomes a hyphen: `media-prod-handover`, `ui-team-handover`)) and, if long, a repo file it points to. Refresh it; never pile up dated copies. |
-| 4 Start the terminal | devops | Checklist below. Registry `harness` set to the new one; the new terminal is a helper until step 7. |
+| 4 Start the terminal | devops | Checklist below. The new terminal is a helper. The registry still points to the outgoing primary. |
 | 5 Read | incoming | `AGENTS.md` (comes with the folder), the pack, the owner's board tasks, waiting mail, `cosmo-mem read STORE _index.md`. |
 | 6 Read-back | incoming, then outgoing | Incoming posts a board note: what it understood, what it will do first, questions. Outgoing answers on the same note. |
-| 7 Cut over | John | Primary flag moves. Outgoing stops answering mail and closes its terminal. Never two primaries. |
+| 7 Cut over | outgoing, with John’s go | Check the read-back and accept. The registry switches. Acknowledge and verify the outgoing terminal closes. |
+
+**Live reverse handover (Sonalon, T1331):** `cosmo-handover` works in both directions. Use the deployed Claude readiness
+and mail wake fixes (Tools d6260a8 and 9da591f). A dim Claude example is an empty composer. Preserve real drafts and dialogs.
+
+Until T1483 lands, verify the outgoing pack was refreshed for this request and record its exact revision before helper
+startup. On retry, record why the same verified pack is still current. Match the board read-back to that pack and the exact
+incoming session before accepting. Address handover mail to its intended harness and reply only when there is a question,
+blocker or new evidence. Verify that the outgoing pane is gone, the primary registry change is pushed, and the incoming
+session reads and answers one ordinary audience-scoped probe through the normal wake path. See `program/owner-terminal-model`.
 
 **Template of the pack** (plain statements, no transcript, no secrets): (1) what the owner is for, its folders and repositories;
 (2) board: every open task with its real one-line state and what to do first; (3) in flight: branches, worktrees, uncommitted files,

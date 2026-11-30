@@ -57,6 +57,44 @@ and move to Done while it is unfinished). The call is refused without it. A writ
 accepted answers 200 with the whole board plus `change` (the history entry that undoes it).
 Errors are HTTP 400 or 404 with `{"error": "..."}`.
 
+## Move an objective to another lane
+
+Use `POST /api/arrange` for an authorized lane move. `PATCH /api/objectives/{id}`
+edits objective fields or changes its project. The lane IDs are `near`,
+`undecided`, `parked`, `unplanned`, and `met`.
+
+Read the destination lane immediately before the write. Send its full ordered
+ID list, excluding the moving ID until you insert it. Append when no placement
+was requested. Include only objectives from the specified project. If another
+writer changes the lane, read it again before deciding whether to retry.
+
+For example, to append objective 40 to Sonalon's near-term lane:
+
+```bash
+set -o pipefail
+move_payload=$(
+  cosmo-board get /api/state | /usr/bin/python3 -c '
+import json, sys
+project, category, moving = sys.argv[1], sys.argv[2], int(sys.argv[3])
+objectives = json.load(sys.stdin)["objectives"]
+if not any(o["id"] == moving and o["project"] == project for o in objectives):
+    sys.exit("Objective is absent from the specified project")
+lane = [o for o in objectives if o["project"] == project
+        and o["category"] == category and o["id"] != moving]
+ids = [o["id"] for o in sorted(lane, key=lambda o: (o["position"], o["id"]))]
+ids.append(moving)
+print(json.dumps(dict(project=project, category=category, ids=ids)))
+' sonalon near 40
+) && printf '%s\n' "$move_payload" | cosmo-board post /api/arrange
+```
+
+For a requested placement, insert the ID at the corresponding index instead of
+appending it. After a successful write, run `cosmo-board get /api/state` again
+and confirm the objective is in the destination category and that the lane,
+sorted by position and ID, matches the submitted ID list. Inspect
+`change.notice` in the write response for any tasks that lost their final
+near-term objective.
+
 ## Dry run and undo
 
 - Add `?dry_run=1` to any write: the server runs it in a transaction, describes the effect

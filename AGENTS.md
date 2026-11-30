@@ -101,7 +101,7 @@ program:
 [[concept-systems-plugin-path-and-loading]] — Where the Concept Systems plugin lives and the command that loads it in Claude Code.
 [[conversation-archive-api-query]] — The Chat Cleave API schema location and supported GET search query fields.
 [[conversation-archive-search-location]] — The shared Chat Cleave helper for searching imported conversations and its source contract.
-[4/78 entries shown; cosmo-mem read program _index.md]
+[4/79 entries shown; cosmo-mem read program _index.md]
 ```
 
 
