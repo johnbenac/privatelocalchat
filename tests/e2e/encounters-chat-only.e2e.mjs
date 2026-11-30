@@ -43,7 +43,7 @@ try{
 
  // 3. D1: a new message is saved, the person is told, and it survives a reload and an unlock
  await page.click('#newChatBtn');await send('saved while the records cannot be moved');
- await page.waitForFunction(()=>/Your chat was saved\./.test(document.body.innerText)&&/not recorded for now/.test(document.body.innerText),null,{timeout:15000});
+ await page.waitForFunction(()=>/Your chat was saved\./.test(document.body.innerText)&&/not recorded for now/.test(document.body.innerText)&&/Encryption cannot be turned off while this is so/.test(document.body.innerText),null,{timeout:15000});
  assert(await ledgerRaw()===damaged,'the plain ledger is still exactly as it was after a chat save');
  await unlockAfterReload();
  assert((await threadTexts()).includes('saved while the records cannot be moved'),'the message is there after a reload and an unlock');
