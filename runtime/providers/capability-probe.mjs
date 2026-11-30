@@ -59,12 +59,17 @@ const withTimeout = (p, ms, label) => new Promise((resolve, reject) => {
   p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
 });
 
+/** The largest value navigator.deviceMemory reports (Chromium rounds and caps it): a reading at or above this is "at least this much", never a measurement of the device. */
+export const DEVICE_MEMORY_CAP_GB = 8;
+/** True only when a reading is BELOW the cap and below the peak: a reading at the cap says "eight or more" and is never below a peak. */
+export const memoryBelowPeak = (deviceMemoryGB, peakBytes) => deviceMemoryGB != null && peakBytes > 0 && deviceMemoryGB < DEVICE_MEMORY_CAP_GB && deviceMemoryGB * 1e9 < peakBytes;
+
 /** Why a rung is skipped without being attempted (requirements known before trying). Returns a string or null. */
 export function skipReason(rung, env) {
   if (rung.requiresWebGPU !== false && !env.webgpu.available) return `WebGPU unavailable (${env.webgpu.reason})`;
   if (rung.needsF16 && !env.webgpu.shaderF16) return "shader-f16 not supported by this GPU adapter";
   if (rung.downloadBytes && env.storage?.quota != null && env.storage.quota - (env.storage.usage ?? 0) < rung.downloadBytes && !rung.installed) return `storage quota too small for the ${rung.downloadBytes}-byte download`;
-  if (rung.peakBytes && env.deviceMemoryGB != null && env.deviceMemoryGB * 1e9 < rung.peakBytes) return `navigator.deviceMemory reports ${env.deviceMemoryGB} GB, below the ${(rung.peakBytes / 1e9).toFixed(1)} GB peak this rung needs (a hint only; Safari does not expose it)`;
+  if (rung.peakBytes && memoryBelowPeak(env.deviceMemoryGB, rung.peakBytes)) return `navigator.deviceMemory reports ${env.deviceMemoryGB} GB (the browser caps this at ${DEVICE_MEMORY_CAP_GB}), below the ${(rung.peakBytes / 1e9).toFixed(1)} GB peak this rung needs (a hint only; Safari does not expose it)`;
   if (rung.notCatalogued) return "not catalogued: no pinned files exist for this rung yet";
   return null;
 }

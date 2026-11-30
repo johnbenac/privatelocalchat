@@ -7,9 +7,12 @@
 // It carries no user-facing words except the error messages named in docs/PREPARE-DEVICE.md. The consumer supplies the storage key of its pending
 // request, the list of references it may download, the name of the lock that keeps two tabs from downloading at once, and a storage: there are no defaults for these.
 import { pickTier } from "./auto-tier.mjs";
+import { isKind, chooseRef } from "./device-policy.mjs";
 
 /** The default message of the "unsupported" error; a consumer that is not a chat can pass its own `unsupportedMessage`. */
 export const UNSUPPORTED_MESSAGE = "On-device chat is not available in this browser.";
+/** The same message for the other kinds (a consumer may still pass its own `unsupportedMessage`). */
+export const UNSUPPORTED_BY_KIND = Object.freeze({ speech: "On-device speech is not available in this browser.", image: "On-device images are not available in this browser.", embedding: "On-device search is not available in this browser." });
 
 // Get an on-device model ready for a message: choose a model, download it if needed, load it, and report progress as it goes.
 // The person never has to know the steps. Built on the model host and the download recovery, which do the real work.
@@ -24,7 +27,7 @@ function retryReason(r) {
 /** What is happening right now, in terms a progress display can show. s: model-host state, r: download-recovery state. */
 export function progressOf(s, r = {}) {
   const tier = s.selection.tier, item = s.tiers[tier], modelName = item?.info?.modelId || "the model";
-  const base = { tier, modelName, totalBytes: item?.info?.downloadBytes ?? null };
+  const base = { tier, modelName, totalBytes: item?.info?.downloadBytes ?? null, ...(s.kind && s.kind !== "text" ? { kind: s.kind } : {}) };
   if (s.load.state === "ready") return { ...base, phase: "ready", fraction: 1 };
   if (r.phase === "offline") return { ...base, phase: "offline" };
   if (r.phase === "another-tab") return { ...base, phase: "another-tab" };
@@ -39,12 +42,16 @@ export function progressOf(s, r = {}) {
   return { ...base, phase: "starting" };
 }
 
-export function createPreparer({ host, recovery, getEnv, subscribe, selectedChoice = () => null, userAgent = () => "", maxTouchPoints = () => 0, onChosen = () => {}, unsupportedMessage = UNSUPPORTED_MESSAGE }) {
+export function createPreparer({ host, recovery, getEnv, subscribe, kind = "text", selectedChoice = () => null, userAgent = () => "", maxTouchPoints = () => 0, onChosen = () => {}, unsupportedMessage = kind === "text" ? UNSUPPORTED_MESSAGE : UNSUPPORTED_BY_KIND[kind] }) {
   for (const [name, value] of [["host", host], ["recovery", recovery], ["getEnv", getEnv], ["subscribe", subscribe]]) if (!value) throw new TypeError("createPreparer needs " + name);
+  if (!isKind(kind)) throw new TypeError("createPreparer: unknown kind " + String(kind));
   let switching = false;
   const choice = () => {
     const s = host.getState();
-    return selectedChoice(s) ?? pickTier({ env: getEnv(), installed: Object.fromEntries(Object.entries(s.tiers).map(([t, v]) => [t, v.install.ok === true])), selection: s.selection, userAgent: userAgent(), maxTouchPoints: maxTouchPoints() });
+    const installed = Object.fromEntries(Object.entries(s.tiers).map(([t, v]) => [t, v.install.ok === true]));
+    if (kind === "text") return selectedChoice(s) ?? pickTier({ env: getEnv(), installed, selection: s.selection, userAgent: userAgent(), maxTouchPoints: maxTouchPoints() });
+    // the other kinds: a consumer's own choice wins, else this device's policy over the host's references (device-policy.mjs)
+    return selectedChoice(s) ?? chooseRef({ kind, refs: Object.keys(s.tiers), installed, selection: s.selection?.tier ?? null, env: getEnv(), userAgent: userAgent(), maxTouchPoints: maxTouchPoints(), peakBytes: s.tiers[s.selection?.tier]?.info?.memory?.peakBytes ?? null });
   };
   const waitIdle = async () => { for (let i = 0; i < 200 && host.getState().busy; i++) await new Promise((r) => setTimeout(r, 50)); };
 
@@ -53,7 +60,8 @@ export function createPreparer({ host, recovery, getEnv, subscribe, selectedChoi
     if (host.getState().selection.tier !== tier) await host.selectTier(tier, { confirmed: true });
     const s = host.getState();
     if (s.tiers[tier].install.ok === true) { if (s.load.state === "unloaded") host.load().catch(() => {}); }
-    else recovery.start(tier);
+    else if (kind === "text") recovery.start(tier);
+    else recovery.start(tier, { kind });
   }
 
   return {
@@ -61,7 +69,7 @@ export function createPreparer({ host, recovery, getEnv, subscribe, selectedChoi
     /** Model, size and whether it came from the device class, for "about 5.6 GB, once". */
     info() {
       const c = choice(), s = host.getState(), item = c.tier ? s.tiers[c.tier] : null;
-      return { tier: c.tier, reason: c.reason, modelName: item?.info?.modelId ?? null, downloadBytes: item?.info?.downloadBytes ?? null, memoryBytes: item?.info?.memory?.steadyBytes ?? null, installed: item?.install.ok === true };
+      return { tier: c.tier, reason: c.reason, modelName: item?.info?.modelId ?? null, downloadBytes: item?.info?.downloadBytes ?? null, memoryBytes: item?.info?.memory?.steadyBytes ?? null, installed: item?.install.ok === true, ...(kind === "text" ? {} : { kind, remainingBytes: item?.info?.remainingBytes ?? null, advisory: c.advisory ?? [] }) };
     },
     /** Resolves when a model is loaded and ready to answer. Rejects with a readable error, or AbortError if `signal` fires. */
     async ensureReady({ signal, onProgress } = {}) {
@@ -117,33 +125,45 @@ export function createPreparer({ host, recovery, getEnv, subscribe, selectedChoi
 // Recovery deliberately does not classify the error that interrupted the attempt.
 // A transfer that stops moving (a dropped mobile connection that never errors) is aborted and retried; saved files are kept.
 export const STALL_MS=120000;
-export function createDownloadRecovery({host,storage,intentKey,tiers,lockName,online=()=>globalThis.navigator?.onLine!==false,sourceBinding=()=>null,onState=()=>{},beforeLoad=async()=>{},beforeInstall=async()=>true,schedule=setTimeout,unschedule=clearTimeout,lock=globalThis.navigator?.locks,stallMs=STALL_MS,pollMs=5000,now=()=>Date.now(),poll=(fn,ms)=>setInterval(fn,ms),unpoll=clearInterval,visible=()=>!globalThis.document?.hidden,hangMs=15000,newId=()=>globalThis.crypto.randomUUID()}) {
+export function createDownloadRecovery({host,storage,intentKey,tiers,lockName,kinds={},online=()=>globalThis.navigator?.onLine!==false,sourceBinding=()=>null,onState=()=>{},beforeLoad=async()=>{},beforeInstall=async()=>true,schedule=setTimeout,unschedule=clearTimeout,lock=globalThis.navigator?.locks,stallMs=STALL_MS,pollMs=5000,now=()=>Date.now(),poll=(fn,ms)=>setInterval(fn,ms),unpoll=clearInterval,visible=()=>!globalThis.document?.hidden,hangMs=15000,newId=()=>globalThis.crypto.randomUUID()}) {
  if(!host)throw new TypeError('createDownloadRecovery needs a host');
  if(!storage||typeof storage.getItem!=='function'||typeof storage.setItem!=='function'||typeof storage.removeItem!=='function')throw new TypeError('createDownloadRecovery needs a storage with getItem, setItem and removeItem (there is no default)');
  if(typeof intentKey!=='string'||!intentKey)throw new TypeError('createDownloadRecovery needs an intentKey (the storage key of the pending download request)');
  if(!Array.isArray(tiers)||!tiers.length||tiers.some(t=>typeof t!=='string'))throw new TypeError('createDownloadRecovery needs tiers: the list of model references this consumer may download');
  if(lock?.request&&(typeof lockName!=='string'||!lockName))throw new TypeError('createDownloadRecovery needs a lockName when a lock is used (pass lock:null to run without one)');
- const KEY=intentKey,known=tier=>tiers.includes(tier);
+ // Other kinds of model (speech, image, embedding): `kinds` maps a kind to its own host and the references it may download. The text kind is `host` and `tiers`, as ever.
+ if(!kinds||typeof kinds!=='object'||Array.isArray(kinds))throw new TypeError('createDownloadRecovery: kinds is an object of kind -> {host, tiers}');
+ for(const [k,v] of Object.entries(kinds)){
+  if(!isKind(k)||k==='text')throw new TypeError('createDownloadRecovery: kinds has "'+k+'": use speech, image or embedding (text is host and tiers)');
+  if(!v?.host||!Array.isArray(v.tiers)||!v.tiers.length||v.tiers.some(t=>typeof t!=='string'))throw new TypeError('createDownloadRecovery: kinds.'+k+' needs a host and a list of references');
+ }
+ const KEY=intentKey,kindOf=saved=>saved?.kind===undefined?'text':saved.kind;
+ const configured=kind=>typeof kind==='string'&&Object.hasOwn(kinds,kind); // own keys only: "constructor" or "toString" is not a kind
+ const hostOf=kind=>kind==='text'?host:configured(kind)?kinds[kind].host:undefined;
+ const known=(tier,kind='text')=>kind==='text'?tiers.includes(tier):configured(kind)&&kinds[kind].tiers.includes(tier);
+ const valid=saved=>saved?.version===1&&typeof saved.id==='string'&&(saved.kind===undefined||configured(saved.kind))&&known(saved.tier,kindOf(saved));
  let intent=null,timer=null,running=false,failures=0,ready=false,lastMessage='',sameCount=0;
- try{const saved=JSON.parse(storage.getItem(KEY)||'null');if(saved?.version===1&&known(saved.tier)&&typeof saved.id==='string')intent=saved;}catch{}
+ try{const saved=JSON.parse(storage.getItem(KEY)||'null');if(valid(saved))intent=saved;}catch{}
  let remembered=!!intent;
+ let finishing=null; // the request that has just completed: its kind stays on the states of its last phases (complete, loading, ready, load-failed)
+ const kindField=()=>{const k=intent??finishing;return k&&kindOf(k)!=='text'?{kind:kindOf(k)}:{};};
  function persist(value){try{if(value)storage.setItem(KEY,JSON.stringify(value));else storage.removeItem(KEY);remembered=value?JSON.parse(storage.getItem(KEY)||'null')?.id===value.id:storage.getItem(KEY)===null;return remembered;}catch{remembered=false;return false;}}
- let status={pending:!!intent,tier:intent?.tier,phase:intent?'pending':'idle',retryInMs:0,remembered,reason:null};
- const publish=(phase,retryInMs=0,reason=null)=>{status={pending:!!intent,tier:intent?.tier,phase,retryInMs,remembered,reason};onState({...status});};
+ let status={pending:!!intent,tier:intent?.tier,...kindField(),phase:intent?'pending':'idle',retryInMs:0,remembered,reason:null};
+ const publish=(phase,retryInMs=0,reason=null)=>{status={pending:!!intent,tier:intent?.tier,...kindField(),phase,retryInMs,remembered,reason};onState({...status});};
  const clearTimer=()=>{if(timer!==null)unschedule(timer);timer=null;};
  function synchronize(){
   if(!remembered)return;
   try{
    const saved=JSON.parse(storage.getItem(KEY)||'null');
    if(saved?.id===intent?.id)return;
-   host.cancelTransfer();clearTimer();
-   intent=saved?.version===1&&known(saved.tier)&&typeof saved.id==='string'?saved:null;
+   hostOf(kindOf(intent))?.cancelTransfer();clearTimer();finishing=null;
+   intent=valid(saved)?saved:null;
    remembered=!!intent;publish(intent?'pending':'cancelled');
   }catch{} // Keep the in-memory request when the browser cannot read storage.
  }
  function later(ms){clearTimer();if(intent&&ready)timer=schedule(()=>{timer=null;void pump();},ms);}
  // Watch an install: if bytes and files stop advancing while the app is visible and online, abort it so it resumes from the saved files.
- async function installWatched(tier){
+ async function installWatched(host,tier){
   const key=()=>{const t=host.getState().transfer;return t?[t.phase,t.bytesDone,t.filesDone].join(':'):'none';};
   let last=key(),lastAt=now(),stalled=false,hang=null;
   const watch=poll(()=>{
@@ -171,6 +191,7 @@ export function createDownloadRecovery({host,storage,intentKey,tiers,lockName,on
    return false;
   };
   persist(requested);
+  const host=hostOf(kindOf(requested));
   let s=host.getState();
   if(s.busy){publish('waiting');later(1000);return;}
   publish('checking');
@@ -186,7 +207,7 @@ export function createDownloadRecovery({host,storage,intentKey,tiers,lockName,on
     if(!online()){publish('offline');later(5000);return;}
     if(!await beforeInstall(requested)){if(current()){clearTimer();persist(null);intent=null;failures=0;host.cancelTransfer();publish('cancelled');}return;} // the person may decline (the model-source notice)
     if(!current()||!sourceStillSelected())return;
-    publish('downloading');await installWatched(requested.tier);
+    publish('downloading');await installWatched(host,requested.tier);
    }
    if(!current())return;
    if(!host.getState().tiers[requested.tier].install.ok)throw Error('Download is still incomplete');
@@ -194,7 +215,7 @@ export function createDownloadRecovery({host,storage,intentKey,tiers,lockName,on
    // reconstruct the model repeatedly on subsequent page starts.
    await beforeLoad();
    if(!current())return;
-   const cleared=persist(null);intent=null;failures=0;sameCount=0;lastMessage='';publish('complete');
+   const cleared=persist(null);finishing=requested;intent=null;failures=0;sameCount=0;lastMessage='';publish('complete');
    if(cleared&&requested.autoLoad!==false){publish('loading');try{await host.load();publish('ready');}catch{publish('load-failed');}}
   }catch(error){
    if(!current())return;
@@ -218,16 +239,17 @@ export function createDownloadRecovery({host,storage,intentKey,tiers,lockName,on
  }
  return {
   get state(){return {...status};},
-  start(tier){
-   if(!known(tier))throw Error('Unknown model tier');
+  start(tier,options){
+   const kind=options?.kind??'text';
+   if(!known(tier,kind))throw Error('Unknown model tier');
    const binding=sourceBinding();
-   if(intent?.tier===tier&&(intent.sourceBinding??null)===binding){persist(intent);failures=0;later(0);return;}
-   intent={version:1,id:newId(),tier,autoLoad:true,...(binding===null?{}:{sourceBinding:binding})};persist(intent);failures=0;publish('pending');later(0);
+   if(intent?.tier===tier&&kindOf(intent)===kind&&(intent.sourceBinding??null)===binding){persist(intent);failures=0;later(0);return;}
+   intent={version:1,id:newId(),tier,...(kind==='text'?{}:{kind}),autoLoad:true,...(binding===null?{}:{sourceBinding:binding})};persist(intent);failures=0;publish('pending');later(0);
   },
   resume(){ready=true;publish(intent?'pending':'idle');later(0);},
   wake(){if(intent){failures=0;later(0);}},
   synchronize(){synchronize();later(0);},
-  cancel(){clearTimer();persist(null);intent=null;failures=0;host.cancelTransfer();publish('cancelled');}
+  cancel(){const h=hostOf(kindOf(intent));clearTimer();persist(null);finishing=null;intent=null;failures=0;h.cancelTransfer();publish('cancelled');}
  };
 }
 
