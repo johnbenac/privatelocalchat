@@ -26,6 +26,9 @@ import { observeThread } from './thread-events.mjs';
 import { sigOf, emptyLedger, sweepThreads, diffLedger, applyUndo, ensureEncounter, recordEvent, newUuid, personId, assistantId } from './records.mjs';
 
 const fail = (code, message, extra = {}) => ({ ok: false, code, message, ...extra });
+// No records are read or written in this hold: a recognised NEWER ledger (plain or encrypted mode), or, with the vault on, a plain ledger that cannot be converted (T1640).
+// Chats are still saved, with attribution unavailable. The typed store says so with tx.chatOnly; the plain store with the 'newer' refusal of its read.
+const recordsOff = (tx, L) => !L.ok && (L.code === 'newer' || Boolean(tx.chatOnly));
 const LIVE = new Set(['streaming', 'preparing']);
 const NO_LOCKS = 'This browser cannot keep chats and conversation records safely when the app is open in more than one tab (it lacks Web Locks), so changes are not saved. Nothing was changed.';
 const BLOCKED = 'Your saved chats were made by a newer version of the app, so this version leaves them as they are.';
@@ -122,17 +125,17 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
     onPhase('in-lock');
     const result = { ok: true, conflicts: [], refused: [], duplicates: [], recording: 'ok', wrote: false, recovered: null };
     let L = tx.read(), settled = null;
-    if (!L.ok && L.code !== 'newer') return fail(L.code, L.message);   // malformed / unreadable: not a recognised newer store, so nothing is saved without its records
+    if (!L.ok && !recordsOff(tx, L)) return fail(L.code, L.message);   // malformed / unreadable: not a recognised newer store, so nothing is saved without its records
     if (tx.pending || (L.ok && L.ledger.intent)) {
       const r = await recover(tx);
       if (!r.ok) return fail(r.code, r.message, r.unknown ? { unknown: r.unknown } : {});
       result.recovered = r.recovered; settled = r.settled || null; L = tx.read();
-      if (!L.ok && L.code !== 'newer') return fail(L.code, L.message);
+      if (!L.ok && !recordsOff(tx, L)) return fail(L.code, L.message);
     }
     const s = tx.typed ? { ok: true, list: tx.threads } : readStored(); if (!s.ok) return s;
     if (L.ok && epoch != null && L.ledger.epoch !== epoch) return fail('stale', 'Your chat history was cleared in another tab. Reload this tab to continue; nothing from this tab was saved.', { epoch: L.ledger.epoch });
     const ledger = L.ok ? L.ledger : null;
-    if (!L.ok) result.recording = 'newer';
+    if (!L.ok) result.recording = tx.chatOnly?.recording || 'newer';
     const storedById = new Map(s.list.filter((t) => t && typeof t.id === 'string').map((t) => [t.id, t]));
     const tabThreads = (getThreads() || []).filter((t) => t && typeof t.id === 'string' && !t.temporary);
 
@@ -147,7 +150,7 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
         const thread = tabThreads.find((t) => t.id === p.thread);
         if (!thread || !thread.messages.some((m) => m.id === mid)) { hints.planned.delete(mid); continue; }
         const drop = () => { thread.messages.splice(thread.messages.findIndex((m) => m.id === mid), 1); hints.planned.delete(mid); };
-        if (!scratch) { result.refused.push({ message: mid, thread: p.thread, code: 'attribution-unavailable', dropped: true, detail: 'The saved conversation records were made by a newer version of the app, so an attributed message cannot be recorded here.' }); drop(); continue; }
+        if (!scratch) { result.refused.push({ message: mid, thread: p.thread, code: 'attribution-unavailable', dropped: true, detail: tx.chatOnly && tx.chatOnly.recording !== 'newer' ? 'The saved conversation records cannot be used here (they were kept as they are), so an attributed message cannot be recorded.' : 'The saved conversation records were made by a newer version of the app, so an attributed message cannot be recorded here.' }); drop(); continue; }
         const e = ensureEncounter(scratch, p.thread, now());
         p.eventId = p.eventId || 'ev:' + newUuid();     // the same id in this check and in the real record below, so a same-commit replay can name the original
         const r = e.ok ? recordEvent(scratch, { id: p.eventId, thread: p.thread, speaker: p.spec.speaker, expression: p.spec.expression, modality: p.spec.modality, standing: p.spec.standing || 'reported', text: p.spec.text, occurrence: p.spec.occurrence,
@@ -248,6 +251,15 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
       }
       intentLedger = w.ledger; intentText = w.text;
       onPhase('intent-written');
+    } else if (tx.typed) {
+      // chat-only in the vault: the chats go through the typed chat projection, no record is written and the plain ledger is not touched
+      const w = await tx.writeChats(newList);
+      if (!w.ok) {
+        if (w.unknown?.op) freeze(w.unknown.op);
+        return { ...w, conflicts: result.conflicts, refused: result.refused };
+      }
+      defer(() => applyEffect({ op: w.op, items: frozenItems, removals: frozenRemovals, hints: hintCap }));
+      return { ...result, wrote: true };
     } else {
       const begun = await tx.begin([{ [key]: JSON.stringify(newList) }], { back: {} });
       if (!begun.ok) return fail(begun.code, begun.message, { conflicts: result.conflicts, refused: result.refused });
@@ -401,7 +413,16 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
     const r = await critical(async (tx) => {
       onPhase('in-lock');
       let L = tx.read();
-      if (!L.ok && L.code !== 'newer') return fail(L.code, L.message);   // malformed / unreadable records: Clear history refuses rather than deleting chats beside records it cannot judge
+      if (!L.ok && !recordsOff(tx, L)) return fail(L.code, L.message);   // malformed / unreadable records: Clear history refuses rather than deleting chats beside records it cannot judge
+      if (tx.typed && !L.ok) {
+        // chat-only in the vault (records not usable here): Clear history only removes chats; the plain ledger and its epoch are left alone
+        const w = await tx.writeChats([]);
+        if (!w.ok) return w;
+        try { storage.removeItem(activeKey); } catch { /* the typed removal is already committed */ }
+        const keep = epoch;
+        after = () => resetBaseline(keep);
+        return { ok: true };
+      }
       if (tx.typed) {
         const { rev, epoch: curEpoch } = L.ledger;
         if (Math.max(rev, curEpoch) >= Number.MAX_SAFE_INTEGER) return fail('exhausted', 'The conversation records cannot be advanced further.');
@@ -452,7 +473,7 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
     if (!locksOk) return fail('unsupported', NO_LOCKS);
     return critical(async (tx) => {
       const L = tx.read();
-      if (!L.ok) return L.code === 'newer' ? { ok: true, recovered: null, recording: 'newer' } : fail(L.code, L.message);
+      if (!L.ok) return recordsOff(tx, L) ? { ok: true, recovered: null, recording: tx.chatOnly?.recording || 'newer' } : fail(L.code, L.message);
       if (!tx.pending && !L.ledger.intent) return { ok: true, recovered: null };
       const r = await recover(tx); if (!r.ok) return fail(r.code, r.message);
       return { ok: true, recovered: r.recovered };

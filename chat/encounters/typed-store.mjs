@@ -6,6 +6,15 @@ const refused = (code, message, extra) => ({ ok: false, code, message, ...extra 
 const sourceChanged = () => refused('legacy-source-changed', 'The unencrypted conversation records changed during conversion. They were kept for review.');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const logicalOf = ({v, rev, epoch}) => ({v, rev, epoch});
+// The records a vault starts with: nothing converted yet, and nothing the typed writer has put there.
+const DEFAULT_LOGICAL = { v: 1, rev: 0, epoch: 0 };
+
+// T1640: a plain ledger that is NEWER than this version, or cannot be assigned to encrypted owners, must not stop the person's chats from saving. The chats are saved through the
+// typed chat projection with no attribution ('chat-only'), the plain ledger is left exactly as it is (never converted in part, never removed), and conversion is tried again on every
+// later save, so it happens as soon as the ledger can be converted. Only these classes: a source that changed during conversion, an unknown outcome, a stale or exclusive-writer
+// refusal still refuse the whole save.
+const chatOnlyNewer = (message = 'The saved conversation records were made by a newer version and have been left as they are.') => ({ code: 'newer', recording: 'newer', message });
+const chatOnlyUnconvertible = (code, message) => ({ code, recording: 'unconvertible', message });
 
 function materialize({ encounters, index }) {
   const ledger = { ...emptyLedger(), ...index.logical };
@@ -98,7 +107,7 @@ export function createTypedEncounterStore({ vault, store, ledgerBlocked }) {
   // options.allowDisable: only the turning-off conversion (T542) runs inside the vault's own turning-off transition; every other typed write is refused while it runs.
   async function critical(run, { allowDisable = false } = {}) {
     return store.critical(async () => {
-      if (ledgerBlocked()) return refused('newer', 'The saved conversation records were made by a newer version and have been left as they are.');
+      let chatOnly = ledgerBlocked() ? chatOnlyNewer() : null;
       try {
         return await vault.withChatProjection(async (scope) => {
           let projected = scope.projection;
@@ -117,39 +126,50 @@ export function createTypedEncounterStore({ vault, store, ledgerBlocked }) {
           }
 
           const raw = scope.readLegacy();
-          if (scope.privateLegacy) return refused('private-legacy', 'The vault has a legacy private copy of the conversation records. It was kept for review.');
-          if (raw != null) {
-            const parsed = parseLedger(raw);
-            if (!parsed.ok) return parsed;
-            const source = parsed.ledger;
-            if (source.intent) return refused('legacy-pending', 'The unencrypted conversation records contain an unfinished write. They were kept for recovery.');
-            if (Object.keys(source).some((key) => !Object.hasOwn(emptyLedger(), key))) {
-              return refused('unsupported-ownership', 'Some unencrypted conversation records cannot be assigned to an encrypted owner.');
-            }
-            // A prior conversion can have committed before the raw copy was
-            // removed. Exact owner payload and logical counters prove that only
-            // cleanup remains. Once typed writes diverge, no raw merge is safe.
-            const alreadyConverted = projected.index.revision !== '0';
-            if (alreadyConverted) {
-              if (!same(logicalOf(source), projected.index.logical) || !sameEntities(projected.encounters, source)) return sourceChanged();
-            } else {
-              const liveIds = new Set(projected.order);
-              if (Object.values(source.encounters).some(({thread}) => thread !== null && !liveIds.has(thread))) {
-                return refused('missing-chat-owner', 'Some unencrypted conversation records refer to a missing chat. They were kept for review.');
+          if (!chatOnly) {
+            if (scope.privateLegacy) chatOnly = chatOnlyUnconvertible('private-legacy', 'The vault has a legacy private copy of the conversation records. It was kept for review.');
+            else if (raw != null) {
+              const parsed = parseLedger(raw);
+              if (!parsed.ok) chatOnly = parsed.code === 'newer' ? chatOnlyNewer(parsed.message) : chatOnlyUnconvertible(parsed.code, parsed.message);
+              else if (parsed.ledger.intent) chatOnly = chatOnlyUnconvertible('legacy-pending', 'The unencrypted conversation records contain an unfinished write. They were kept for recovery.');
+              else if (Object.keys(parsed.ledger).some((key) => !Object.hasOwn(emptyLedger(), key))) {
+                chatOnly = chatOnlyUnconvertible('unsupported-ownership', 'Some unencrypted conversation records cannot be assigned to an encrypted owner.');
+              } else {
+                const source = parsed.ledger;
+                // A prior conversion can have committed before the raw copy was
+                // removed. Exact owner payload and logical counters prove that only
+                // cleanup remains. Once typed writes diverge, no raw merge is safe.
+                // Chat-only saves move the index revision but put no record there, so
+                // "converted" means records exist or the counters moved, not the revision.
+                const alreadyConverted = projected.encounters.length > 0 || !same(projected.index.logical, DEFAULT_LOGICAL);
+                if (alreadyConverted) {
+                  if (!same(logicalOf(source), projected.index.logical) || !sameEntities(projected.encounters, source)) return sourceChanged();
+                } else {
+                  const liveIds = new Set(projected.order);
+                  if (Object.values(source.encounters).some(({thread}) => thread !== null && !liveIds.has(thread))) {
+                    chatOnly = chatOnlyUnconvertible('missing-chat-owner', 'Some unencrypted conversation records refer to a missing chat. They were kept for review.');
+                  } else {
+                    const converted = await write(source, projected.threads, () => scope.readLegacy() === raw);
+                    if (!converted.ok) return converted;
+                    if (!same(logicalOf(source), projected.index.logical) || !sameEntities(projected.encounters, source)) return sourceChanged();
+                  }
+                }
+                // Only a ledger this call converted (or proved already converted) is taken out.
+                if (!chatOnly && !scope.removeLegacy(raw)) return sourceChanged();
               }
-              const converted = await write(source, projected.threads, () => scope.readLegacy() === raw);
-              if (!converted.ok) return converted;
-              if (!same(logicalOf(source), projected.index.logical) || !sameEntities(projected.encounters, source)) return sourceChanged();
             }
-            if (!scope.removeLegacy(raw)) return sourceChanged();
           }
           return await run({
             typed: true,
             coordinated: true,
+            // chat-only: the plain ledger is left alone and no record is read or written; { code, recording, message } says why
+            chatOnly,
             receipt: projected.index.committed ? { op: projected.index.committed.id, outcome: 'applied' } : null,
-            read: () => ({ ok: true, ledger: materialize(projected) }),
+            read: () => (chatOnly ? refused(chatOnly.code, chatOnly.message) : { ok: true, ledger: materialize(projected) }),
             threads: projected.threads,
             write,
+            // the chats alone: every record already in the projection stays exactly as it is
+            writeChats: (threads) => write(materialize(projected), threads),
             // T542: write the plain ledger text for turning the vault off, read it back, and take it out again if the turning-off fails (see chat/vault/vault-store.mjs)
             convertForOff: (text) => scope.convertLedgerForOff(text),
             undoConvertForOff: (text) => scope.undoLedgerForOff(text),

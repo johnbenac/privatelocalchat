@@ -31,6 +31,9 @@ export function createEncounters(host) {
       // A refusal or a conflict is told by the ACTION that asked for the save, in its own words (chat/core/thread-state.mjs persist(), with chat/encounters/save-outcome.mjs): the sender
       // says "your message was not sent", an import says "the import was not saved". Nothing is suppressed there; this callback only tells what no action owns.
       if (r.ok && r.recording === 'failed') tell('rec-failed', 'Your chat was saved, but its conversation records could not be (storage may be full).');
+      // T1640: the chat is saved, but nothing is recorded about who said what, and the person is told once per page which of the two cases it is.
+      if (r.ok && r.recording === 'newer') tell('rec-newer', 'Your chat was saved. Its saved conversation records (who said what) were made by a newer version of the app, so this version leaves them as they are and does not add to them.');
+      if (r.ok && r.recording === 'unconvertible') tell('rec-unconvertible', 'Your chat was saved. The older unencrypted conversation records (who said what) on this device could not be moved into the encrypted vault, so they were left untouched and new ones are not recorded for now. Nothing was deleted.');
     }
   });
 

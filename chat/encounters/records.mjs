@@ -385,9 +385,18 @@ export function projectThread(ledger, thread) {
   if (!thread) return out;
   const enc = ledger?.encounters?.[encounterId(thread.id)];
   const participantsOf = Object.values(ledger?.participants || {}).filter((p) => p.encounter === encounterId(thread.id));
-  const counts = new Map();
-  for (const p of participantsOf) counts.set(p.name.toLowerCase(), (counts.get(p.name.toLowerCase()) || 0) + 1);
-  const label = (p) => (counts.get(p.name.toLowerCase()) > 1 ? `${p.name} #${p.id.slice(-4)}` : p.name);
+  const groups = new Map();
+  for (const p of participantsOf) { const k = p.name.toLowerCase(); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+  // Equal names are told apart by the end of their ids. Four characters when that is enough; longer, for the whole group, when two of them end alike (T1640).
+  const suffixLength = new Map();
+  for (const [k, group] of groups) {
+    if (group.length < 2) continue;
+    const longest = Math.max(...group.map((p) => p.id.length));
+    let n = 4;
+    while (n < longest && new Set(group.map((p) => p.id.slice(-n))).size < group.length) n++;
+    suffixLength.set(k, n);
+  }
+  const label = (p) => { const n = suffixLength.get(p.name.toLowerCase()); return n ? `${p.name} #${p.id.slice(-n)}` : p.name; };
   for (const msg of thread.messages || []) {
     if (!msg || msg.notice || msg.role === 'system') continue;
     let ev = enc && enc.msgs[msg.id] && ledger.events[enc.msgs[msg.id]];
