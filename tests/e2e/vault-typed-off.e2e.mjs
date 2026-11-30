@@ -80,8 +80,8 @@ try {
   const off = await plainState();
   assert(off.marker === null, 'the vault marker is gone');
   assert(off.ledgerRaw, 'the plain ledger was written back');
-  const ids = off.chats.map((t) => t.id).sort();
-  assert(JSON.stringify(ids) === JSON.stringify([plainThread, keptThread].sort()), 'exactly the two surviving chats are plain again: ' + JSON.stringify(ids));
+  const ids = off.chats.filter((t) => (t.messages || []).length).map((t) => t.id).sort(); // the app also keeps one empty "New chat"
+  assert(JSON.stringify(ids) === JSON.stringify([plainThread, keptThread].sort()), 'exactly the two surviving chats with messages are plain again: ' + JSON.stringify(ids));
   assert(!off.all.includes('sealed question that is deleted'), 'nothing of the chat deleted while sealed is written back (chats or ledger)');
   const ledger = JSON.parse(off.ledgerRaw);
   assert(Object.values(ledger.events).every((e) => e.encounter !== 'enc:' + goneThread), 'the deleted chat has no records in the plain ledger');
