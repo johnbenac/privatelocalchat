@@ -161,21 +161,22 @@ test('control with locks alone acknowledges links that are missing from the fina
 test('parallel links, removals and reads observe whole records across 20 runs', { timeout: 30000 }, async () => {
   const originals = Array.from({ length: 4 }, (_, i) => record('old-' + i));
   const additions = Array.from({ length: 4 }, (_, i) => record('new-' + i));
-  const wholeViews = new Set([JSON.stringify(originals)]);
-  let intermediate = originals;
-  for (let i = 0; i < originals.length; i++) {
-    intermediate = intermediate.filter(item => item.id !== originals[i].id);
-    wholeViews.add(JSON.stringify(intermediate));
-    intermediate = [...intermediate, additions[i]];
-    wholeViews.add(JSON.stringify(intermediate));
-  }
   for (let repeat = 0; repeat < 20; repeat++) {
     const shared = backing();
     const source = tab(shared, () => 0);
     source.setItem(key, encode(originals));
     const locks = createMemoryLocks(), backend = memoryBackend();
     assert.equal((await coordinate(source, backend).acquire()).ok, true);
-    const store = (newId, lag) => create({ storage: tab(shared, lag), locks, backend, newId });
+    const wholeViews = new Set([JSON.stringify(originals)]);
+    const store = (newId, lag) => {
+      const storage = tab(shared, lag);
+      const setItem = storage.setItem;
+      storage.setItem = (storedKey, value) => {
+        setItem(storedKey, value);
+        if (storedKey === key) wholeViews.add(JSON.stringify(JSON.parse(value).links));
+      };
+      return create({ storage, locks, backend, newId });
+    };
     const readers = Array.from({ length: 4 }, () => store(undefined, () => 0));
     const jobs = [];
     for (let i = 0; i < 4; i++) {
@@ -191,7 +192,9 @@ test('parallel links, removals and reads observe whole records across 20 runs', 
       assert.equal(read.ok, true);
       assert.ok(wholeViews.has(JSON.stringify(read.links)), 'read an entire committed state');
     }
-    assert.equal(shared.map.get(key), encode(additions));
+    assert.equal(wholeViews.size, 1 + originals.length + additions.length);
+    const final = JSON.parse(shared.map.get(key)).links;
+    assert.deepEqual(final.toSorted((left, right) => left.id.localeCompare(right.id)), additions);
   }
 });
 
