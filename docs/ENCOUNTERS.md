@@ -138,10 +138,9 @@ against revocation. Resolve secrets and fetch outside this callback.
 The callback receives the feed and a scoped guard. A changed revision or
 missing approval refuses before invoking the callback.
 
-This candidate makes the feed controls unavailable while the vault is locked
-or active. The vault-disabled path confirms the durable header and a stable
-coordination record before authorizing admission. A nonempty raw registry
-without a matching record is unavailable. In particular, generic vault
-disable in this checkpoint restores the raw document but cannot prove it
-is current to another tab. Feed approval stays unavailable until vault-off
-integration stages the exact restored value under the same writer lease.
+Private report feeds are unavailable while the vault is locked or active.
+The unprotected registry requires a stable durable proof before it can
+authorize a source read. A vault transition retires that authority. Even if
+the old approval information survives migration, returning to unprotected
+storage does not grant access by itself. Explicitly approving a new source
+establishes authority for that one source and audience.
