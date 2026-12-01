@@ -32,10 +32,17 @@ export function createSender(host) {
    *  retry       the same request again, in place (nothing was produced the first time)
    *  continue    append to a stopped, cut-off or failed answer
    */
-  async function runReply(threadId, { mode = 'new', message = null, receiver = null } = {}) {
+  async function runReply(threadId, { mode = 'new', message = null, receiver = null, feedId = null } = {}) {
     const thread = getThread(threadId);
     if (!thread || g.gen) return { ok: false, code: 'busy' };
+    if (feedId !== null) {
+      if (typeof host.scopedReceiverReply !== 'function') {
+        return { ok: false, code: 'feed-reply-scope-unavailable' };
+      }
+      return host.scopedReceiverReply({ thread, receiver, feedId, mode, message });
+    }
     const S = STATUS();
+    contextSources = [];
     let msg = message, baseText = '';
     const before = msg ? JSON.parse(JSON.stringify(msg)) : null, updatedBefore = thread.updatedAt;   // what an abandoned start puts back (this tab's memory only)
     if (mode === 'continue') baseText = msg.content;
@@ -219,6 +226,11 @@ export function createSender(host) {
     if (!text && !docsUi.attachments.count()) { messageInput.focus(); return; }
     const thread = currentThread();
     if (!thread) return;
+    const receiverChoice = host.selectedReceiver?.(thread) ?? {};
+    if (receiverChoice.feedId != null && typeof host.scopedReceiverReply !== 'function') {
+      showToast('A private feed reply cannot be saved with the selected audience.');
+      return;
+    }
     sending = true;
     try {
       if (await events.intercept('send:intercept', text, thread)) return;
@@ -260,7 +272,7 @@ export function createSender(host) {
       }
       renderThreadList();
       messagesView.renderMessages(thread);
-      await runReply(thread.id);
+      await runReply(thread.id, receiverChoice);
     } finally { sending = false; }
   }
 

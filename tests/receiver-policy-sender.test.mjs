@@ -155,3 +155,14 @@ test('the page wiring is the documented one: the saved policy and the documents 
   assert.ok(/const receiverContext = createReceiverContext\(\{ encounters: encounters\.facade, memory: \(\) => assistant\.memory, prefs: \(\) => prefs, documents: receiverDocuments\.documents,\s*policy:/.test(page));
   assert.ok(/sender = createSender\(\{[\s\S]*?\n\s+receiverContext\s*\n\s*\}\);/.test(page));
 });
+
+test('a private feed cannot be read or handed to a model without a scoped reply writer', async () => {
+  const w = await world();
+  w.r.host.prepareReceiverFeed = () => assert.fail('the feed must not be contacted');
+  provider.length = 0;
+  const before = flat(w.t.messages);
+  assert.deepEqual(await w.r.sender.runReply('room', {receiver:'p:rin', feedId:'private-feed'}),
+    {ok:false, code:'feed-reply-scope-unavailable'});
+  assert.equal(provider.length, 0);
+  assert.equal(flat(w.t.messages), before);
+});
