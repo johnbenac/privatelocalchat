@@ -4,6 +4,7 @@ import {createAppStorage,memoryStorage,withWriteMode,VAULT_MARKER} from '../chat
 import {createVaultControl} from '../chat/vault/vault-control.mjs';
 import {createMemoryAdapter} from '../chat/vault/vault-db.mjs';
 import {createVault} from '../chat/vault/vault.mjs';
+import {createFakeIndexedDB} from './helpers/fake-indexeddb.mjs';
 
 globalThis.indexedDB??={}; // supported() only asks whether it exists
 // Web Locks: the tab gets the writer lock and holds it for ever. Cleanup, recovery retry and turning off need this real exclusive claim (a browser without Web Locks refuses them: tests/vault-transition-history.test.mjs).
@@ -16,7 +17,7 @@ const rig=(initial={})=>{
   const docsPlain=new Map((initial.docs||[]).map(d=>[d.id,d]));
   const docs={all:async()=>[...docsPlain.values()],put:async d=>{docsPlain.set(d.id,d);}};
   const events=[];let reloaded=0;
-  const control=createVaultControl({app,adapter,realLocal,realSession,docs,events:{emit:(n,...a)=>events.push(n)},reload:()=>{reloaded++;},iterations:FAST,dropDocsDb:async()=>{docsPlain.clear();}});
+  const control=createVaultControl({app,adapter,feedIndexedDB:createFakeIndexedDB(),realLocal,realSession,docs,events:{emit:(n,...a)=>events.push(n)},reload:()=>{reloaded++;},iterations:FAST,dropDocsDb:async()=>{docsPlain.clear();}});
   return {app,realLocal,realSession,adapter,docsPlain,docs,control,events,get reloaded(){return reloaded;}};
 };
 const chats=JSON.stringify([{id:'a',title:'A',messages:[{role:'user',content:MARK}]}]);
