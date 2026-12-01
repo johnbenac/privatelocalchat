@@ -1,0 +1,6 @@
+Cosmoshot Platform registered HTTP feed browser ESM source closure.
+Source commit: b8ff011c1403a425aa76a37cef155ae3cd1d0712.
+License: AGPL-3.0-only. See LICENSE.
+Entry: foundation/connectors/http-feed.mjs.
+Keep the extracted directory layout to resolve the original relative imports.
+All five modules are unmodified Platform source. There are no runtime package dependencies.

@@ -1,0 +1,7 @@
+0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0  LICENSE
+23de2a44913d690231a92dff49a73fe641d049801ceffaa3de2972ce04aba1c0  NOTICE
+88831cf68baf545e5ed77a774252f948ae2dbdc9fe9a94884b279c95a422093a  foundation/connectors/http-feed.mjs
+f783c7e46e2ff295a8a97ab1b3a3d3ece47f3a9ada940b93e438851968f96589  contracts/connections/0.1.0-draft.4/registry.mjs
+39ec1f73cb7be2e6a0d2d1749c85ece371327ad203a312d9b2c9f82dae11e55b  contracts/resource-profiles/0.1.0-draft.6/validate.mjs
+f4e9311609f66e58cac505966c47860b6140e402a281bae760cf809d0ae29c7e  contracts/connectors/0.1.0-draft.1/connector.mjs
+5617c2b45c4096b47072ae97a76b3252018165d06fe8d388d34f6a79b467fc0a  contracts/state-source/0.1.0-draft.2/source.mjs

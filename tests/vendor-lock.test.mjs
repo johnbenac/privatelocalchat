@@ -13,10 +13,10 @@ const TOOL='tools/vendor-check/vendor_check.py';
 const run=(args)=>spawnSync('python3',['-I',TOOL,...args],{encoding:'utf8',env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'}});
 const lock=JSON.parse(readFileSync('vendor.lock.json','utf8'));
 
-test('the lock pins every component by an exact version and a package SHA-256',()=>{
+test('the lock pins every component by an exact version and its archive or source provenance',()=>{
   assert.equal(lock.schema,'aiofourown-vendor-lock/1');
   const byName=Object.fromEntries(lock.components.map((c)=>[c.name,c]));
-  assert.deepEqual(Object.keys(byName).sort(),['authored-profiles','delivery-tooling','model-runtime','resource-profiles-validator','vendor-check','voice-loop']);
+  assert.deepEqual(Object.keys(byName).sort(),['authored-profiles','connector-browser-esm','delivery-tooling','model-runtime','resource-profiles-validator','vendor-check','voice-loop']);
   for(const [name,owner,vendored] of [['authored-profiles','cosmogenitor','vendor/authored-profiles'],['model-runtime','plc','runtime/providers'],['vendor-check','devops','tools/vendor-check'],['delivery-tooling','devops','tools/delivery-tooling'],['voice-loop','plc','runtime/voice-loop']]){
     const c=byName[name];
     assert.equal(c.owner,owner);assert.equal(c.path,vendored);
@@ -30,6 +30,28 @@ test('the lock pins every component by an exact version and a package SHA-256',(
   assert.equal(validator.version,'0.1.0-draft.7');
   assert.equal(validator.path,'vendor/resource-profiles-validator');
   assert.match(validator.package.sha256,/^[0-9a-f]{64}$/);
+});
+
+test('T816 pins the complete Platform browser source archive and keeps its import paths', async () => {
+  const connector = lock.components.find(component => component.name === 'connector-browser-esm');
+  assert.equal(connector.owner, 'platform');
+  assert.equal(connector.path, 'vendor/connector-browser-esm');
+  assert.equal(connector.version, 'b8ff011c1403a425aa76a37cef155ae3cd1d0712');
+  assert.equal(connector.license, 'AGPL-3.0-only');
+  assert.match(connector.note, /connector-browser-esm-b8ff011c\.tar\.gz/);
+  assert.match(connector.note, /c5eca40e540ef76556edd50f0bf535f40389c5ab4b1019504f1831bbd0ae769a/);
+  assert.deepEqual(Object.keys(connector.files).sort(), [
+    'LICENSE',
+    'NOTICE',
+    'SHA256SUMS',
+    'contracts/connections/0.1.0-draft.4/registry.mjs',
+    'contracts/connectors/0.1.0-draft.1/connector.mjs',
+    'contracts/resource-profiles/0.1.0-draft.6/validate.mjs',
+    'contracts/state-source/0.1.0-draft.2/source.mjs',
+    'foundation/connectors/http-feed.mjs'
+  ]);
+  const { registeredHttpFeed } = await import('../vendor/connector-browser-esm/foundation/connectors/http-feed.mjs');
+  assert.equal(typeof registeredHttpFeed, 'function');
 });
 
 test('every vendored file matches its pin: nothing edited, added or removed in runtime/providers, tools/vendor-check or vendor/authored-profiles',()=>{

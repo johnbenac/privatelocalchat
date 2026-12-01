@@ -96,6 +96,25 @@
     },
     {
       "files": {
+        "LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+        "NOTICE": "23de2a44913d690231a92dff49a73fe641d049801ceffaa3de2972ce04aba1c0",
+        "SHA256SUMS": "b4ae1af3f08f99d7bd774818c440f2d3dddd96c03a099cb040580ab6e410bd77",
+        "contracts/connections/0.1.0-draft.4/registry.mjs": "f783c7e46e2ff295a8a97ab1b3a3d3ece47f3a9ada940b93e438851968f96589",
+        "contracts/connectors/0.1.0-draft.1/connector.mjs": "f4e9311609f66e58cac505966c47860b6140e402a281bae760cf809d0ae29c7e",
+        "contracts/resource-profiles/0.1.0-draft.6/validate.mjs": "39ec1f73cb7be2e6a0d2d1749c85ece371327ad203a312d9b2c9f82dae11e55b",
+        "contracts/state-source/0.1.0-draft.2/source.mjs": "5617c2b45c4096b47072ae97a76b3252018165d06fe8d388d34f6a79b467fc0a",
+        "foundation/connectors/http-feed.mjs": "88831cf68baf545e5ed77a774252f948ae2dbdc9fe9a94884b279c95a422093a"
+      },
+      "license": "AGPL-3.0-only",
+      "name": "connector-browser-esm",
+      "note": "T816 owner-published source archive connector-browser-esm-b8ff011c.tar.gz. SHA-256 c5eca40e540ef76556edd50f0bf535f40389c5ab4b1019504f1831bbd0ae769a.",
+      "owner": "platform",
+      "path": "vendor/connector-browser-esm",
+      "tree_sha256": "b30a8e49c485299d8481641b321a154c9672ed5da129b23ceef34d4992382879",
+      "version": "b8ff011c1403a425aa76a37cef155ae3cd1d0712"
+    },
+    {
+      "files": {
         "CHANGELOG.md": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
         "README.md": "a2b8061449621c5153f337ceb53a4d4456c77f6586d7c8086035825d5e7a8760",
