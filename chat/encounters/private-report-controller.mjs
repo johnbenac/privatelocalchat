@@ -10,7 +10,14 @@ export function createPrivateReportController({ registry, encounters, currentThr
     return { thread: thread.id, participants: encounters.participants({ thread: thread.id }) };
   }
 
-  async function approve(draft, { token } = {}) {
+  async function read() {
+    const current = await registry.read();
+    if (current.ok || typeof registry.readRetired !== 'function') return current;
+    const retired = await registry.readRetired();
+    return retired.ok ? { ok: true, retired: true, feeds: [] } : current;
+  }
+
+  async function approve(draft, { token, replaceRetired = false } = {}) {
     const roster = participants();
     const recipient = roster.participants.find(person => person.id === draft.recipient);
     if (!roster.thread || roster.thread !== draft.thread || recipient?.kind !== 'agent' || !recipient.individualId
@@ -22,11 +29,14 @@ export function createPrivateReportController({ registry, encounters, currentThr
     }
     const id = newId();
     const secretRef = token ? 'secret:report-' + id : undefined;
-    const result = await registry.approve({
+    const feed = {
       id, label: draft.label, baseUrl: draft.baseUrl, ...(secretRef ? { secretRef } : {}),
       approval: { thread: roster.thread, speaker: draft.speaker, audience: [draft.recipient], kind: 'report',
         sourceId: draft.sourceId, sourceAudience: draft.sourceAudience, policyId: 'plc:report-' + id, policyRevision: 1 }
-    });
+    };
+    if (replaceRetired && typeof registry.reapprove !== 'function') return { ok: false, code: 'feed-not-approved' };
+    const result = await (replaceRetired ? registry.reapprove(feed) : registry.approve(feed));
+    if (result.ok && replaceRetired) { secrets.clear(); choice = null; }
     if (result.ok && secretRef) secrets.set(secretRef, token);
     return result;
   }
@@ -68,7 +78,7 @@ export function createPrivateReportController({ registry, encounters, currentThr
   }
 
   return {
-    read: registry.read, participants, approve, revoke, choose, chooseRecipient, take,
+    read, participants, approve, revoke, choose, chooseRecipient, take,
     resolveSecret: reference => secrets.get(reference)
   };
 }

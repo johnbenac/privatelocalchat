@@ -78,7 +78,7 @@ export function createReportFeedSettingsView({ h, row, card, btn, api, allowToke
   if (registerForm) element.append(card(registerForm));
   element.append(card(form), status);
   let thread = '', speakers = [], recipients = [], buttons = [];
-  let reading = true, saving = false, readable = false, generation = 0;
+  let reading = true, saving = false, readable = false, retired = false, generation = 0;
 
   const say = text => { status.textContent = text; };
   const clearToken = () => { if (token) token.value = ''; };
@@ -143,9 +143,12 @@ export function createReportFeedSettingsView({ h, row, card, btn, api, allowToke
   function showApprovals(result) {
     buttons = [];
     readable = result?.ok === true && Array.isArray(result.feeds);
+    retired = readable && result.retired === true;
+    submit.textContent = retired ? 'Approve only this feed' : 'Approve report text';
     if (!readable || !result.feeds.length) {
       list.replaceChildren(h('p', { class: 'set-note',
-        text: readable ? 'No approved report feeds.' : 'Saved feed approvals cannot be read.' }));
+        text: retired ? 'Previous approvals are inactive. Approve a source again to read only its selected report text.'
+          : readable ? 'No approved report feeds.' : 'Saved feed approvals cannot be read.' }));
       return;
     }
     const restoreFocus = list.contains(element.ownerDocument.activeElement);
@@ -228,7 +231,7 @@ export function createReportFeedSettingsView({ h, row, card, btn, api, allowToke
       label: label.value.trim(), baseUrl: baseUrl.value.trim(), sourceId: sourceId.value.trim(),
       sourceAudience: sourceAudience.value.trim(), thread, speaker: speaker.value, recipient: recipient.value
     };
-    const options = token?.value ? { token: token.value } : {};
+    const options = { replaceRetired: retired, ...(token?.value ? { token: token.value } : {}) };
     clearToken();
     void save(() => api.approve(draft, options), 'Report feed approved.');
   });
