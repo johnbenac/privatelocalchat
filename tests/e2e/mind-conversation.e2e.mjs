@@ -319,6 +319,7 @@ try {
     assert(m.docOverflow <= 1, `${key}: the page does not scroll sideways: ${JSON.stringify(m)}`);
     assert(m.conn.left >= 0 && m.conn.right <= m.vw, `${key}: the Connection button is wholly inside the viewport (right ${m.conn.right} of ${m.vw}): ${JSON.stringify(m.conn)}`);
     assert(!m.connBesideTitles, `${key}: the Connection button sits below the title lines, never beside them: ${JSON.stringify(m)}`);
+    assert(Math.abs((m.conn.right - m.conn.left) - (m.head.right - m.head.left)) <= 2, `${key}: the Connection button spans the whole header width, below the title lines (button ${m.conn.right - m.conn.left} px, header ${m.head.right - m.head.left} px)`);
     assert(m.conn.right - m.conn.left >= m.vw * 0.6, `${key}: on a phone at large text the Connection button is wide, not a small corner button: ${m.conn.right - m.conn.left} px of ${m.vw}`);
     assert(m.log.h >= m.vh * 0.4 - 1, `${key}: the conversation log keeps at least 40 percent of the viewport (${m.log.h} px of ${m.vh}): ${JSON.stringify(m.log)}`);
     assert(m.head.h <= m.vh * 0.5, `${key}: the header takes at most half of the viewport (measured 372 px at 320 and 286 px at 390 of 800; it was 445 before T1662) (${m.head.h} px of ${m.vh})`);
