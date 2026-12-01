@@ -4,6 +4,7 @@ import { createVault, VaultError, DEFAULT_ITERATIONS } from "./vault.mjs";
 import { createIndexedDbAdapter } from "./vault-db.mjs";
 import { VAULT_MARKER, parseMarker, createAndMigrate, removeVerifiedPlaintext, inspectPlaintext, reconcileRaw, plaintextRemains, restorePlaintext, claimWriter } from "./vault-store.mjs";
 import { REGISTRY_KEY, parseRegistry, findNewer } from "./data-formats.mjs";
+import { IDENTITY_LINKS_KEY, createIdentityLinkCoordination, decodeIdentityLinks, withIdentityLinkFeatureLock } from "../connections/link-store.mjs";
 
 const changed = () => new VaultError("session-changed", "The vault was locked or replaced while this was running, so it was stopped before it changed anything more. Nothing was lost; try again.");
 const honestPartial = () => new VaultError("session-changed", "The vault enable was interrupted; some setup data may already be saved; the original unencrypted data was kept.");
@@ -13,7 +14,7 @@ const needExclusive = (app, what) => {
   if (!app.exclusive) throw new VaultError("no-exclusive", "This browser cannot guarantee that only this tab is changing the encrypted vault (no Web Locks), so " + what + " is not done here. Your saved data is untouched.");
 };
 
-export function createVaultControl({ app, adapter = null, realLocal = globalThis.localStorage, realSession = globalThis.sessionStorage, docs, events = null, reload = () => location.reload(), iterations = DEFAULT_ITERATIONS, dropDocsDb = defaultDropDocsDb, now = () => Date.now(), locks = undefined, withPlainChatSource = (run) => run(), prepareEncryptedChats = null, withTypedChatsOff = (run, options) => run() } = {}) {
+export function createVaultControl({ app, adapter = null, realLocal = globalThis.localStorage, realSession = globalThis.sessionStorage, docs, events = null, reload = () => location.reload(), iterations = DEFAULT_ITERATIONS, dropDocsDb = defaultDropDocsDb, now = () => Date.now(), locks = undefined, identityIndexedDB = globalThis.indexedDB, withPlainChatSource = (run) => run(), prepareEncryptedChats = null, withTypedChatsOff = (run, options) => run() } = {}) {
   const store = () => (adapter ||= createIndexedDbAdapter());
   // One claim attempt. A page that just gave the lock back, or a read-only page's temporary waiter request, can hold it for an instant, so a refusal is tried again a few times before it is believed.
   const claimOnce = async () => {
@@ -61,7 +62,12 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
           if (!same()) throw changed();
           // The guard is the LIVE lease plus the inactive lifecycle captured at the start: it is asked where each record (header, every append, the marker) is actually written, so a stale enable stores nothing more.
           const guard = () => same() && claim.owned === true;
-          result = await withPlainChatSource(() => createAndMigrate({ passphrase, adapter: store(), realLocal, realSession, documents, iterations, autoMinutes, guard }));
+          // Lock order is vault writer claim, chat feature, then identity feature.
+          // The identity lock spans the raw snapshot and vault marker publication.
+          result = await withPlainChatSource(() => withIdentityLinkFeatureLock(locks ?? globalThis.navigator.locks, () => {
+            if (!guard()) throw changed();
+            return createAndMigrate({ passphrase, adapter: store(), realLocal, realSession, documents, iterations, autoMinutes, guard });
+          }));
           if (!same()) { try { result.session.lock(); } catch { /* the replacement owns the vault now: nothing of it is touched */ } throw honestPartial(); }
           app.attach(result.session, { writer: true, lease: claim, adapter: store() }); kept = true;
           attached = app.fence(); // the ATTACHED session + epoch, taken right after our own attach (no await in between)
@@ -149,7 +155,13 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
           // by default, whatever the key is called (there is no key-name exception: nothing here knows why a differing copy exists, and it could be the only record of something the person
           // wrote). Only the separate explicit choice replaces those, naming exactly the text that was seen. Everything else that restoring would overwrite is kept and refuses: a newer-format
           // value, an unreadable list, and any raw value that changed after it was checked.
-          const entries = await inspectPlaintext({ session: fence.session, adapter: store(), realLocal, realSession }); current();
+          const adapterAtDisable = store();
+          const identityAdapter = app._adapter ?? adapterAtDisable;
+          const expectedIdentityLinks = app.identityLinksForDisable(fence, lease, identityAdapter);
+          const entries = await inspectPlaintext({
+            session: fence.session, adapter: adapterAtDisable, realLocal, realSession, expectedIdentityLinks, identityAdapter
+          });
+          current();
           const allow = { local: {}, session: {} };
           for (const e of entries) if (e.status === "equal" || (replaceDiffering && e.status === "conflict")) allow[e.kind][e.key] = e.raw;
           // documents: read until what was read is what the vault holds now (a document saved during the wait must not be lost)
@@ -161,34 +173,83 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
             if (same) documents = read;
           }
           if (!documents) throw new VaultError("busy", "Documents kept changing, so encryption was not turned off. Try again.");
-          // From here to the detach nothing is awaited: the raw values are compared again NOW, and nothing is written unless every one of them is still what was checked.
-          current();
-          let blockedNow = [];
-          try { const keys = []; for (let i = 0; i < realLocal.length; i++) keys.push(realLocal.key(i)); blockedNow = findNewer({ registry: parseRegistry(realLocal.getItem(REGISTRY_KEY)), storedKeys: keys }).blocked; } catch { /* unreadable storage: nothing newer is known */ }
-          const snapshot = app.snapshot();
-          restorePlaintext(snapshot, realLocal, realSession, { allow, blocked: blockedNow }); // throws conflict with the keys, writing nothing
-          app.detach();
-          // Our own detach changed the lifecycle counter, so the fence captured at the start can never hold again. Note the counter that THIS detach produced and require it to stay: if anything
-          // attached a session while a document was being written (a replacement), this action stops before it clears the replacement's vault or its marker.
-          const detachedEpoch = app.epoch, stillOurs = () => !app.active && app.epoch === detachedEpoch;
-          const afterDetach = () => { if (!stillOurs()) throw changed(); };
-          try {
-            for (const d of documents) { await docs.put(d); afterDetach(); }
-            afterDetach();
-            await store().clear({ guard: stillOurs }); // checked again by the adapter after ITS open / at its transaction's activity
-            afterDetach();
-            try { realLocal.removeItem(VAULT_MARKER); } catch { /* ignore */ }
-          } catch (error) {
-            // The vault is not off: do not leave the page treating a protected origin as plain. If nothing replaced us, the stored vault is still there and our lock is still ours, the SAME session is
-            // attached again with the SAME handle. What was already written (the plain copies, any documents) is not rolled back, and a replacement session is never touched.
-            if (stillOurs() && lease?.owned && !fence.session.locked) {
-              let header = null; try { header = await store().readHeader(); } catch { header = null; }
-              if (header && stillOurs()) app.attach(fence.session, { writer: true, lease, adapter: store() });
+          const restore = async () => {
+            function blockedNow() {
+              let blocked = [];
+              try {
+                const keys = [];
+                for (let i = 0; i < realLocal.length; i++) keys.push(realLocal.key(i));
+                blocked = findNewer({ registry: parseRegistry(realLocal.getItem(REGISTRY_KEY)), storedKeys: keys }).blocked;
+              } catch (error) {
+                if (expectedIdentityLinks !== null) throw new VaultError("identity-link-held", "The identity link format could not be checked.");
+              }
+              if (expectedIdentityLinks !== null && blocked.includes(IDENTITY_LINKS_KEY)) {
+                throw new VaultError("identity-link-held", "This version cannot restore newer identity links.");
+              }
+              return blocked;
             }
-            throw error;
+            const check = () => {
+              current();
+              if (app.identityLinksForDisable(fence, lease, identityAdapter) !== expectedIdentityLinks) throw changed();
+              return blockedNow();
+            };
+
+            check();
+            if (expectedIdentityLinks !== null) {
+              if (!decodeIdentityLinks(expectedIdentityLinks).ok) {
+                throw new VaultError("identity-link-held", "This version cannot read the identity links to restore them.");
+              }
+              const coordination = createIdentityLinkCoordination(realLocal, identityIndexedDB);
+              const guard = () => { check(); return true; };
+              const staged = await coordination?.stageRestore({ [IDENTITY_LINKS_KEY]: expectedIdentityLinks }, guard);
+              if (!staged?.ok) {
+                check(); // preserve a newer-format or lost-authority refusal
+                throw new VaultError(staged?.code || "coordination-unavailable", "The plain identity link restore could not be prepared. Encryption stays on.");
+              }
+            }
+
+            // Check raw copies and ownership again, then restore and verify synchronously.
+            const blocked = check();
+            const snapshot = app.snapshot();
+            restorePlaintext(snapshot, realLocal, realSession, { allow, blocked });
+            app.detach();
+            // The detach starts a new epoch. Its own handle must survive until a
+            // restored identity copy and vault clear are both durable.
+            const detachedEpoch = app.epoch;
+            const ownsDetachedScope = () => !app.active && app.epoch === detachedEpoch &&
+              (expectedIdentityLinks === null || (lease.owned && lease.supported));
+            const stillOurs = () => {
+              if (!ownsDetachedScope()) return false;
+              if (expectedIdentityLinks === null) return true;
+              try {
+                blockedNow();
+                return realLocal.getItem(IDENTITY_LINKS_KEY) === expectedIdentityLinks;
+              } catch { return false; }
+            };
+            const afterDetach = () => { if (!stillOurs()) throw changed(); };
+            try {
+              for (const d of documents) { await docs.put(d); afterDetach(); }
+              afterDetach();
+              await store().clear({ guard: stillOurs }); // checked again by the adapter after ITS open / at its transaction's activity
+              afterDetach();
+              try { realLocal.removeItem(VAULT_MARKER); } catch { /* ignore */ }
+            } catch (error) {
+              // Keep the original session attached when this same writer can
+              // still prove the encrypted vault exists.
+              if (ownsDetachedScope() && lease?.owned && !fence.session.locked) {
+                let header = null; try { header = await store().readHeader(); } catch { header = null; }
+                if (header && ownsDetachedScope()) app.attach(fence.session, { writer: true, lease, adapter: store() });
+              }
+              throw error;
+            }
+            if (lease) await lease.release();
+          };
+          if (expectedIdentityLinks === null) await restore();
+          else {
+            const featureLocks = locks ?? globalThis.navigator?.locks;
+            if (!featureLocks?.request) throw new VaultError("no-exclusive", "Identity link restore needs Web Locks.");
+            await withIdentityLinkFeatureLock(featureLocks, restore);
           }
-          // Everything is durable and the epoch is still ours: now, and only now, give back this page's own writer lock, and wait until it is physically free (another page can take it at once).
-          if (lease) await lease.release();
         };
         // vaultStillExists: asked only after a failure, to decide whether the plain ledger written for the conversion may be taken out again: it may only while the stored vault is confirmed to be there.
         const vaultStillExists = async () => { try { return Boolean(await store().readHeader()); } catch { return false; } };

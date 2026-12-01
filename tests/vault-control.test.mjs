@@ -4,11 +4,9 @@ import {createAppStorage,memoryStorage,withWriteMode,VAULT_MARKER} from '../chat
 import {createVaultControl} from '../chat/vault/vault-control.mjs';
 import {createMemoryAdapter} from '../chat/vault/vault-db.mjs';
 import {createVault} from '../chat/vault/vault.mjs';
+import {createLockTable} from './helpers/web-locks-fake.mjs';
 
 globalThis.indexedDB??={}; // supported() only asks whether it exists
-// Web Locks: the tab gets the writer lock and holds it for ever. Cleanup, recovery retry and turning off need this real exclusive claim (a browser without Web Locks refuses them: tests/vault-transition-history.test.mjs).
-// Like the browser: the request settles when the callback's promise does (a lease is released by resolving it); a waiter (no ifAvailable) stays queued.
-Object.defineProperty(globalThis,'navigator',{value:{locks:{request:(name,options,cb)=>{if(!options?.ifAvailable)return new Promise(()=>{});return Promise.resolve(cb({name}));}}},configurable:true,writable:true});
 const FAST=1000,MARK='CTRL-MARKER-31';
 const rig=(initial={})=>{
   const realLocal=memoryStorage(initial.local),realSession=memoryStorage(initial.session),adapter=createMemoryAdapter();
@@ -16,7 +14,8 @@ const rig=(initial={})=>{
   const docsPlain=new Map((initial.docs||[]).map(d=>[d.id,d]));
   const docs={all:async()=>[...docsPlain.values()],put:async d=>{docsPlain.set(d.id,d);}};
   const events=[];let reloaded=0;
-  const control=createVaultControl({app,adapter,realLocal,realSession,docs,events:{emit:(n,...a)=>events.push(n)},reload:()=>{reloaded++;},iterations:FAST,dropDocsDb:async()=>{docsPlain.clear();}});
+  const locks=createLockTable().page('control');
+  const control=createVaultControl({app,adapter,realLocal,realSession,docs,locks,events:{emit:(n,...a)=>events.push(n)},reload:()=>{reloaded++;},iterations:FAST,dropDocsDb:async()=>{docsPlain.clear();}});
   return {app,realLocal,realSession,adapter,docsPlain,docs,control,events,get reloaded(){return reloaded;}};
 };
 const chats=JSON.stringify([{id:'a',title:'A',messages:[{role:'user',content:MARK}]}]);

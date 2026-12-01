@@ -14,40 +14,64 @@ local id, link time, and handoff designation. The plain coordination
 database holds a generation and digests. Both paths for erasing browser data
 remove that database.
 
-The plain writer requires an explicitly unprotected and inactive vault. A
-locked vault still counts as protected. Activation, a changed lifecycle
-epoch, and held, format-blocked, or read-only data refuse plain writes.
+For plain writes, the caller must see an inactive, unprotected vault. The
+writer takes a shared vault-writer lock, then the identity feature lock. It
+checks the durable IndexedDB vault header under those locks before reading
+or writing the plain document. The header check protects a tab whose local
+protection marker is stale. A failed header read, active vault, changed
+lifecycle epoch, or held, format-blocked or read-only key refuses the write.
 Current application entry points leave the writer unwired.
 
-## Encrypted receipt and display mirror design
+## Encrypted receipts and the display mirror
 
-1. Enter the durable vault write scope with the current session and its
-   exclusive writer lease, then take the feature lock. Use the existing
-   exact-read and append receipt. Check the same session, adapter, epoch and
-   lease during the operation. Exclude vault-disable and link writes from
-   overlapping their authoritative phases, so disable can take a stable
-   snapshot.
-2. After exact read-back succeeds, synchronously publish the receipt value
-   to the local mirror before returning a successful result. The projection
-   must bind the receipt to the same key, session and authoritative read-back.
-   It must also check for pending **and running** queued legacy writes for
-   that key. Protect the key from another optimistic writer while this receipt
-   path owns it. The existing `adopt()` method uses live session memory and
-   can skip a dirty key silently. The new projection uses the durable
-   receipt value and reports failure explicitly. An uncertain receipt leaves
-   the mirror unchanged and triggers a fenced read-back before another
-   successful transition or mutation.
-3. Before disable restores its snapshot or clears the vault, compare the
-   mirror's identity document to fresh persisted data under the disable
-   fence. Require exact equality, including when a key is absent. A mismatch
-   refuses disable, leaving the protected marker and vault intact. Keep
-   existing checks for verified plaintext copies and newer or held values.
-4. Review the receipt and disable paths together. Exercise append success
-   with a lost reply, queued and running competing writes, lock or detach
-   during append, interrupted disable, reload after a confirmed link, and
-   the empty document after the last unlink. Check the protected backup and
-   chat-history exports omit identity links. Capture genuine plain and
-   encrypted data snapshots before enabling the user-facing writer.
+The encrypted writer reserves the vault transition, enters the durable
+write scope with the current session and exclusive lease, then takes the
+identity feature lock. The scope checks the bound adapter, session, epoch
+and lease, plus pending and running legacy jobs for the identity key.
+Protected identity links use this receipt path. The optimistic app storage
+writes and the generic encrypted receipt API refuse that key.
 
-The discovery cache, vault writes, protected-backup qualification and real
-browser snapshot remain subsequent T32 work.
+The vault verifies an exact stored read-back before projecting the receipt
+value into its local mirror. Projection is synchronous and completes before
+the caller receives success. When an append may have landed but its reply
+was lost, the mirror stays as it was. Reopen the vault to replay the stored
+state before another identity write. A repeated link after reopen reuses
+the first record.
+
+Vault enable holds its exclusive writer claim, then the existing chat
+source lock and the identity feature lock. The identity lock spans the raw
+snapshot through publishing the vault marker. Disable holds the same lock
+order when restoring an identity value.
+
+With the disable fence held, compare the identity mirror with durable
+replay. If the control uses a separate adapter object, also check the exact
+adapter bound to the session. A mismatch or unreadable replay refuses
+disable. Check for a newer identity format before staging and immediately
+before the raw restore, including when the raw key is absent or already
+equal. While still protected, stage the verified restoration target's
+digest as the next stable coordination generation. Carry the session and
+writer lease guard into the IndexedDB transaction. The exact raw document
+must then read back before the vault can be detached and cleared. If
+staging fails, the encrypted vault and raw copies stay as they were.
+
+Qualification covers concurrent actions during normal storage operation.
+Proof staging uses the browser's default IndexedDB durability, while the
+vault adapter requests strict durability for the clear. An abrupt storage
+or device failure could lose the new proof after the vault clear survives.
+The next plain mutation can then remain blocked as stale until an
+authority-checked recovery is available.
+
+An encrypted writer publishes through the local mirror notification once
+its receipt is confirmed. Other tabs keep their current view until they
+reopen or reload. A tab with a stale protected marker may still conservatively
+refuse a plain write after disable until it reloads. The receipt capability
+ends when its transition callback finishes. A synchronous plain read
+can still see a retained raw copy on a peer whose local marker is stale
+while the durable vault header exists. Before a UI displays that data, it
+must check the durable header under the same lock order as plain writes.
+
+The public writer remains unwired. Before activating it, independently
+review the encrypted path and its lock/disable races and check the verified
+proof deadline at the actual write. The discovery cache, protected-backup
+qualification and genuine plain and encrypted browser snapshots remain
+subsequent T32 work.

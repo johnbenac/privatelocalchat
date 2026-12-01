@@ -1,8 +1,9 @@
-// The plain writer for identity links. The caller supplies the app storage
-// wrapper and vault status. Link verification and future encrypted writes
-// have separate entry points.
+// The coordinated writer for identity links. The caller supplies the app storage
+// wrapper and vault status. Link verification has a separate entry point.
 import { createCoordination, idbBackend } from '../encounters/coordination.mjs';
 import { createSingleKeyWriteScope } from '../vault/single-key-write-scope.mjs';
+import { createIndexedDbAdapter } from '../vault/vault-db.mjs';
+import { VAULT_WRITER_LOCK } from '../vault/vault-store.mjs';
 
 export const IDENTITY_LINKS_KEY = 'plc.identityLinks.v1';
 export const IDENTITY_LINKS_FORMAT = 1;
@@ -21,7 +22,7 @@ const isCandidate = link => isObject(link) && isId(link.issuer) && isId(link.sub
 const fieldsOf = ({ id, issuer, subject, linkedAt, via }) => ({ id, issuer, subject, linkedAt, via });
 const exceedsLimit = raw => raw.length > MAX_BYTES || encoder.encode(raw).length > MAX_BYTES;
 
-function decode(raw) {
+export function decodeIdentityLinks(raw) {
   if (raw === null) return { ok: true, document: { format: IDENTITY_LINKS_FORMAT, links: [] } };
   if (typeof raw !== 'string') return refuse('malformed');
   if (exceedsLimit(raw)) return refuse('too-large');
@@ -50,8 +51,7 @@ function decode(raw) {
   return { ok: true, document };
 }
 
-function makeCoordination(storage) {
-  const idb = globalThis.indexedDB;
+export function createIdentityLinkCoordination(storage, idb = globalThis.indexedDB) {
   if (!idb || !globalThis.crypto?.subtle) return null;
   return createCoordination({
     backend: idbBackend(idb, { name: 'plc-connections-coord' }),
@@ -60,23 +60,33 @@ function makeCoordination(storage) {
   });
 }
 
+export function withIdentityLinkFeatureLock(locks, run, options = {}) {
+  return locks.request(FEATURE_LOCK, options, run);
+}
+
 export function createIdentityLinkStore({
   storage,
   vault,
   locks = globalThis.navigator?.locks,
-  coordination = makeCoordination(storage),
+  coordination = createIdentityLinkCoordination(storage),
+  vaultAdapter = createIndexedDbAdapter(),
   newId = () => globalThis.crypto.randomUUID(),
   waitMs = 10000
 } = {}) {
   const key = IDENTITY_LINKS_KEY;
-  const runWrite = createSingleKeyWriteScope({ storage, vault, key, feature: FEATURE_LOCK, coordination });
+  const runPlainWrite = createSingleKeyWriteScope({ storage, vault, key, feature: FEATURE_LOCK, coordination });
 
   function isPlain() {
     return vault?.active === false && vault?.protected === false;
   }
 
-  function beforeWrite() {
-    if (!isPlain()) return 'vault-protected';
+  function isEncrypted() {
+    return vault?.active === true && storage === vault.local && typeof vault.withIdentityLinkWrite === 'function';
+  }
+
+  function beforeWrite(encrypted) {
+    if (encrypted ? !isEncrypted() : !isPlain()) return 'vault-protected';
+    if (encrypted && vault.exclusive !== true) return 'read-only';
     if (vault.readOnly || vault.blocked?.includes(key) || vault.held?.some(item => item.key === key)) {
       return 'read-only';
     }
@@ -85,8 +95,8 @@ export function createIdentityLinkStore({
 
   function read() {
     try {
-      if (!isPlain()) return refuse('vault-protected');
-      const result = decode(storage.getItem(key));
+      if (!isPlain() && !isEncrypted()) return refuse('vault-protected');
+      const result = decodeIdentityLinks(storage.getItem(key));
       return result.ok ? { ok: true, links: result.document.links.map(fieldsOf) } : result;
     } catch {
       return refuse('unreadable');
@@ -99,16 +109,24 @@ export function createIdentityLinkStore({
     let attempted = false;
     const timer = setTimeout(() => controller.abort(), waitMs);
     try {
-      const blocked = beforeWrite();
+      const encrypted = isEncrypted();
+      const blocked = beforeWrite(encrypted);
       if (blocked) return refuse(blocked);
       const epoch = vault.epoch;
-      const guard = () => vault.epoch === epoch && beforeWrite() === null;
-      return await runWrite(mode => locks.request(FEATURE_LOCK, { signal: controller.signal }, async () => {
+      const guard = () => vault.epoch === epoch && beforeWrite(encrypted) === null;
+      const underFeatureLock = async mode => withIdentityLinkFeatureLock(locks, async () => {
         clearTimeout(timer);
-        if (!guard()) return refuse(beforeWrite() || 'authority');
+        if (!guard()) return refuse(beforeWrite(encrypted) || 'authority');
+        if (!encrypted) {
+          let header;
+          try { header = await vaultAdapter.readHeader(); }
+          catch { return refuse('vault-state-unconfirmed'); }
+          if (header !== null) return refuse('vault-protected');
+          if (!guard()) return refuse(beforeWrite(encrypted) || 'authority');
+        }
         const raw = (await mode.readDurable([key]))[key];
-        if (!guard()) return refuse(beforeWrite() || 'authority');
-        const current = decode(raw);
+        if (!guard()) return refuse(beforeWrite(encrypted) || 'authority');
+        const current = decodeIdentityLinks(raw);
         if (!current.ok) return current;
         const { outcome, links } = plan(current.document.links);
         if (!links) return outcome;
@@ -116,10 +134,15 @@ export function createIdentityLinkStore({
         if (exceedsLimit(next)) return refuse('too-large');
         attempted = true;
         const receipt = await mode.putKV(key, raw, next);
-        if (receipt.status === 'not-written') return refuse(beforeWrite() || receipt.reason || 'write-refused');
+        if (receipt.status === 'not-written') return refuse(beforeWrite(encrypted) || receipt.reason || 'write-refused');
         if (receipt.status !== 'committed' || receipt.observed !== next || !guard()) return refuse('unconfirmed');
         return outcome;
-      }), { guard });
+      }, { signal: controller.signal });
+      if (encrypted) return await vault.withIdentityLinkWrite({ guard }, underFeatureLock);
+      // The vault's exclusive writer claim fences both enable and disable. A
+      // plain save holds a shared claim in the same lock order as transitions.
+      return await locks.request(VAULT_WRITER_LOCK, { mode: 'shared', signal: controller.signal }, () =>
+        runPlainWrite(underFeatureLock, { guard }));
     } catch (error) {
       if (error?.name === 'AbortError') return refuse('busy');
       return refuse(attempted ? 'unconfirmed' : error?.code || 'unreadable');

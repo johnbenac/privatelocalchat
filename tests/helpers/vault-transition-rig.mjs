@@ -54,6 +54,13 @@ function replaceOnce(text, from, to, label) {
 export function buildModules(dir, kind = 'new') {
   const target = path.join(dir, 'chat', 'vault');
   fs.mkdirSync(target, { recursive: true });
+  if (!kind.startsWith('old')) {
+    for (const relative of ['chat/connections/link-store.mjs', 'chat/encounters/coordination.mjs', 'chat/vault/single-key-write-scope.mjs']) {
+      const copied = path.join(dir, relative);
+      fs.mkdirSync(path.dirname(copied), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, relative), copied);
+    }
+  }
   for (const file of FILES) {
     if (kind.startsWith('old') && file === 'compaction-scheduler.mjs') continue; // the old release has no scheduler (it is new in this change)
     let text = kind.startsWith('old')
@@ -76,11 +83,11 @@ export function buildModules(dir, kind = 'new') {
       text = replaceOnce(text, 'try { stored = await readbackState({ adapter, session }); } catch { stored = null; }', 'stored = ' + memory + ';', 'memory readback');
       text = replaceOnce(text, 'const after = await readbackState({ adapter, session });', 'const after = ' + memory + ';', 'memory readback after');
     }
-    if (kind === 'new-no-final-recheck' && file === 'vault-control.mjs') text = replaceOnce(text, 'restorePlaintext(snapshot, realLocal, realSession, { allow, blocked: blockedNow });', 'for (const [k, v] of Object.entries(snapshot.local)) realLocal.setItem(k, v); for (const [k, v] of Object.entries(snapshot.session)) realSession.setItem(k, v);', 'no final recheck');
+    if (kind === 'new-no-final-recheck' && file === 'vault-control.mjs') text = replaceOnce(text, 'restorePlaintext(snapshot, realLocal, realSession, { allow, blocked });', 'for (const [k, v] of Object.entries(snapshot.local)) realLocal.setItem(k, v); for (const [k, v] of Object.entries(snapshot.session)) realSession.setItem(k, v);', 'no final recheck');
     if (kind === 'new-no-exclusive-gate' && file === 'vault-control.mjs') text = replaceOnce(text, '  if (!app.exclusive) throw new VaultError("no-exclusive"', '  if (false) throw new VaultError("no-exclusive"', 'no exclusive gate');
     if (kind === 'new-no-recheck' && file === 'vault-store.mjs') { // control: the raw values are read BEFORE the stored vault is read back, and not compared again when removed
       text = replaceOnce(text, 'if (real[e.kind].getItem(e.key) !== e.raw) { kept.push({ key: e.key, reason: WHY.changed }); continue; }', '', 'no recheck');
-      text = replaceOnce(text, 'export async function inspectPlaintext({ session, adapter, realLocal, realSession }) {\n  await session.flush();', 'export async function inspectPlaintext({ session, adapter, realLocal, realSession }) {\n  const early = new Map(); for (const [kind, real] of [[\"local\", realLocal], [\"session\", realSession]]) for (const key of vaultedKeysOf(kind)) early.set(kind + key, rawGet(real, key));\n  await session.flush();', 'early read');
+      text = replaceOnce(text, 'export async function inspectPlaintext({ session, adapter, realLocal, realSession, expectedIdentityLinks, identityAdapter = adapter }) {\n  await session.flush();', 'export async function inspectPlaintext({ session, adapter, realLocal, realSession, expectedIdentityLinks, identityAdapter = adapter }) {\n  const early = new Map(); for (const [kind, real] of [[\"local\", realLocal], [\"session\", realSession]]) for (const key of vaultedKeysOf(kind)) early.set(kind + key, rawGet(real, key));\n  await session.flush();', 'early read');
       text = replaceOnce(text, '    const raw = rawGet(real, key);\n    if (raw == null) continue;\n    if (blocked.includes(key)) { out.push', '    const raw = early.get(kind + key) ?? null;\n    if (raw == null) continue;\n    if (blocked.includes(key)) { out.push', 'early use');
     }
     // controls for the c correction: the corrected files with exactly one guard put back to the rejected candidate's behaviour

@@ -9,13 +9,14 @@ import { backing, tab, lockOnly } from './helpers/lagging-storage.mjs';
 const database = 'plc-connections-coord';
 const candidate = (subject, issuer = 'fixture') => ({ issuer, subject, linkedAt: 1796144040123, via: 'handoff' });
 const record = (subject, issuer) => ({ id: 'link-' + subject, ...candidate(subject, issuer) });
+const absentVault = { readHeader: async () => null };
 const plain = () => ({ active: false, protected: false, epoch: 1 });
 const coordinate = (storage, backend, freshMs = 400) => createCoordination({
   backend, freshMs, keys: [key], read: id => storage.getItem(id)
 });
 const create = ({ storage, backend = memoryBackend(), coordination, locks = createMemoryLocks(),
   vault = plain(), newId = () => 'link-default' } = {}) => createIdentityLinkStore({
-  storage, locks, vault, newId, coordination: coordination ?? coordinate(storage, backend)
+  storage, locks, vault, newId, vaultAdapter: absentVault, coordination: coordination ?? coordinate(storage, backend)
 });
 const encode = (links, extra = {}) => JSON.stringify({ format: 1, links, ...extra });
 
@@ -95,7 +96,7 @@ test('plain storage is unavailable while protected, active, blocked or read-only
   const storage = createMemoryStorage();
   const unsupported = createIdentityLinkStore({ storage, vault: plain(), locks: null, coordination: null });
   assert.deepEqual(await unsupported.add(candidate('new')), { ok: false, code: 'unsupported' });
-  const noProof = createIdentityLinkStore({ storage, vault: plain(), locks: createMemoryLocks(), coordination: null });
+  const noProof = createIdentityLinkStore({ storage, vault: plain(), locks: createMemoryLocks(), coordination: null, vaultAdapter: absentVault });
   assert.deepEqual(await noProof.add(candidate('new')), { ok: false, code: 'no-coordination' });
   assert.equal(storage.getItem(key), null);
 });
