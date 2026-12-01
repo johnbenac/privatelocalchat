@@ -72,6 +72,21 @@ must check the durable header under the same lock order as plain writes.
 
 The public writer remains unwired. Before activating it, independently
 review the encrypted path and its lock/disable races and check the verified
-proof deadline at the actual write. The discovery cache, protected-backup
-qualification and genuine plain and encrypted browser snapshots remain
-subsequent T32 work.
+proof deadline at the actual write. The discovery cache and protected-backup
+qualification remain subsequent T32 work.
+
+## Private browser storage witness
+
+Data fixture 013 (`013-v0.95.0-9c7023b`) came from the clean private build
+`9c7023ba0212ab418a92862452cb2991cff81ef0` in Chromium on Boiler. Capture
+used `scripts/data-snapshot.mjs capture --identity-fixture` with a local
+configured fixture issuer. The capture verifies signed synthetic documents
+in the browser and calls the actual link writers. It captures one link in
+plain storage, then migrates it and adds a second link by encrypted receipt.
+Lock, unlock and reload recover both encrypted links. The plaintext digest
+and the encrypted absence of readable links are checked from the snapshots.
+
+This is a storage compatibility witness from an unpublished build. It
+does not exercise callback navigation, exchange transport, production keys
+or a user-facing connection flow. Release A still needs to ship the reader
+and format before any site configuration enables user writes.
