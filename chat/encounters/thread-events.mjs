@@ -7,7 +7,7 @@
 //   * a message that was stored before the ledger knew it is LEGACY: it has no event, projects under its stable legacy id, and is written down (not observed, no authority)
 //     only if it is rewritten, from the stored copy read in the same lock hold;
 //   * imported conversations are legacy (their metadata grants nothing); a branch inherits the attribution of the messages it copied (lineage).
-import { ensureEncounter, recordEvent, finalizeEvent, materializeLegacy, addParticipant, mapHolder, personId, assistantId, mindId, legacyEventId, encounterId, localOccurrence, isRef, isId, digestOf } from './records.mjs';
+import { ensureEncounter, recordEvent, finalizeEvent, materializeLegacy, addParticipant, mapHolder, resolveHolder, personId, assistantId, mindId, legacyEventId, encounterId, localOccurrence, isRef, isId, digestOf } from './records.mjs';
 
 const str = (v, fallback = '') => (typeof v === 'string' ? v : fallback);
 const isFinal = (s) => s !== 'streaming' && s !== 'preparing';
@@ -36,19 +36,29 @@ function headFor(ledger, threadId, messageId, version) {
 // or a second tab is a duplicate and nothing is written twice), her own word for how an utterance ended is kept as given (`sourceOutcome`), the person's party label and her resident id are mapped as
 // holders of the two participants, and the encounter id the handoff sends is kept in the participant's provenance note. The ledger claims nothing about DELIVERY: that is the receipts' business
 // (plc.mind.v1). individualId is the resident id the person configured: opaque, never inferred, never proof.
-const MIND_OUTCOME = { interrupted: 'interrupted', stopped: 'stopped', failed: 'failed', length: 'length' };
+// 'unavailable' is the screen's own ending for "could not finish replying" (chat/mind/mind-model.mjs): she began and did not finish, so it is `interrupted`, never the whole-utterance outcome.
+const MIND_OUTCOME = { interrupted: 'interrupted', unavailable: 'interrupted', stopped: 'stopped', failed: 'failed', length: 'length' };
 const cleanLabel = (v, fallback) => { const t = typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120) : ''; return t || fallback; };
+// The participant's origin note IS the handoff's encounter id, exactly, so "the identifiers in the records equal the ones sent on the handoff" can be checked by comparing strings. A note holds 200 characters
+// (records.mjs); the setup form caps an id at 200, so any id the person can configure is kept whole; a longer one (only from a hand-edited chat) is kept as its sha256 digest, which still compares.
+const noteOf = (encounter) => (encounter.length <= 200 ? encounter : digestOf(encounter));
 function mindSetup(ledger, tid, mind, now, refused) {
-  const pid = mindId(tid);
+  const pid = mindId(tid, mind);
+  // A participant is the same participant while the resident id and the encounter id are the same; the display name is a label kept as first recorded (a rename alone adds nothing and is never a conflict).
   if (!ledger.participants[pid]) {
     const spec = { id: pid, kind: 'agent', name: cleanLabel(mind.name, 'A mind'), standing: 'asserted' };
     if (isId(mind.resident)) spec.individualId = mind.resident;
-    if (isId(mind.encounter)) spec.note = `mind handoff encounter ${mind.encounter}`.slice(0, 200);
+    if (isId(mind.encounter)) spec.note = noteOf(mind.encounter);
     const r = addParticipant(ledger, { thread: tid }, spec, now);
     if (!r.ok) { refused.push({ message: null, code: r.code, detail: r.message }); return null; }
   }
-  if (isId(mind.participant)) { const h = mapHolder(ledger, personId(tid), mind.participant); if (!h.ok && h.code !== 'holder-mapped') refused.push({ message: null, code: h.code, detail: h.message }); }
-  if (isId(mind.resident)) { const h = mapHolder(ledger, pid, mind.resident); if (!h.ok && h.code !== 'holder-mapped') refused.push({ message: null, code: h.code, detail: h.message }); }
+  // A label that already stands for another participant is a real conflict (for example the party label equals the resident id): say so, never treat it as done.
+  if (isId(mind.participant)) { const h = mapHolder(ledger, personId(tid), mind.participant); if (!h.ok) refused.push({ message: null, code: h.code, detail: h.message }); }
+  if (isId(mind.resident)) {
+    // The same resident id in a LATER configuration (another encounter) already resolves to her earlier participant: that is the same resident, not a conflict, and the first mapping stays.
+    const now_ = resolveHolder(ledger, { thread: tid }, mind.resident), earlier = now_ && now_ !== pid ? ledger.participants[now_] : null;
+    if (!(earlier && earlier.kind === 'agent' && earlier.individualId === mind.resident)) { const h = mapHolder(ledger, pid, mind.resident); if (!h.ok) refused.push({ message: null, code: h.code, detail: h.message }); }
+  }
   return { participant: pid };
 }
 /** The planned shape of one of HER messages (role assistant with mind.occ), or null for anything else (the person's words are recorded as in every conversation). */

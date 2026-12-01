@@ -48,9 +48,9 @@ test('V1/V2: with the vault on, her utterance is one external event under her ow
   const events = Object.values(rec.value.events);
   assert.equal(events.length, 2);
   const hers = events.find((e) => e.message === 'mind-1');
-  assert.equal(hers.expression, 'external'); assert.equal(hers.speaker, mindId('tm1')); assert.deepEqual({ s: hers.occ.source, i: hers.occ.id }, { s: 'sonalon:ada', i: 'occ-1' });
+  assert.equal(hers.expression, 'external'); assert.equal(hers.speaker, mindId('tm1', MIND)); assert.deepEqual({ s: hers.occ.source, i: hers.occ.id }, { s: 'sonalon:ada', i: 'occ-1' });
   assert.equal(events.find((e) => e.message === 'u1').expression, 'person');
-  assert.equal(rec.value.participants[mindId('tm1')].individualId, 'resident:ada'); assert.equal(rec.value.participants[mindId('tm1')].standing, 'asserted');
+  assert.equal(rec.value.participants[mindId('tm1', MIND)].individualId, 'resident:ada'); assert.equal(rec.value.participants[mindId('tm1', MIND)].standing, 'asserted');
   reopened.lock();
   // a second save of the same chat (a replay) adds nothing
   assert.equal((await enc.saveThreads()).ok, true);

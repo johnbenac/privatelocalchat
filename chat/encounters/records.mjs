@@ -90,8 +90,8 @@ const localKey = (threadId) => (READABLE.test(threadId) ? threadId : 'h:' + tupl
 export const encounterId = (threadId) => `enc:${localKey(threadId)}`;
 export const personId = (threadId) => `p:${localKey(threadId)}:person`;
 export const assistantId = (threadId) => `p:${localKey(threadId)}:assistant`;
-/** The one participant of a conversation with a MIND: derived from the thread like the two local ones, so it can never meet another conversation's participant. */
-export const mindId = (threadId) => `p:${localKey(threadId)}:mind`;
+/** The participant of a conversation with a MIND: derived from the thread AND from what makes her who she is in this chat (the resident id and the encounter id the person configured), so a person who points the chat at another resident or encounter gets a NEW participant and her new words are never attributed to the old one; the same configuration is always the same participant (a repeated save writes nothing new). */
+export const mindId = (threadId, mind) => `p:${localKey(threadId)}:mind:${tupleDigest('plc-mind', String(mind?.resident ?? ''), String(mind?.encounter ?? '')).slice(0, 16)}`;
 const slot = (version) => (Number.isInteger(version) && version > 0 ? version : null);      // version null and 0 are one slot (a first answer becomes version 0 when a second is made)
 export const legacyEventId = (threadId, messageId, version = null) => `ev:legacy:${tupleDigest('plc-legacy-event', String(threadId), String(messageId), slot(version))}`;
 /** The occurrence a legacy event stands for: a stable bounded id derived from the tuple; the source handles themselves are in the event's thread/message fields. */

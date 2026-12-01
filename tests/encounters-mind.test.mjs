@@ -32,14 +32,14 @@ test('I1/I2/I3: both sides are recorded: her words external under her own occurr
   assert.equal(mine.length, 1); assert.equal(her.length, 1);
   assert.equal(mine[0].expression, 'person'); assert.equal(mine[0].speaker, personId('tm1'));
   const e = her[0];
-  assert.equal(e.expression, 'external'); assert.equal(e.speaker, mindId('tm1')); assert.equal(e.content.text, 'Hello, Chris.');
+  assert.equal(e.expression, 'external'); assert.equal(e.speaker, mindId('tm1', MIND)); assert.equal(e.content.text, 'Hello, Chris.');
   assert.deepEqual({ source: e.occ.source, id: e.occ.id }, { source: 'sonalon:ada', id: 'occ-1' }, 'her OWN occurrence, not a local one');
   assert.deepEqual(e.causes, [mine[0].id], 'caused by the person event of the message she answered');
-  const p = l.participants[mindId('tm1')];
+  const p = l.participants[mindId('tm1', MIND)];
   assert.equal(p.kind, 'agent'); assert.equal(p.standing, 'asserted'); assert.equal(p.individualId, 'resident:ada'); assert.equal(p.name, 'Ada');
-  assert.match(p.origin.note, /encounter:ada-1/, 'the handoff encounter id is in the participant provenance');
+  assert.equal(p.origin.note, 'encounter:ada-1', 'the handoff encounter id is the participant provenance note, EXACTLY');
   assert.equal(resolveHolder(l, { thread: 'tm1' }, 'party:chris'), personId('tm1'), 'the person\'s party label resolves to the person participant');
-  assert.equal(resolveHolder(l, { thread: 'tm1' }, 'resident:ada'), mindId('tm1'), 'her resident id resolves to her participant');
+  assert.equal(resolveHolder(l, { thread: 'tm1' }, 'resident:ada'), mindId('tm1', MIND), 'her resident id resolves to her participant');
   assert.equal(a.stored().find((t) => t.id === 'tm1').mind.encounter, 'encounter:ada-1', 'the chat keeps the id the handoff sends');
   assert.equal(e.authority, 'local-device'); assert.notEqual(p.standing, 'verified');
 });
@@ -119,7 +119,7 @@ test('encounter ids stay local: the mind chat has its own encounter; no other ch
   for (const id of ['tm1', 'tm2']) { a.thread(id).messages.push(person(`u-${id}`, 'hi')); a.thread(id).messages.push(hers(`mind-${id}`, 'hey', 'occ-1')); }
   await a.save();
   const l = ledgerOf(storage);
-  assert.equal(l.participants[mindId('tm1')].encounter, encounterId('tm1')); assert.equal(l.participants[mindId('tm2')].encounter, encounterId('tm2'));
+  assert.equal(l.participants[mindId('tm1', MIND)].encounter, encounterId('tm1')); assert.equal(l.participants[mindId('tm2', MIND)].encounter, encounterId('tm2'));
   assert.equal(Object.values(l.events).filter((e) => e.occ.id === 'occ-1').length, 1, 'the same occurrence (source+id) in two chats is ONE occurrence: the second is a duplicate, never a second event');
 });
 
@@ -136,7 +136,7 @@ for (const n of [4, 8, 16]) {
       const l = ledgerOf(storage);
       assert.equal(eventsOfMessage(l, 'tm1', 'mind-1').length, 1, `rep ${rep}: her utterance once`);
       assert.equal(eventsOfMessage(l, 'tm1', 'u1').length, 1, `rep ${rep}: the person's message once`);
-      assert.equal(Object.values(l.participants).filter((p) => p.id === mindId('tm1')).length, 1);
+      assert.equal(Object.values(l.participants).filter((p) => p.id === mindId('tm1', MIND)).length, 1);
       const chat = JSON.parse(storage.getItem(CK)).find((t) => t.id === 'tm1');
       assert.equal(chat.messages.filter((m) => m.id === 'mind-1').length, 1, `rep ${rep}: no duplicate message either`);
     }
@@ -151,4 +151,96 @@ test('I5 (module level): observeThread records nothing for a temporary mind conv
   assert.equal(r.changed, false); assert.deepEqual(Object.keys(a.events), []); assert.deepEqual(Object.keys(a.encounters), []);
   const b = emptyLedger(); observeThread(b, { thread: { ...t, temporary: false }, stored: null, now: 5 });
   assert.equal(Object.keys(b.events).length, 2);
+});
+
+
+// ---- the review's findings (T1649 review: F2 F3 F4 F5 F6 F7) -----------------------------------------------------------------------------------------
+test('F7: her event carries standing reported and modality text, and an occurrence with no usable source is not recorded as hers', async () => {
+  const storage = memStorage(), locks = fakeLocks();
+  const a = openTab({ storage, locks }); a.threads.push(mindThread());
+  a.thread('tm1').messages.push(person('u1', 'hi'));
+  a.thread('tm1').messages.push(hers('mind-1', 'hello', 'occ-1', { causes: ['u1'] }));
+  a.thread('tm1').messages.push(msg('nosrc', 'assistant', 'no source', { mind: { occ: { id: 'occ-x' }, causes: [], speaker: 'Ada' } }));
+  a.thread('tm1').messages.push(msg('noid', 'assistant', 'no id', { mind: { occ: { source: 'sonalon:ada' }, causes: [], speaker: 'Ada' } }));
+  assert.equal((await a.save()).ok, true);
+  const l = ledgerOf(storage), e = eventsOfMessage(l, 'tm1', 'mind-1')[0];
+  assert.equal(e.standing, 'reported'); assert.equal(e.modality, 'text');
+  for (const m of ['nosrc', 'noid']) { const ev = eventsOfMessage(l, 'tm1', m)[0]; assert.notEqual(ev.expression, 'external', `${m}: an occurrence without both source and id is never recorded as her external words`); assert.notEqual(ev.speaker, mindId('tm1', MIND)); }
+});
+
+test('F3: her ending "unavailable" (could not finish replying) is interrupted, never the whole-utterance outcome; her own word stays', async () => {
+  const storage = memStorage(), locks = fakeLocks();
+  const a = openTab({ storage, locks }); a.threads.push(mindThread());
+  a.thread('tm1').messages.push(person('u1', 'tell me'));
+  for (const [i, w] of ['interrupted', 'unavailable', 'stopped', 'failed', 'length', 'completed'].entries()) a.thread('tm1').messages.push(hers('mind-' + i, 'w' + i, 'occ-' + i, { status: w }));
+  assert.equal((await a.save()).ok, true);
+  const l = ledgerOf(storage), got = Object.fromEntries(['interrupted', 'unavailable', 'stopped', 'failed', 'length', 'completed'].map((w, i) => [w, eventsOfMessage(l, 'tm1', 'mind-' + i)[0]]));
+  assert.deepEqual(Object.fromEntries(Object.entries(got).map(([w, e]) => [w, e.outcome])), { interrupted: 'interrupted', unavailable: 'interrupted', stopped: 'stopped', failed: 'failed', length: 'length', completed: 'received' });
+  assert.equal(got.unavailable.sourceOutcome, 'unavailable', 'her own word is kept as given');
+});
+
+test('F2: pointing the chat at another resident or encounter makes a NEW participant; her new words are never attributed to the old one', async () => {
+  const storage = memStorage(), locks = fakeLocks();
+  const a = openTab({ storage, locks }); a.threads.push(mindThread());
+  a.thread('tm1').messages.push(person('u1', 'hi Ada')); a.thread('tm1').messages.push(hers('mind-1', 'hello', 'occ-1', { causes: ['u1'] }));
+  assert.equal((await a.save()).ok, true);
+  const BEA = { ...MIND, name: 'Bea', resident: 'resident:bea', encounter: 'encounter:bea-9' };
+  a.thread('tm1').mind = { ...BEA };
+  a.thread('tm1').messages.push(person('u2', 'hi Bea')); a.thread('tm1').messages.push(hers('mind-2', 'hello too', 'occ-2', { causes: ['u2'], speaker: 'Bea' }));
+  const r = await a.save(); assert.equal(r.ok, true, JSON.stringify(r));
+  const l = ledgerOf(storage), oldId = mindId('tm1', MIND), newId = mindId('tm1', BEA);
+  assert.notEqual(oldId, newId);
+  assert.equal(eventsOfMessage(l, 'tm1', 'mind-1')[0].speaker, oldId, 'her earlier words stay with the participant they were recorded under');
+  assert.equal(eventsOfMessage(l, 'tm1', 'mind-2')[0].speaker, newId, 'her new words are under the NEW participant');
+  assert.equal(l.participants[newId].individualId, 'resident:bea'); assert.equal(l.participants[newId].origin.note, 'encounter:bea-9'); assert.equal(l.participants[newId].name, 'Bea');
+  assert.equal(l.participants[oldId].individualId, 'resident:ada'); assert.equal(l.participants[oldId].origin.note, 'encounter:ada-1');
+  assert.equal(resolveHolder(l, { thread: 'tm1' }, 'resident:bea'), newId);
+  assert.deepEqual(r.refused || [], [], 'a real reconfiguration is not a conflict');
+});
+
+test('F2: the same resident in ANOTHER encounter is a new participant and not a holder conflict; a rename alone adds nothing and conflicts with nothing', async () => {
+  const storage = memStorage(), locks = fakeLocks();
+  const a = openTab({ storage, locks }); a.threads.push(mindThread());
+  a.thread('tm1').messages.push(hers('mind-1', 'one', 'occ-1')); assert.equal((await a.save()).ok, true);
+  a.thread('tm1').mind = { ...MIND, encounter: 'encounter:ada-2' };
+  a.thread('tm1').messages.push(hers('mind-2', 'two', 'occ-2')); const r = await a.save(); assert.equal(r.ok, true);
+  const l = ledgerOf(storage);
+  assert.notEqual(eventsOfMessage(l, 'tm1', 'mind-1')[0].speaker, eventsOfMessage(l, 'tm1', 'mind-2')[0].speaker);
+  assert.equal(resolveHolder(l, { thread: 'tm1' }, 'resident:ada'), mindId('tm1', MIND), 'the first mapping of the resident id stays');
+  assert.deepEqual(r.refused || [], []);
+  const n = Object.keys(l.participants).length;
+  a.thread('tm1').mind = { ...MIND, encounter: 'encounter:ada-2', name: 'Ada Renamed' };
+  a.thread('tm1').messages.push(hers('mind-3', 'three', 'occ-3')); const r2 = await a.save(); assert.equal(r2.ok, true);
+  const l2 = ledgerOf(storage);
+  assert.equal(Object.keys(l2.participants).length, n, 'a rename alone adds no participant'); assert.deepEqual(r2.refused || [], []);
+  assert.equal(l2.participants[eventsOfMessage(l2, 'tm1', 'mind-3')[0].speaker].name, 'Ada', 'the label stays as first recorded');
+});
+
+test('F4: the encounter id is recoverable exactly, at the largest id the setup allows (200 characters); a longer one is kept as its digest', async () => {
+  for (const [len, exact] of [[200, true], [199, true], [201, false]]) {
+    const enc = 'e'.repeat(len), M = { ...MIND, encounter: enc };
+    const storage = memStorage(), locks = fakeLocks();
+    const a = openTab({ storage, locks }); a.threads.push(thread('tm1', [], { mind: M }));
+    a.thread('tm1').messages.push(hers('mind-1', 'x', 'occ-1')); assert.equal((await a.save()).ok, true);
+    const note = ledgerOf(storage).participants[mindId('tm1', M)].origin.note;
+    if (exact) assert.equal(note, enc, `${len}: exact`); else assert.match(note, /^sha256:[0-9a-f]{64}$/, `${len}: its digest`);
+  }
+});
+
+test('F5: a party label equal to the resident id is a real conflict and is REPORTED, not hidden', async () => {
+  const storage = memStorage(), locks = fakeLocks();
+  const M = { ...MIND, participant: 'resident:ada' };
+  const a = openTab({ storage, locks }); a.threads.push(thread('tm1', [], { mind: M }));
+  a.thread('tm1').messages.push(person('u1', 'hi')); a.thread('tm1').messages.push(hers('mind-1', 'hello', 'occ-1'));
+  const r = await a.save(); assert.equal(r.ok, true, 'the chat still saves');
+  assert.ok((r.refused || []).some((x) => x.code === 'holder-mapped'), 'the clash is reported: ' + JSON.stringify(r.refused));
+});
+
+test('F6: an assistant message with NO mind occurrence in a mind chat is the local model reply it was before the chat became a mind chat: never recorded as hers', async () => {
+  const storage = memStorage(), locks = fakeLocks();
+  const a = openTab({ storage, locks }); a.threads.push(mindThread());
+  a.thread('tm1').messages.push(person('u1', 'earlier question')); a.thread('tm1').messages.push(msg('old', 'assistant', 'an older local answer'));
+  assert.equal((await a.save()).ok, true);
+  const e = eventsOfMessage(ledgerOf(storage), 'tm1', 'old')[0];
+  assert.equal(e.expression, 'model'); assert.notEqual(e.speaker, mindId('tm1', MIND)); assert.notEqual(e.expression, 'external');
 });
