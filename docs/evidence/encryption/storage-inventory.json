@@ -455,6 +455,15 @@
       "note": "one record: the generation and SHA-256 digests of the last complete state of chatThreads and plc.encounters.v1 (no payload), the proof that a tab's view of them is fresh before it writes; removed while the vault is on",
       "format": 1,
       "since": "unreleased"
+    },
+    {
+      "name": "plc-characters-coord",
+      "store": "indexedDB",
+      "class": "plain",
+      "owner": "index.html",
+      "note": "one record: the generation and SHA-256 digest of the last complete state of plc.characters.v1 (no payload), the proof that a tab's view of the saved characters is fresh before it writes (chat/characters/write-scope.mjs, chat/encounters/coordination.mjs); derived and rebuildable (a missing record is rebuilt from the exact stored text at the next save), so an older build ignores it and dropping it is always safe; removed while the vault is on and by the erase in chat/lock/lock.mjs",
+      "format": 1,
+      "since": "unreleased"
     }
   ],
   "vaultInternalKeys": [

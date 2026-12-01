@@ -30,11 +30,11 @@ export async function sha256Hex(text) {
 }
 
 /** The browser's IndexedDB: one record, compare-and-set by `gen` inside one readwrite transaction (complete = committed, visible to every tab's next transaction). */
-export function idbBackend(idb = globalThis.indexedDB) {
+export function idbBackend(idb = globalThis.indexedDB, { name = DB_NAME } = {}) {
   let opening = null;
   const open = () => opening || (opening = new Promise((resolve, reject) => {
     if (!idb) { reject(new Error('no indexedDB')); return; }
-    const request = idb.open(DB_NAME, 1);
+    const request = idb.open(name, 1);
     request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE); };
     request.onsuccess = () => { const db = request.result; db.onversionchange = () => { try { db.close(); } catch { /* ignore */ } opening = null; }; resolve(db); };
     request.onerror = () => reject(request.error || new Error('indexedDB open failed'));

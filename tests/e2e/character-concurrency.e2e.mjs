@@ -61,8 +61,28 @@ const check = async (label, expect) => {
 // that tab SHOWS its own outcome ("Removed “name”." / "Copied “name” as a new character…"), which the app draws after the store's write returned. Then the whole raw storage
 // text is read and checked per id. A timeline sampler in tab 0 (a 1 ms timer reading the raw text, recording each distinct text it sees) is kept as evidence and on failure.
 const snapshot = (p) => p.evaluate((k) => { const raw = localStorage.getItem(k); return { raw, json: JSON.parse(raw || '{"revision":0,"records":[]}') }; }, KEY);
-const startTimeline = (p) => p.evaluate((k) => { window.__tl = []; window.__tlLast = null; const t0 = performance.now(); window.__tlTimer = setInterval(() => { const raw = localStorage.getItem(k); if (raw === window.__tlLast) return; window.__tlLast = raw; let j = null; try { j = JSON.parse(raw); } catch {} window.__tl.push({ ms: Math.round(performance.now() - t0), parses: j !== null, revision: j && j.revision, count: j && j.records.length, ids: j && j.records.map((r) => r.individualId), bytes: raw ? raw.length : 0 }); }, 1); }, KEY);
-const stopTimeline = (p) => p.evaluate(() => { clearInterval(window.__tlTimer); return window.__tl; });
+const startTimeline = (p) => p.evaluate((k) => {
+  window.__tl = [];
+  let last;
+  const started = performance.now();
+  window.__tlObserve = (terminal = false) => {
+    const raw = localStorage.getItem(k);
+    if (raw === last && !terminal) return;
+    last = raw;
+    let json = null;
+    try { json = JSON.parse(raw); } catch {}
+    const records = Array.isArray(json?.records) ? json.records : null;
+    const parses = records !== null && Number.isSafeInteger(json.revision);
+    window.__tl.push({ ms: Math.round(performance.now() - started), parses, revision: json?.revision, count: records?.length, ids: records?.map((record) => record?.individualId), bytes: raw?.length ?? 0, terminal });
+    return { raw, json };
+  };
+  window.__tlTimer = setInterval(() => window.__tlObserve(), 1);
+}, KEY);
+const stopTimeline = (p) => p.evaluate(() => {
+  clearInterval(window.__tlTimer);
+  const after = window.__tlObserve(true);
+  return { after, timeline: window.__tl };
+});
 const describeAction = async (p, kind, id) => { const li = p.locator(`.char-item[data-individual="${id}"]`); return { kind, id, version: Number(await li.getAttribute('data-version')), name: await li.locator('.char-name').innerText() }; };
 const ackText = (a) => (a.kind === 'remove' ? `Removed “${a.name}”.` : `Copied “${a.name}” as a new character. It has its own reference and no shared history.`);
 const waitAck = async (a) => { await a.page.waitForFunction(() => /^(Removed|Copied|It was already gone)/.test(document.querySelector('.char-library .char-status')?.textContent || ''), null, { timeout: 30000 }); a.outcome = await a.page.locator('.char-library .char-status').innerText(); };
@@ -72,9 +92,11 @@ const finishActions = async (label, actions, before, expect, round) => {
   try {
     await Promise.all(actions.map(waitAck));
     for (const a of actions) assert(a.outcome === ackText(a), label + ': ' + a.kind + ' of ' + a.id + ' (v' + a.version + ') was acknowledged as "' + ackText(a) + '" but the tab says "' + a.outcome + '"');
-    const after = await snapshot(pages[0]); timeline = await stopTimeline(pages[0]);
+    const stopped = await stopTimeline(pages[0]);
+    const { after } = stopped;
+    timeline = stopped.timeline;
     assert(timeline.every((t, i) => t.parses && (i === 0 || t.revision >= timeline[i - 1].revision)), label + ': the raw timeline always parses and its revision never goes backwards');
-    assert(timeline.length > 0 && timeline[timeline.length - 1].revision === expect.revision, label + ': the last raw state seen carries revision ' + expect.revision);
+    assert(timeline.length > 0 && timeline[timeline.length - 1].revision === expect.revision, label + ': expected terminal revision ' + expect.revision + ', direct ' + after.json?.revision + ', last timer sample ' + timeline.at(-2)?.revision);
     const ids = after.json.records.map((r) => r.individualId); const was = before.json.records.map((r) => r.individualId);
     for (const a of actions.filter((x) => x.kind === 'remove')) assert(!ids.includes(a.id), label + ': removed ' + a.id + ' is gone');
     const keptIds = was.filter((i) => !actions.some((a) => a.kind === 'remove' && a.id === i));
@@ -93,7 +115,7 @@ const finishActions = async (label, actions, before, expect, round) => {
     const check2 = await check(label, expect);
     return { actions: actions.map(({ page: _p, ...rest }) => rest), timeline, revision: check2.revision };
   } catch (e) {
-    if (!timeline.length) timeline = await stopTimeline(pages[0]).catch(() => []);
+    if (!timeline.length) timeline = await stopTimeline(pages[0]).then((result) => result.timeline).catch(() => []);
     const now = await snapshot(pages[0]).catch(() => ({ json: {} }));
     evidence.failures = evidence.failures || []; evidence.failures.push({ label, round, error: String(e.message), actions: actions.map(({ page: _p, ...rest }) => rest), before: { revision: before.json.revision, ids: before.json.records.map((r) => r.individualId) }, nowRevision: now.json.revision, nowIds: (now.json.records || []).map((r) => r.individualId), timeline });
     throw e;

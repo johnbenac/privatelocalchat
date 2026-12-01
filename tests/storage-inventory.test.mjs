@@ -78,6 +78,25 @@ test('every key and database has a format and the release that first used it',()
     assert.match(d.since,RELEASE,d.name+' has a since release');
   }
 });
+// T1666 review: a database named only as a PARAMETER (idbBackend(idb, { name: 'plc-x-coord' })) or passed to indexedDB.open/deleteDatabase is still a database: it must be inventoried, and its owner must name it.
+test('every IndexedDB database the source names, even as a parameter, is inventoried and named by its owner',()=>{
+  const known=new Map(inv.databases.map(d=>[d.name,d]));
+  const used=new Map();
+  const patterns=[/idbBackend\([^)]*?\bname:\s*['"`](plc-[A-Za-z0-9_.-]+)['"`]/g,/indexedDB\.(?:open|deleteDatabase)\(\s*['"`](plc-[A-Za-z0-9_.-]+)['"`]/g,/\[((?:\s*['"`]plc-[A-Za-z0-9_.-]+['"`]\s*,?)+)\]\)\s*await[^;]*deleteDatabase/g];
+  for(const [f,text] of Object.entries(keySources))for(const re of patterns)for(const m of text.matchAll(re))for(const n of m[1].matchAll(/plc-[A-Za-z0-9_.-]+/g))used.set(n[0],[...(used.get(n[0])||[]),f]);
+  assert.deepEqual([...used.keys()].filter(n=>!known.has(n)).sort(),[],'a database is named in the source but is not in the inventory databases list');
+  for(const d of inv.databases)assert.ok(sources[d.owner]&&sources[d.owner].includes(d.name)||d.name==='plc-vault'||d.name==='plc-docs',d.name+' is not named in its owner '+d.owner);
+  assert.ok(known.has('plc-characters-coord')&&known.has('plc-encounters-coord'),'both coordination databases are inventoried');
+});
+test('the vault erase drops every coordination database the inventory lists',()=>{
+  const lockErase = sources['chat/lock/lock.mjs'];
+  const vaultErase = sources['chat/vault/vault-store.mjs'].split('export async function eraseEverything(')[1].split('\n}')[0];
+  for (const { name } of inv.databases.filter(({ name }) => name.endsWith('-coord'))) {
+    assert.ok(lockErase.includes("'"+name+"'"), name+' is not dropped by the lock erase');
+    assert.ok(vaultErase.includes('drop("'+name+'")'), name+' is not dropped by eraseEverything');
+  }
+});
+
 test('the document database and the vault carry the formats the inventory states',async()=>{
   const docs=inv.databases.find(d=>d.name==='plc-docs'),vault=inv.databases.find(d=>d.name==='plc-vault');
   assert.match(sources['chat/documents/doc-store.mjs'],new RegExp('export const DB_FORMAT = '+docs.format+';'),'doc-store DB_FORMAT matches the inventory');

@@ -397,7 +397,7 @@ test('a controller built WITHOUT a durable capability (the contract, not the pag
 test('the shipped page gives the controller a real durable write scope (T1290): it is imported, built from appLocal and the vault, and passed as runWriteScope', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /import\(modulesAt \+ 'chat\/characters\/write-scope\.mjs'\)/, 'the module is loaded by the page');
-  assert.match(html, /createCharacterWriteScope\(\{ storage: appLocal, vault: vaultApp, withWriteMode: vaultWriteMode, key: CHARACTERS_KEY \}\)/, 'built from the page storage and the vault');
+  assert.match(html, /createCharacterWriteScope\(\{ storage: appLocal, vault: vaultApp, withWriteMode: vaultWriteMode, key: CHARACTERS_KEY, coordination: characterCoordination \}\)/, 'built from the page storage and the vault');
   const call = html.match(/createCharactersUi\(\{[^\n]*\}\);/)?.[0] ?? '';
   assert.match(call, /runWriteScope: characterWriteScope/, 'passed to the controller');
   assert.match(call, /storage: appLocal/, 'the same page storage');

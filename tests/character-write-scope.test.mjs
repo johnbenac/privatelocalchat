@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import { createCharacterStore, createMemoryLocks } from '../chat/characters/character-store.mjs';
 import { createCharacterWriteScope } from '../chat/characters/write-scope.mjs';
+import { createCoordination, memoryBackend } from '../chat/encounters/coordination.mjs';
 import { withWriteMode } from '../chat/vault/vault-store.mjs';
 import { realKvBackend, plainWriteScope, CHARACTER_KEY as KEY } from './helpers/character-write-scope.mjs';
 
@@ -39,7 +40,9 @@ function plainStorage() {
   return s;
 }
 const idleVault = (extra = {}) => ({ active: false, readOnly: false, exclusive: false, blocked: [], held: [], ...extra });
-const scopeOf = (storage, vault = idleVault(), over = {}) => createCharacterWriteScope({ storage, vault, withWriteMode, key: KEY, ...over });
+// the durable freshness record the page gives the scope (here in memory, one per storage: a tab's own IndexedDB stands for the same thing in the browser)
+const coordOf = (storage, over = {}) => createCoordination({ backend: memoryBackend(), keys: [KEY], read: (k) => { const v = storage.getItem(k); return v === undefined ? null : v; }, freshMs: 30, ...over });
+const scopeOf = (storage, vault = idleVault(), over = {}) => createCharacterWriteScope({ storage, vault, withWriteMode, key: KEY, coordination: coordOf(storage), ...over });
 const storeOf = (storage, runWriteScope, locks = createMemoryLocks(), extra = {}) => createCharacterStore({ storage, key: KEY, locks, crypto: webcrypto, runWriteScope, ...extra });
 const prep = async (store) => { const p = await store.prepare({ text: bundleText }); assert.equal(p.ok, true, JSON.stringify(p)); return p.preparation; };
 const run = (scope, fn, options) => scope(fn, options);
@@ -51,8 +54,9 @@ test('plain: readDurable is a fresh read of the storage, and a committed receipt
     assert.deepEqual(await mode.readDurable([KEY]), { [KEY]: null });
     const r = await mode.putKV(KEY, null, 'one', { operationId: 'op1' });
     assert.equal(r.status, 'committed'); assert.equal(r.observed, 'one'); assert.equal(r.operationId, 'op1');
-    st.map.set(KEY, 'changed behind the page'); // a value written by someone else is seen at once: no cached copy
-    assert.deepEqual(await mode.readDurable([KEY]), { [KEY]: 'changed behind the page' });
+    st.map.set(KEY, 'changed behind the page'); // a value written by someone else, not through this scope: the durable freshness record does not know it
+    await assert.rejects(mode.readDurable([KEY]), (e) => e.code === 'stale-view', 'an unproven view is refused, never trusted');
+    assert.equal(st.sets, 1, 'and nothing was written');
   });
 });
 
@@ -214,18 +218,22 @@ test('vault: with a fake vault handle the scope never reaches the plain path whe
 /** One round: `actors` stores share ONE lock (tabs of one origin) and ONE plain storage; each makes `opsPer` saves in parallel with injected quota failures and lost replies. */
 async function plainRound({ actors, opsPer, round, lockPerActor = false, cas = true }) {
   const st = plainStorage(); const shared = createMemoryLocks();
-  const scope = cas ? scopeOf(st) : plainWriteScope(st, { cas: false });
-  const stores = Array.from({ length: actors }, () => storeOf(st, scope, lockPerActor ? createMemoryLocks() : shared, { waitMs: 30000 }));
+  // one freshness record shared by all tabs (the durable one); every TAB has its own coordination object over it, as every browser tab has its own
+  const durable = memoryBackend();
+  const scopeFor = () => (cas ? (lockPerActor ? scopeOf(st, idleVault(), { coordination: coordOf(st, { backend: durable }) }) : null) : plainWriteScope(st, { cas: false }));
+  const sharedScope = cas && !lockPerActor ? scopeOf(st) : null;
+  const stores = Array.from({ length: actors }, () => storeOf(st, sharedScope || scopeFor(), lockPerActor ? createMemoryLocks() : shared, { waitMs: 30000 }));
   const preps = await Promise.all(stores.flatMap((store) => Array.from({ length: opsPer }, async () => ({ store, preparation: await prep(store) }))));
   // injected faults, deterministic per round: quota failures on some writes and a lost reply on some
   st.failNext = 1 + (round % 3); st.hideReadbackNext = 1 + (round % 2);
   const acked = []; let retries = 0;
   await Promise.all(preps.map(async ({ store, preparation }, i) => {
-    for (let attempt = 0; attempt < 200; attempt++) {
-      if ((i + attempt + round) % 3 === 0) await turn();
+    // without a shared lock the actors also contend on the durable freshness record (one wins each step): they yield every time and are given many more attempts
+    for (let attempt = 0; attempt < (lockPerActor ? 1500 : 200); attempt++) {
+      if (lockPerActor || (i + attempt + round) % 3 === 0) await turn();
       const out = await store.commit(preparation);
       if (out.ok) { acked.push({ out, admissionId: preparation.admissionId }); return; }
-      assert.ok(['write-failed', 'unconfirmed', 'changed', 'busy'].includes(out.code), 'only a retryable failure is expected: ' + JSON.stringify(out)); retries += 1;
+      assert.ok(['write-failed', 'unconfirmed', 'changed', 'busy', 'unreadable', 'write-refused', 'not-fresh'].includes(out.code), 'only a retryable failure is expected: ' + JSON.stringify(out)); retries += 1;
     }
     assert.fail('an intended save was never acknowledged');
   }));
@@ -252,7 +260,7 @@ test('concurrency: 20 repeats with NO shared lock (every actor its own lock): th
   assert.ok(retries >= 20, 'conflicts were really seen and retried (' + retries + ')');
 });
 
-test('concurrency control: without the compare-and-swap AND without a shared lock an acknowledged save IS lost (the invariants can fail)', async () => {
+test('concurrency control: without the compare-and-swap AND without a shared lock an acknowledged save IS lost (the invariants can fail); with the freshness record nothing is lost', async () => {
   for (let round = 0; round < 20; round++) {
     const st = plainStorage(); const base = plainWriteScope(st, { cas: false });
     // a barrier: both actors read the same base before either writes (the race the compare-and-swap exists to catch)
@@ -264,14 +272,17 @@ test('concurrency control: without the compare-and-swap AND without a shared loc
     assert.deepEqual(outs.map((o) => o.ok), [true, true], 'both were acknowledged');
     assert.equal(JSON.parse(st.map.get(KEY)).records.length, 1, 'round ' + round + ': one acknowledged save is missing from the stored value');
   }
-  // the same race through the real scope: the compare-and-swap refuses the second writer instead
-  const st = plainStorage(); const real = scopeOf(st); let arrived = 0; let open; const gate = new Promise((r) => { open = r; });
-  const scope = (fn, options) => real(async (mode) => fn({ ...mode, readDurable: async (k) => { const v = await mode.readDurable(k); arrived += 1; if (arrived >= 2) open(); await gate; return v; } }), options);
-  const stores = Array.from({ length: 2 }, () => storeOf(st, scope, createMemoryLocks()));
-  const preps = await Promise.all(stores.map(async (store) => ({ store, preparation: await prep(store) })));
-  const outs = await Promise.all(preps.map(({ store, preparation }) => store.commit(preparation)));
-  assert.equal(outs.filter((o) => o.ok).length, 1, 'exactly one writer wins'); assert.equal(outs.find((o) => !o.ok).code, 'changed');
-  assert.equal(JSON.parse(st.map.get(KEY)).records.length, 1);
+  // the same race through the real scope, two tabs with no shared lock: the freshness record lets exactly one of two simultaneous holds proceed (the other is refused before it reads: nothing
+  // can be overwritten); whichever succeeded is stored, whichever was refused wrote nothing
+  for (let round = 0; round < 20; round++) {
+    const st = plainStorage(); const durable = memoryBackend();
+    const stores = Array.from({ length: 2 }, () => storeOf(st, scopeOf(st, idleVault(), { coordination: coordOf(st, { backend: durable }) }), createMemoryLocks()));
+    const preps = await Promise.all(stores.map(async (store) => ({ store, preparation: await prep(store) })));
+    const outs = await Promise.all(preps.map(({ store, preparation }) => store.commit(preparation)));
+    const stored = JSON.parse(st.map.get(KEY) || '{"records":[]}').records;
+    assert.equal(stored.length, outs.filter((o) => o.ok).length, 'round ' + round + ': exactly the acknowledged saves are stored');
+    for (const o of outs.filter((x) => !x.ok)) assert.ok(['unreadable', 'write-refused', 'changed', 'busy', 'unconfirmed', 'not-fresh'].includes(o.code), 'a refusal, never a loss: ' + JSON.stringify(o));
+  }
 });
 
 test('concurrency: 20 repeats over the real vault write mode with lost replies and rejected appends keep every invariant', async () => {

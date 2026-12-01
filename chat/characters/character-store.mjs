@@ -41,7 +41,7 @@
 //   outcome: { ok: true, ... } | { ok: false, code, message }
 //   prepare input may carry sourceKind: 'file' (default) | 'catalogue' | 'peer' (provenance only; chat/characters/intake-port.mjs)
 //   code: source | unsupported | read-only | busy | unreadable | malformed | newer | too-large | write-failed | write-refused | changed | stale | gone | scope-changed |
-//         unknown-preparation | verification-failed | crypto-unavailable | id-collision | purpose | target | no-package | no-durable-scope | unconfirmed
+//         unknown-preparation | verification-failed | crypto-unavailable | id-collision | purpose | target | no-package | no-durable-scope | unconfirmed | not-fresh | no-freshness
 
 import { decodeBytes, checkSourceBounds } from './character-package.mjs';
 import { reviewIntake, INTAKE_SOURCES } from './intake-port.mjs';
@@ -68,6 +68,8 @@ const MESSAGES = {
   'fence-moved': 'The vault or the chat session changed before this was saved, so nothing was changed.',
   'no-durable-scope': 'Saving characters is not available here yet: this page has no way to confirm that a save really reached storage, so nothing was changed.',
   unconfirmed: 'This could not be confirmed: the character may or may not have been saved. Check your characters, or try the same save again; it will not be saved twice.',
+  'not-fresh': 'Your changes weren’t saved. This tab couldn’t confirm it has the latest saved characters. Try again in a few seconds.',
+  'no-freshness': 'Your changes weren’t saved. The app couldn’t confirm it has the latest saved characters.',
   changed: 'The saved characters changed while this was being saved, so the result could not be confirmed. Check your characters and try again.',
 };
 const HASH = /^sha256:[a-f0-9]{64}$/;
@@ -81,6 +83,10 @@ const fenceOk = (fence) => fence === undefined || fence === null || typeof fence
 const isVersion = (v) => Number.isSafeInteger(v) && v >= 1;
 // A write scope that threw one of these refused BEFORE anything was appended (the vault write mode checks them first), so nothing was changed.
 const REFUSED_BEFORE_WRITE = new Set(['session-changed', 'adapter-changed', 'lease-changed', 'no-exclusive', 'read-only', 'blocked', 'held', 'authority', 'not-vaulted', 'no-session', 'no-store', 'no-adapter']);
+// T1666: why the write scope could not prove its view of the stored characters fresh (nothing was written). `not-fresh` = try again; `no-freshness` = this browser cannot prove it at all.
+const NOT_FRESH = new Set(['stale-view', 'recovery-unproven', 'coordination-conflict', 'recover-failed']);
+const NO_FRESHNESS = new Set(['no-coordination', 'coordination-unavailable', 'coordination-newer', 'coordination-malformed', 'coordination-absent-journal', 'exhausted']);
+const freshnessFailure = (code) => (NOT_FRESH.has(code) ? fail('not-fresh', MESSAGES['not-fresh']) : NO_FRESHNESS.has(code) ? fail('no-freshness', MESSAGES['no-freshness']) : null);
 // Private to this module: only createTemporaryCharacterStore can mark a store as the per-chat memory-only one. A caller's storage that merely says `memoryOnly` is persistent.
 const TEMPORARY_PATH = Symbol('temporary-character-store');
 
@@ -247,7 +253,7 @@ export function createCharacterStore({ storage, locks = globalThis.navigator?.lo
     const blocked = writeBlock(); if (blocked) return blocked;
     if (fenced(fence)) return fail('scope-changed', MESSAGES['fence-moved']);
     let got;
-    try { got = await mode.readDurable([key]); } catch (error) { return REFUSED_BEFORE_WRITE.has(error?.code) ? fail('write-refused', MESSAGES['write-refused']) : fail('unreadable', MESSAGES.unreadable); }
+    try { got = await mode.readDurable([key]); } catch (error) { const fresh = freshnessFailure(error?.code); if (fresh) return fresh; return REFUSED_BEFORE_WRITE.has(error?.code) ? fail('write-refused', MESSAGES['write-refused']) : fail('unreadable', MESSAGES.unreadable); }
     if (!got || typeof got !== 'object' || !Object.hasOwn(got, key)) return fail('unreadable', MESSAGES.unreadable);
     const afterRead = writeBlock() || (fenced(fence) ? fail('scope-changed', MESSAGES['fence-moved']) : null); if (afterRead) return afterRead;
     const current = parseRaw(got[key]); if (!current.ok) return current;
@@ -261,7 +267,7 @@ export function createCharacterStore({ storage, locks = globalThis.navigator?.lo
     // Once the put has begun, anything but an explicit `not-written` receipt may have written: a thrown refusal is NOT taken as proof that nothing was appended.
     catch { return fail('unconfirmed', MESSAGES.unconfirmed, { unconfirmed: true }); }
     // Only an explicit not-written receipt proves nothing was appended.
-    if (receipt?.status === 'not-written') { track.attempted = false; return receipt.reason === 'write-failed' ? fail('write-failed', MESSAGES['write-failed']) : fail('write-refused', MESSAGES['write-refused']); }
+    if (receipt?.status === 'not-written') { track.attempted = false; const fresh = freshnessFailure(receipt.reason); if (fresh) return fresh; return receipt.reason === 'write-failed' ? fail('write-failed', MESSAGES['write-failed']) : fail('write-refused', MESSAGES['write-refused']); }
     if (receipt?.status === 'committed' && receipt.observed === text && (receipt.operationId === undefined || receipt.operationId === operationId)) {
       // The write is durable, but the caller's own session may have moved while the receipt came back: that is not a success this caller may publish. Retrying reconciles.
       if (fenced(fence) || writeBlock()) return fail('unconfirmed', MESSAGES.unconfirmed, { unconfirmed: true });
