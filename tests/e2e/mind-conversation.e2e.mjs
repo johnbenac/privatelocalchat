@@ -295,6 +295,35 @@ try {
   console.log('MARK AT 200 PERCENT TEXT, 390 px wide: ' + JSON.stringify(wrap));
   assert(wrap.markerRight <= wrap.boxRight + 1 && wrap.scrollW <= wrap.clientW + 1 && wrap.logOverflow <= 1 && wrap.docOverflow <= 1, 'at 200 percent text the mark wraps inside its message and nothing scrolls sideways: ' + JSON.stringify(wrap));
   assert(wrap.lines >= 2, 'it really wrapped onto more than one line: ' + JSON.stringify(wrap));
+  // T1662: at 200 percent text (the root font-size set to 200 percent: this emulates large text, not the browser's own text zoom) the screen must stay usable on a phone in BOTH themes: the header stacks and never
+  // clips the Connection button, the conversation log keeps at least 40 percent of the viewport (the screen scrolls instead of squeezing it), the page never scrolls sideways, and the reply-ending mark is not heavier than her words
+  const LAYOUT = {};
+  for (const width of [320, 390]) for (const theme of ['light', 'dark']) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate((th) => { document.documentElement.dataset.theme = th; document.documentElement.style.fontSize = '200%'; }, theme);
+    await sleep(350);
+    LAYOUT[`${width}-${theme}`] = await page.evaluate(() => {
+      const box = (e) => { const b = e.getBoundingClientRect(); return { left: Math.round(b.left), right: Math.round(b.right), top: Math.round(b.top), bottom: Math.round(b.bottom), h: Math.round(b.height) }; };
+      const conn = document.getElementById('mindConnection'); const head = document.querySelector('#mindScreen .mind-head'); const log = document.getElementById('mindLog');
+      const mark = document.querySelector('#mindLog .mind-msg.mind[data-marker="interrupted"] .mind-marker'); const words = document.querySelector('#mindLog .mind-msg.mind[data-marker="interrupted"] .mind-text');
+      const titles = document.querySelector('#mindScreen .mind-titles');
+      return { vw: innerWidth, vh: innerHeight, conn: box(conn), head: box(head), titles: box(titles), log: box(log), screen: box(document.getElementById('mindScreen')), composer: box(document.getElementById('mindComposer')),
+        docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, connBesideTitles: conn.getBoundingClientRect().top < titles.getBoundingClientRect().bottom - 1,
+        markWeight: Number(getComputedStyle(mark).fontWeight), wordsWeight: Number(getComputedStyle(words).fontWeight) };
+    });
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; delete document.documentElement.dataset.theme; });
+  await page.setViewportSize(vp);
+  console.log('LAYOUT AT 200 PERCENT TEXT (root font-size 200 percent, 800 px high): ' + JSON.stringify(LAYOUT));
+  for (const [key, m] of Object.entries(LAYOUT)) {
+    assert(m.docOverflow <= 1, `${key}: the page does not scroll sideways: ${JSON.stringify(m)}`);
+    assert(m.conn.left >= 0 && m.conn.right <= m.vw, `${key}: the Connection button is wholly inside the viewport (right ${m.conn.right} of ${m.vw}): ${JSON.stringify(m.conn)}`);
+    assert(!m.connBesideTitles, `${key}: the Connection button sits below the title lines, never beside them: ${JSON.stringify(m)}`);
+    assert(m.conn.right - m.conn.left >= m.vw * 0.6, `${key}: on a phone at large text the Connection button is wide, not a small corner button: ${m.conn.right - m.conn.left} px of ${m.vw}`);
+    assert(m.log.h >= m.vh * 0.4 - 1, `${key}: the conversation log keeps at least 40 percent of the viewport (${m.log.h} px of ${m.vh}): ${JSON.stringify(m.log)}`);
+    assert(m.head.h <= m.vh * 0.5, `${key}: the header takes at most half of the viewport (measured 372 px at 320 and 286 px at 390 of 800; it was 445 before T1662) (${m.head.h} px of ${m.vh})`);
+    assert(m.markWeight <= 500 && m.markWeight >= m.wordsWeight, `${key}: the reply-ending mark is not heavier than 500 (${m.markWeight}) so her words stay the main thing (words ${m.wordsWeight})`);
+  }
   const whole = page.locator('#mindLog .mind-msg.mind', { has: page.locator('.mind-text', { hasText: 'A cup, I think.' }) });
   assert(await whole.getAttribute('data-marker') === '' && !(await whole.locator('.mind-marker').isVisible()), 'a reply that came through whole carries no mark');
   assert(!(await page.locator('#mindLog .mind-msg.mind', { has: page.locator('.mind-text', { hasText: 'ZEBRA-reply from the host' }) }).locator('.mind-marker').isVisible()), 'nor does the first reply of the chat');

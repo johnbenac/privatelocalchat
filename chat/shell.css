@@ -407,9 +407,13 @@ body:has(.app-dialog) #toast, body:has(.app-dialog) .toast { pointer-events: non
 .chat-area.mind-active > :not(#chatHeader):not(#mindScreen):not(h1) { display: none !important; }
 .chat-area.mind-active #chatHeader > :is(.header-tools, .header-more, .header-temp) { display: none !important; }   /* the title and the pill stay: they are filled for this chat as for any other */
 .mind-notyet { opacity: .85; font-style: italic; }
-.mind-screen { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 8px clamp(12px, 3vw, 28px) 14px; max-width: 52rem; width: 100%; margin: 0 auto; box-sizing: border-box; color: var(--color-text); }
+.mind-screen { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px; padding: 8px clamp(12px, 3vw, 28px) 14px; max-width: 52rem; width: 100%; margin: 0 auto; box-sizing: border-box; color: var(--color-text); }
 .mind-screen[hidden] { display: none !important; }
-.mind-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.mind-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.mind-titles { flex: 1 1 14rem; min-width: 0; }
+.mind-head > .mind-btn { flex: 0 1 auto; max-width: 100%; }
+/* a phone, or large text on a narrow screen: the name, then the fixed sentence at full width, then the Connection button full width below: never beside them, never clipped (T1662) */
+@media (max-width: 40rem) { .mind-head { flex-direction: column; align-items: stretch; } .mind-titles { flex: 0 0 auto; } .mind-head > .mind-btn { width: 100%; } }   /* in a column the 14rem basis would be a HEIGHT (448 px at 200 percent text): size the titles by their content */
 .mind-title { margin: 0; font-size: 1.35rem; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
 .mind-reach { margin: 2px 0 0; color: var(--color-muted-text); font-size: .9rem; }
 .mind-btn { font: inherit; min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--color-border-strong, #8896a8); background: transparent; color: inherit; cursor: pointer; }
@@ -437,7 +441,7 @@ body:has(.app-dialog) #toast, body:has(.app-dialog) .toast { pointer-events: non
 .mind-shape[data-shape="slash"]::after, .mind-shape[data-shape="cross"]::after { content: ""; position: absolute; left: 50%; top: -3px; width: 2px; height: 18px; background: currentColor; transform: translateX(-1px) rotate(45deg); }
 .mind-shape[data-shape="cross"]::before { content: ""; position: absolute; left: 50%; top: -3px; width: 2px; height: 18px; background: currentColor; transform: translateX(-1px) rotate(-45deg); }
 .mind-shape[data-shape="hatched"] { background: repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 5px); }
-.mind-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px; overscroll-behavior: contain; }
+.mind-log { flex: 1 1 auto; min-height: 40vh; min-height: 40svh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px; overscroll-behavior: contain; }
 .mind-msg { max-width: min(85%, 40rem); padding: 8px 12px; border-radius: 14px; border: 1px solid var(--color-border, #ddd); background: var(--color-surface, #fff); overflow-wrap: anywhere; }
 .mind-msg.person { align-self: flex-end; background: var(--plc-accent-tint, #e8f0fb); }
 .mind-msg.mind { align-self: flex-start; }
@@ -447,7 +451,7 @@ body:has(.app-dialog) #toast, body:has(.app-dialog) .toast { pointer-events: non
 .mind-msg[data-marker="unknown"] { position: relative; padding-left: 24px; border: 2px solid var(--plc-warning, #8a5300); }
 .mind-msg[data-marker="unknown"]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 14px; border-radius: 12px 0 0 12px; border-right: 2px solid var(--plc-warning, #8a5300); background: repeating-linear-gradient(135deg, var(--plc-warning, #8a5300) 0 2px, transparent 2px 6px); }
 .mind-msg[data-marker="refused"], .mind-msg[data-marker="not-sent"] { border: 2px solid var(--plc-danger, #b3261e); }
-.mind-marker { margin: 6px 0 0; font-size: 1rem; font-weight: 600; background: var(--color-surface, #fff); padding: 2px 4px; border-radius: 6px; }
+.mind-marker { margin: 6px 0 0; font-size: 1rem; font-weight: 400; background: var(--color-surface, #fff); padding: 2px 4px; border-radius: 6px; }
 .mind-marker-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .mind-receipt { margin: 4px 0 0; display: flex; align-items: center; gap: 8px; font-size: .8rem; color: var(--color-muted-text); }
 .mind-receipt[data-loud="1"] { color: var(--plc-warning, #8a5300); font-weight: 600; }
