@@ -15,7 +15,7 @@ const failureText = result => {
     case 'feed-not-approved': return 'This approval is no longer available for this recipient.';
     case 'feed-limit': return 'The saved feed limit has been reached.';
     case 'busy': return 'Feed approvals are busy. Try again in a moment.';
-    case 'vault-protected': return 'Open the vault to change feed approvals.';
+    case 'vault-protected': return 'Private report feeds are unavailable while the vault is on.';
     case 'read-only': return 'Feed approvals are read-only in this tab.';
     case 'unconfirmed': return 'The change could not be confirmed. Check the saved approvals before trying again.';
     default: return 'The change to feed approvals could not be saved.';

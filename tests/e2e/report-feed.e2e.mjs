@@ -75,9 +75,16 @@ try {
   console.log('PASS selected model is ready');
   await openSettings();
   for (const name of ['Rin', 'Sol']) {
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button =>
+      button.textContent === 'Register recipient' && !button.disabled));
     await feeds.getByLabel('New recipient name').fill(name);
     await feeds.getByRole('button', { name:'Register recipient' }).click();
-    await feeds.getByLabel('Approved recipient').locator('option').filter({hasText:name}).waitFor({state:'attached'});
+    try {
+      await feeds.getByLabel('Approved recipient').locator('option').filter({hasText:name})
+        .waitFor({state:'attached', timeout:10000});
+    } catch (error) {
+      throw new Error('Recipient registration did not reach the picker. ' + await feeds.getByRole('status').allTextContents(), {cause:error});
+    }
   }
   await feeds.getByLabel('Feed name').fill('Beacon report');
   await feeds.getByLabel('Feed address').fill(base);
