@@ -118,11 +118,19 @@ No new key, record kind or format: an older build that reads these records sees 
 
 ## Local report feed approvals
 
-The pre-UI registry exposes one report text approval per feed. It stores
+The registry exposes one report text approval per feed. It stores
 the selected endpoint, source and policy revision, mapped thread and
 speaker, eligible receivers, and an optional secret reference. It holds
 no credentials and makes no network requests. The caller must select a
 receiver explicitly and verify current grant state before transfer.
+
+In Settings, Data controls, register local receiving individuals, approve a
+report feed for the current conversation, and choose it for the next send.
+The composer uses the current on-device model. A completed feed reply enters
+the selected recipient’s durable ledger with its exact source events. The
+shared transcript and ordinary reply events carry no reply text from this
+operation. Revocation stops new reads and dispatch using that approval. Reports
+already admitted remain attributed historical records.
 
 Use `withFeed(id, callback, { expectedRevision })` after transfer to
 recheck the recorded approval revision and order short local admission
@@ -130,7 +138,8 @@ against revocation. Resolve secrets and fetch outside this callback.
 The callback receives the feed and a scoped guard. A changed revision or
 missing approval refuses before invoking the callback.
 
-The vault-disabled path confirms the durable header and a stable
+This candidate makes the feed controls unavailable while the vault is locked
+or active. The vault-disabled path confirms the durable header and a stable
 coordination record before authorizing admission. A nonempty raw registry
 without a matching record is unavailable. In particular, generic vault
 disable in this checkpoint restores the raw document but cannot prove it

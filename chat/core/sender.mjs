@@ -293,8 +293,8 @@ export function createSender(host) {
       renderThreadList();
       messagesView.renderMessages(thread);
       const result = await runReply(thread.id, { ...receiverChoice, prompt: userMessage });
-      if (receiverChoice.feedId != null && !result?.ok) {
-        showToast('The private feed reply was not saved.');
+      if (receiverChoice.feedId != null) {
+        showToast(result?.ok ? 'Reply saved for the selected recipient.' : 'The private feed reply was not saved.');
       }
     } finally { sending = false; }
   }
