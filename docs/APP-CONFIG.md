@@ -64,3 +64,9 @@ For a gated source, select **Requires an API token** when adding it, then save t
 Use **Select local model files** or **Select a model folder** to supply the files for an existing pinned language-model profile. Select that model and choose **Install selected files** to verify and install the local bytes. A folder must contain every requested file that is missing from the verified cache. The file selection applies to this page until cleared or reloaded. Installed files remain in the model cache.
 
 **Import private GGUF** registers one user-supplied GGUF language model for the desktop CPU/WASM profile with OPFS storage. PLC records the file size, SHA-256, and runtime dependency pins locally. Reload, then choose the model from the language-model list. The list labels it as user-supplied and unverified. A matching file can restore the installed bytes under the same model identity. To replace the registered model with different bytes, remove it first. Removing it clears the browser's copy and its registration, while preserving chats and the original file.
+
+## Identity providers
+
+The site operator may set `identityProviders` in the site's `site-config.json`. Each entry has a unique `id`, a plain-text `label`, a unique canonical HTTPS `issuer` origin, the issuer-registered `clientId`, and one to eight pinned `rootKeys`. Each root contains a unique `kid` within that issuer and canonical base64url Ed25519 and ML-DSA-65 public keys in `ed25519` and `mldsa65`. To name a separate service origin, set `endpoints.serviceOrigin` to its canonical HTTPS origin. Omit it when the issuer and service share an origin.
+
+A site build passes a nonempty list to the app in `window.SITE_CONFIG`. Neutral builds and sites with an absent, null, or empty list omit it. The list configures trust for the optional identity connection.

@@ -23,6 +23,7 @@ if(siteDir&&!existsSync(siteDir))throw new Error('The site directory does not ex
 // facts about the operator: the site's own site-config.json, or none (every value empty, which is a valid neutral configuration)
 const siteConfigPath=process.env.SITE_CONFIG_PATH?path.resolve(root,process.env.SITE_CONFIG_PATH):siteDir?path.join(siteDir,'site-config.json'):null;
 const siteConfig=siteConfigPath&&existsSync(siteConfigPath)?await loadSiteConfig(siteConfigPath):checkSiteConfig({});
+const appSiteConfig=targetInfo.target==='site'?siteConfig:{...siteConfig,identityProviders:null};
 // Where the pages of the site that serves this copy are (chat/site/site-links.mjs, docs/PLAN stage 3). SITE_JSON_PATH names the manifest: unset means ./site.json if it exists, empty means none, and a
 // path that does not exist is an error. A copy without a manifest links to none of our pages. The manifest is checked here, so a typo stops the build, and the page gets it validated.
 const siteJsonEnv=process.env.SITE_JSON_PATH;
@@ -90,7 +91,7 @@ for(const variant of Object.values(CATALOG_DATA.webllmQwen35_9b)){
 }
 let html=await readFile(path.join(out,'index.html'),'utf8');
 const appBuildScript='<script>window.APP_BUILD='+JSON.stringify(build)+';</script>';
-html=html.replace('<script src="/build-info.js"></script>',appBuildScript+siteConfigScript(siteConfig)+'<script>window.SITE_LINKS='+JSON.stringify(siteJson).replace(/</g,'\\u003c')+';</script><script>window.APP_CONFIG='+JSON.stringify(appConfigData).replace(/</g,'\\u003c')+';</script>');
+html=html.replace('<script src="/build-info.js"></script>',appBuildScript+siteConfigScript(appSiteConfig)+'<script>window.SITE_LINKS='+JSON.stringify(siteJson).replace(/</g,'\\u003c')+';</script><script>window.APP_CONFIG='+JSON.stringify(appConfigData).replace(/</g,'\\u003c')+';</script>');
 html=html.replace('href="/chat/page.css"','href="/'+releasePath+'/chat/page.css"').replace('href="/chat/chat.css"','href="/'+releasePath+'/chat/chat.css"').replace('href="/chat/brand.css"','href="/'+releasePath+'/chat/brand.css"').replace('href="/chat/shell.css"','href="/'+releasePath+'/chat/shell.css"').replace('href="/local-models.css"','href="/'+releasePath+'/local-models.css"').replace('src="/local-models.js"','src="/'+releasePath+'/local-models.js"');
 if(targetInfo.devTooling) {
  const debugRuntime=path.join('dev-tools','native-runtime');

@@ -10,6 +10,7 @@
 import {readFile, writeFile, access, mkdir, copyFile, readdir} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {Buffer} from 'node:buffer';
 
 // content/known-issues.json lives beside this script's repository, wherever the build or the sync command is run from
 const CONTENT_DIR = fileURLToPath(new URL('../content/', import.meta.url));
@@ -22,7 +23,7 @@ export const PAGES = Object.freeze([
   {name: 'privacy', title: 'Privacy', path: '/privacy/'},
   {name: 'updates', title: 'Updates', path: '/updates/'}
 ]);
-export const CONFIG_KEYS = Object.freeze(['supportEmail', 'supportOwner', 'discussionsUrl', 'discussionsOwner', 'verifiedOn', 'demo', 'hostingLogs', 'umbrella', 'modelSourcePosture']);
+export const CONFIG_KEYS = Object.freeze(['supportEmail', 'supportOwner', 'discussionsUrl', 'discussionsOwner', 'verifiedOn', 'demo', 'hostingLogs', 'umbrella', 'modelSourcePosture', 'identityProviders']);
 export const EMPTY_CONFIG = Object.freeze(Object.fromEntries(CONFIG_KEYS.map(key => [key, null])));
 
 // robots.txt: the plain "allow everything" policy with the sitemap line. A copy that names no address of its own (no `site.url` in its manifest) writes neither robots.txt nor a sitemap.
@@ -37,6 +38,48 @@ const SHORT_MONTHS = MONTHS.map(m => m.slice(0, 3));
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 export const formatDate = iso => { const [y, m, d] = iso.split('-').map(Number); return d + ' ' + MONTHS[m - 1] + ' ' + y; };
 export const rfc822 = iso => { const [y, m, d] = iso.split('-').map(Number); const date = new Date(Date.UTC(y, m - 1, d, 12)); return DAYS[date.getUTCDay()] + ', ' + String(d).padStart(2, '0') + ' ' + SHORT_MONTHS[m - 1] + ' ' + y + ' 12:00:00 GMT'; };
+
+const issuerId = /^[A-Za-z0-9][A-Za-z0-9._~:-]{0,127}$/;
+const hasOnlyKeys = (value, fields) => value && typeof value === 'object' && !Array.isArray(value)
+  && Object.keys(value).every(key => fields.includes(key));
+const isIssuerId = value => typeof value === 'string' && issuerId.test(value);
+const isHttpsOrigin = value => {
+  if (typeof value !== 'string' || value.length > 512) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.origin === value;
+  } catch { return false; }
+};
+const isPublicKey = (value, size) => {
+  if (typeof value !== 'string' || value.length !== Math.ceil(size * 4 / 3) || !/^[A-Za-z0-9_-]+$/.test(value)) return false;
+  const key = Buffer.from(value, 'base64url');
+  return key.length === size && key.toString('base64url') === value;
+};
+
+function checkIdentityProviders(providers) {
+  const fail = message => { throw new Error('Site configuration identityProviders ' + message); };
+  if (!Array.isArray(providers) || providers.length > 256) fail('must be a list of at most 256 providers or null');
+  const ids = new Set();
+  const origins = new Set();
+  for (const entry of providers) {
+    if (!hasOnlyKeys(entry, ['id', 'label', 'issuer', 'clientId', 'rootKeys', 'endpoints'])) fail('has an invalid provider entry');
+    if (!isIssuerId(entry.id) || ids.has(entry.id)) fail('needs unique provider ids');
+    if (!isIssuerId(entry.clientId)) fail('needs a clientId for every provider');
+    if (typeof entry.label !== 'string' || !entry.label.trim() || entry.label.length > 80 || /[\p{Cc}<>]/u.test(entry.label)) fail('needs a plain-text label for every provider');
+    if (!isHttpsOrigin(entry.issuer) || origins.has(entry.issuer)) fail('needs unique canonical HTTPS issuer origins');
+    if (entry.endpoints !== undefined &&
+        (!hasOnlyKeys(entry.endpoints, ['serviceOrigin']) || !isHttpsOrigin(entry.endpoints.serviceOrigin))) fail('endpoints must contain a canonical HTTPS serviceOrigin');
+    if (!Array.isArray(entry.rootKeys) || !entry.rootKeys.length || entry.rootKeys.length > 8) fail('needs 1 to 8 pinned root keys for every provider');
+    const kids = new Set();
+    for (const root of entry.rootKeys) {
+      if (!hasOnlyKeys(root, ['kid', 'ed25519', 'mldsa65']) || !isIssuerId(root.kid) || kids.has(root.kid) ||
+          !isPublicKey(root.ed25519, 32) || !isPublicKey(root.mldsa65, 1952)) fail('needs unique and valid root key entries');
+      kids.add(root.kid);
+    }
+    ids.add(entry.id);
+    origins.add(entry.issuer);
+  }
+}
 
 /** Reads and checks the release configuration. Unknown keys and malformed values are errors, never guesses. */
 export async function loadSiteConfig(file = 'site-config.json') {
@@ -68,11 +111,12 @@ export function checkSiteConfig(raw) {
     let url; try { url = new URL(u.url); } catch { /* reported below */ }
     if (!url || url.protocol !== 'https:' || url.username || url.password) throw new Error('Site configuration umbrella.url must be an https address');
   }
+  if (config.identityProviders !== null) checkIdentityProviders(config.identityProviders);
   return config;
 }
 
 /** The part of the configuration the running app may read (window.SITE_CONFIG). */
-export const clientConfig = config => ({supportEmail: config.supportEmail, supportOwner: config.supportOwner, discussionsUrl: config.discussionsUrl, ...(config.modelSourcePosture ? {modelSourcePosture: config.modelSourcePosture} : {})});
+export const clientConfig = config => ({supportEmail: config.supportEmail, supportOwner: config.supportOwner, discussionsUrl: config.discussionsUrl, ...(config.modelSourcePosture ? {modelSourcePosture: config.modelSourcePosture} : {}), ...(config.identityProviders?.length ? {identityProviders: config.identityProviders} : {})});
 /** A script element carrying it. "<" is escaped so the value can never end the element early. */
 export const siteConfigScript = config => '<script>window.SITE_CONFIG=' + JSON.stringify(clientConfig(config)).replace(/</g, '\\u003c') + ';</script>';
 
