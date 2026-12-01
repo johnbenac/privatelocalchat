@@ -79,12 +79,13 @@ export function createFeedRegistryCoordination(storage, idb = globalThis.indexed
 export function createFeedRegistryStore({
   storage, vault, locks = globalThis.navigator?.locks,
   coordination = createFeedRegistryCoordination(storage),
-  vaultAdapter = createIndexedDbAdapter(), withWriteMode = encryptedWriteMode, waitMs = 10000,
+  vaultAdapter = createIndexedDbAdapter(), withWriteMode = encryptedWriteMode, waitMs = 10000, allowProtected = true,
 } = {}) {
   const key = FEED_REGISTRY_KEY;
   const writeScope = createSingleKeyWriteScope({ storage, vault, withWriteMode, key, feature: LOCK, coordination });
 
   function access(encrypted) {
+    if (encrypted && !allowProtected) return 'vault-protected';
     if (!vault || (encrypted
       ? vault.active !== true || storage !== vault.local
       : vault.active !== false || vault.protected !== false)) return 'vault-protected';

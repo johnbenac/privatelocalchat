@@ -2,6 +2,7 @@
 // Roberta's page. It rearranges the existing controls (it moves the real elements, so their behaviour and element ids are untouched)
 // and adds the new ones. Everything is built from the registry so a place in the app is one entry.
 
+import { createReportFeedSettingsView } from "../encounters/report-feed-settings-ui.mjs";
 import { createReceiverPolicyView } from "../context/receiver-policy-ui.mjs";
 import { iconNode } from "../icons.mjs";
 import { createRegistry } from "./registry.mjs";
@@ -421,6 +422,7 @@ function buildSettings({ app, shell, registry, moved }) {
   const row = (label, desc, control) => h("div", { class: "set-row" }, h("div", { class: "set-text" }, h("div", { class: "set-label", text: label }), desc ? h("div", { class: "set-desc", text: desc }) : null), h("div", { class: "set-control" }, control));
   const btn = (text, onclick, cls = "") => h("button", { type: "button", class: "set-btn " + cls, onclick }, text);
   const sections = [];
+  let reportSettings;
   const add = (id, label, ico, keywords, build) => sections.push({ id, label, ico, keywords, build });
 
   add("general", "General", "gear", "theme appearance dark light build version microphone voice dictation", () => {
@@ -446,6 +448,11 @@ function buildSettings({ app, shell, registry, moved }) {
       row("Storage & backups", "Where chats live on this device, and how to keep them.", btn("Open", () => app.openStorage()))));
     w.append(h("div", { class: "set-moved" }, moved.backupFiles));
     if (app.receiverPolicy) { const policy = createReceiverPolicyView({ h, row, card, btn, api: app.receiverPolicy, dialogs: app.dialogs }); w.append(policy.element); w.addEventListener("shell-refresh", () => policy.refresh()); }
+    if (app.privateReport) {
+      reportSettings = createReportFeedSettingsView({ h, row, card, btn, api: app.privateReport, allowToken: true });
+      w.append(reportSettings.element);
+      w.addEventListener("shell-refresh", () => reportSettings.refresh());
+    }
     w.append(h("p", { class: "set-note", text: "Nothing is sent anywhere to train on. There is no account." }));
     return w;
   });
@@ -490,6 +497,7 @@ function buildSettings({ app, shell, registry, moved }) {
   const built = new Map();
   const stash = h("div", { hidden: true }); document.body.append(stash);
   function show(id) {
+    if (id !== "data") reportSettings?.clearToken();
     const s = sections.find((x) => x.id === id) || sections[0];
     if (!built.has(s.id)) built.set(s.id, s.build());
     for (const w of built.values()) if (w.parentNode === content) stash.append(w); // never detach: the app looks these controls up by id
@@ -512,7 +520,7 @@ function buildSettings({ app, shell, registry, moved }) {
       else content.focus({ preventScroll: true });
       if (!desktopQ.matches) app.closeSidebar();
     },
-    close() { page.hidden = true; document.body.classList.remove("settings-open"); for (const [, w] of built) stash.append(w); lastFocus?.focus?.({ preventScroll: true }); }
+    close() { reportSettings?.clearToken(); page.hidden = true; document.body.classList.remove("settings-open"); for (const [, w] of built) stash.append(w); lastFocus?.focus?.({ preventScroll: true }); }
   };
   const desktopQ = window.matchMedia("(min-width: 900px)");
   const openPanel = () => { if (desktopQ.matches) document.body.classList.remove("shell-collapsed"); else app.openSidebar(); };
