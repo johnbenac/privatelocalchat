@@ -93,13 +93,51 @@ export function createIdentityLinkStore({
     return null;
   }
 
-  function read() {
+  async function read() {
+    let timer;
     try {
-      if (!isPlain() && !isEncrypted()) return refuse('vault-protected');
-      const result = decodeIdentityLinks(storage.getItem(key));
-      return result.ok ? { ok: true, links: result.document.links.map(fieldsOf) } : result;
-    } catch {
-      return refuse('unreadable');
+      const encrypted = isEncrypted();
+      if (!encrypted && !isPlain()) return refuse('vault-protected');
+      const epoch = vault.epoch;
+      const fence = encrypted ? vault.fence?.() : null;
+      const stateChanged = () => {
+        if (encrypted ? !isEncrypted() : !isPlain()) return 'vault-protected';
+        if (fence && vault.isCurrent?.(fence) === false) return 'vault-protected';
+        return vault.epoch === epoch ? null : 'authority';
+      };
+      const readValue = () => {
+        const changed = stateChanged();
+        if (changed) return refuse(changed);
+        const raw = storage.getItem(key);
+        const after = stateChanged();
+        if (after) return refuse(after);
+        const result = decodeIdentityLinks(raw);
+        return result.ok ? { ok: true, links: result.document.links.map(fieldsOf) } : result;
+      };
+
+      // Unlocked readers use the vault's in-memory view, even without a writer
+      // lease. The plain path must check durable authority before touching bytes.
+      if (encrypted) return readValue();
+      if (!locks?.request) return refuse('unsupported');
+
+      const controller = new AbortController();
+      timer = setTimeout(() => controller.abort(), waitMs);
+      const options = { signal: controller.signal };
+      return await locks.request(VAULT_WRITER_LOCK, { ...options, mode: 'shared' }, () =>
+        withIdentityLinkFeatureLock(locks, async () => {
+          clearTimeout(timer);
+          const changed = stateChanged();
+          if (changed) return refuse(changed);
+          let header;
+          try { header = await vaultAdapter.readHeader(); }
+          catch { return refuse('vault-state-unconfirmed'); }
+          if (header !== null) return refuse('vault-protected');
+          return readValue();
+        }, options));
+    } catch (error) {
+      return refuse(error?.name === 'AbortError' ? 'busy' : 'unreadable');
+    } finally {
+      clearTimeout(timer);
     }
   }
 

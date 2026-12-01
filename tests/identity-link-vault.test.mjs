@@ -72,12 +72,30 @@ test('a committed link projects exactly into the visible mirror and survives reo
   assert.equal(r.app.snapshot().local[key], expected);
 
   await r.reopen();
-  assert.deepEqual(store.read(), { ok: true, links: [record('one')] });
+  assert.deepEqual(await store.read(), { ok: true, links: [record('one')] });
   await r.control.disable(passphrase);
   assert.equal(r.realLocal.getItem(key), expected);
   assert.equal(r.realLocal.getItem('unrelated'), 'raw value');
   assert.equal(r.realLocal.getItem(VAULT_MARKER), null);
   assert.equal(await r.adapter.readHeader(), null);
+});
+
+test('an attached read-only vault can read links until its session locks', async () => {
+  const r = await rig();
+  await r.linked().add(candidate('one'));
+  const retained = encode([record('retained')]);
+  r.realLocal.setItem(key, retained);
+  r.app.attach(r.session, { writer: false, adapter: r.adapter });
+  const reader = createIdentityLinkStore({
+    storage: r.app.local, vault: r.app, locks: null, coordination: null,
+    vaultAdapter: { async readHeader() { assert.fail('an unlocked read uses the attached session'); } }
+  });
+  assert.deepEqual(await reader.read(), { ok: true, links: [record('one')] });
+  r.session.lock();
+  assert.deepEqual(await reader.read(), { ok: false, code: 'vault-protected' });
+  r.app.detach();
+  assert.deepEqual(await reader.read(), { ok: false, code: 'vault-protected' });
+  assert.equal(r.realLocal.getItem(key), retained);
 });
 
 test('a refused encrypted append preserves the exact prior value in the mirror and disable snapshot', async () => {
@@ -327,6 +345,7 @@ test('enable blocks a second page after snapshot capture, including a peer whose
     assert.equal(locks.heldBy(VAULT_WRITER_LOCK), 'owner');
     assert.equal(locks.heldBy('plc-connections'), 'owner');
     assert.deepEqual(await store(peer, peerLocks, 'link-late', 20).add(candidate('late')), { ok: false, code: 'busy' });
+    assert.deepEqual(await store(peer, peerLocks, 'link-late', 20).read(), { ok: false, code: 'busy' });
     assert.equal(realLocal.getItem(key), before);
   } finally {
     resume.resolve();
@@ -334,9 +353,11 @@ test('enable blocks a second page after snapshot capture, including a peer whose
   await enabling;
   assert.equal(owner.local.getItem(key), before);
   assert.equal(peer.protected, false, 'the peer still sees an absent marker');
+  assert.equal(realLocal.getItem(key), before, 'the owner retained the unencrypted copy');
   await owner.lease.release();
   owner.detach();
   assert.deepEqual(await store(peer, peerLocks, 'link-late').add(candidate('late')), { ok: false, code: 'vault-protected' });
+  assert.deepEqual(await store(peer, peerLocks, 'link-late').read(), { ok: false, code: 'vault-protected' });
   const cold = await createVault({ adapter }).unlock(passphrase);
   assert.equal(cold.state.kv.get('l/' + key), before);
   cold.lock();
@@ -376,7 +397,7 @@ test('plain add, enable, encrypted add, disable and plain add survive reload wit
   await control.disable(passphrase);
   assert.equal((await links.add(candidate('after'))).status, 'linked');
   const cold = createAppStorage({ realLocal, realSession: memoryStorage() });
-  const read = store(cold, table.page('reloaded')).read();
+  const read = await store(cold, table.page('reloaded')).read();
   assert.deepEqual(read, { ok: true, links: ['before', 'encrypted', 'after'].map(record) });
 });
 
@@ -422,6 +443,53 @@ test('disable refuses an unknown encrypted identity document format before makin
   assert.equal(r.realLocal.getItem(key), null);
   assert.equal(r.realLocal.getItem(VAULT_MARKER), '1');
   assert.equal(await r.persisted(), future);
+});
+
+test('plain reads take both locks before probing the header or reading local bytes', async () => {
+  const table = createLockTable(), locks = table.page('reader');
+  const raw = encode([record('one')]);
+  const order = [];
+  const storage = { setItem() { assert.fail('read may not write'); }, getItem(name) {
+    assert.equal(name, key);
+    assert.equal(table.heldBy(VAULT_WRITER_LOCK), 'reader');
+    assert.equal(table.heldBy('plc-connections'), 'reader');
+    order.push('storage');
+    return raw;
+  }};
+  const vault = { active: false, protected: false, epoch: 1 };
+  const links = createIdentityLinkStore({
+    storage, vault, locks, coordination: null,
+    vaultAdapter: { async readHeader() {
+      assert.equal(table.heldBy(VAULT_WRITER_LOCK), 'reader');
+      assert.equal(table.heldBy('plc-connections'), 'reader');
+      order.push('header');
+      return null;
+    }}
+  });
+  assert.deepEqual(await links.read(), { ok: true, links: [record('one')] });
+  assert.deepEqual(order, ['header', 'storage']);
+  assert.equal(table.heldBy(VAULT_WRITER_LOCK), null);
+  assert.equal(table.heldBy('plc-connections'), null);
+});
+
+test('plain read refuses failed durable authority and a change in epoch without reading stored link bytes', async () => {
+  const storage = {
+    getItem() { assert.fail('guarded reads may not touch the raw copy'); },
+    setItem() { assert.fail('read may not write'); }
+  };
+  for (const code of ['vault-state-unconfirmed', 'authority', 'vault-protected']) {
+    const vault = { active: false, protected: false, epoch: 1 };
+    const links = createIdentityLinkStore({
+      storage, vault, locks: createMemoryLocks(), coordination: null,
+      vaultAdapter: { async readHeader() {
+        if (code === 'vault-state-unconfirmed') throw new Error('injected read failure');
+        if (code === 'authority') vault.epoch++;
+        if (code === 'vault-protected') vault.protected = true;
+        return null;
+      }}
+    });
+    assert.deepEqual(await links.read(), { ok: false, code });
+  }
 });
 
 test('a failing trusted vault probe refuses a plain write before touching coordination', async () => {

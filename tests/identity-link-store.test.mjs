@@ -26,7 +26,7 @@ test('add and remove preserve unknown fields and unrelated keys and never accept
   storage.setItem(key, encode([one], { future: { arbitrary: true } }));
   storage.setItem('another-feature', 'untouched value');
   const store = create({ storage, newId: () => 'link-new' });
-  assert.deepEqual(store.read(), { ok: true, links: [record('existing')] });
+  assert.deepEqual(await store.read(), { ok: true, links: [record('existing')] });
   const added = await store.add({ ...candidate('new'), name: 'discarded', assertion: 'discarded', token: 'discarded' });
   assert.deepEqual(added, { ok: true, status: 'linked', link: record('new') });
   const withAddition = encode([one, record('new')], { future: { arbitrary: true } });
@@ -53,7 +53,7 @@ test('a subject is local to its issuer, and another pair does not replace a full
   assert.equal(storage.getItem(key), encode(eight));
   await store.remove('link-s0');
   assert.equal((await store.add(candidate('s1', 'another-issuer'))).status, 'linked');
-  assert.deepEqual(store.read().links.filter(link => link.subject === 's1').map(link => link.issuer), ['issuer-1', 'another-issuer']);
+  assert.deepEqual((await store.read()).links.filter(link => link.subject === 's1').map(link => link.issuer), ['issuer-1', 'another-issuer']);
 });
 
 test('damaged, newer and oversized values are byte-identical after refusal', async () => {
@@ -69,7 +69,7 @@ test('damaged, newer and oversized values are byte-identical after refusal', asy
     const storage = createMemoryStorage();
     storage.setItem(key, raw);
     const store = create({ storage });
-    assert.deepEqual(store.read(), { ok: false, code });
+    assert.deepEqual(await store.read(), { ok: false, code });
     assert.deepEqual(await store.add(candidate('new')), { ok: false, code });
     assert.deepEqual(await store.remove('link-dup'), { ok: false, code });
     assert.equal(storage.getItem(key), raw);
@@ -90,7 +90,7 @@ test('plain storage is unavailable while protected, active, blocked or read-only
     const store = create({ storage, vault: { ...plain(), ...state } });
     assert.deepEqual(await store.add(candidate('new')), { ok: false, code });
     assert.deepEqual(await store.remove('link-saved'), { ok: false, code });
-    if (code === 'vault-protected') assert.deepEqual(store.read(), { ok: false, code });
+    if (code === 'vault-protected') assert.deepEqual(await store.read(), { ok: false, code });
     assert.equal(storage.getItem(key), raw);
   }
   const storage = createMemoryStorage();
