@@ -7,7 +7,7 @@
 //   * a message that was stored before the ledger knew it is LEGACY: it has no event, projects under its stable legacy id, and is written down (not observed, no authority)
 //     only if it is rewritten, from the stored copy read in the same lock hold;
 //   * imported conversations are legacy (their metadata grants nothing); a branch inherits the attribution of the messages it copied (lineage).
-import { ensureEncounter, recordEvent, finalizeEvent, materializeLegacy, personId, assistantId, legacyEventId, encounterId, localOccurrence, isRef, digestOf } from './records.mjs';
+import { ensureEncounter, recordEvent, finalizeEvent, materializeLegacy, addParticipant, mapHolder, personId, assistantId, mindId, legacyEventId, encounterId, localOccurrence, isRef, isId, digestOf } from './records.mjs';
 
 const str = (v, fallback = '') => (typeof v === 'string' ? v : fallback);
 const isFinal = (s) => s !== 'streaming' && s !== 'preparing';
@@ -29,13 +29,49 @@ function headFor(ledger, threadId, messageId, version) {
   return best;
 }
 
+
+// ---- a conversation with a mind (T1649) -------------------------------------------------------------------------------------------------------------
+// Her words are ordinary messages of the chat (docs/MIND-CONVERSATION.md), each carrying the occurrence she gave it (`mind.occ`: source + id). The ledger records them with the shapes it already
+// has, no new kind and no new key: she is ONE participant (kind agent, standing asserted: set up by the person, never proof), her words are EXTERNAL expressions under HER OWN occurrence (so a replay
+// or a second tab is a duplicate and nothing is written twice), her own word for how an utterance ended is kept as given (`sourceOutcome`), the person's party label and her resident id are mapped as
+// holders of the two participants, and the encounter id the handoff sends is kept in the participant's provenance note. The ledger claims nothing about DELIVERY: that is the receipts' business
+// (plc.mind.v1). individualId is the resident id the person configured: opaque, never inferred, never proof.
+const MIND_OUTCOME = { interrupted: 'interrupted', stopped: 'stopped', failed: 'failed', length: 'length' };
+const cleanLabel = (v, fallback) => { const t = typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120) : ''; return t || fallback; };
+function mindSetup(ledger, tid, mind, now, refused) {
+  const pid = mindId(tid);
+  if (!ledger.participants[pid]) {
+    const spec = { id: pid, kind: 'agent', name: cleanLabel(mind.name, 'A mind'), standing: 'asserted' };
+    if (isId(mind.resident)) spec.individualId = mind.resident;
+    if (isId(mind.encounter)) spec.note = `mind handoff encounter ${mind.encounter}`.slice(0, 200);
+    const r = addParticipant(ledger, { thread: tid }, spec, now);
+    if (!r.ok) { refused.push({ message: null, code: r.code, detail: r.message }); return null; }
+  }
+  if (isId(mind.participant)) { const h = mapHolder(ledger, personId(tid), mind.participant); if (!h.ok && h.code !== 'holder-mapped') refused.push({ message: null, code: h.code, detail: h.message }); }
+  if (isId(mind.resident)) { const h = mapHolder(ledger, pid, mind.resident); if (!h.ok && h.code !== 'holder-mapped') refused.push({ message: null, code: h.code, detail: h.message }); }
+  return { participant: pid };
+}
+/** The planned shape of one of HER messages (role assistant with mind.occ), or null for anything else (the person's words are recorded as in every conversation). */
+function mindPlanned(ledger, enc, msg, mind) {
+  const occ = msg?.mind?.occ;
+  if (msg?.role !== 'assistant' || !occ || !isId(occ.source) || !isId(occ.id)) return null;
+  const said = typeof msg.mind.status === 'string' ? msg.mind.status : '';
+  const causes = (Array.isArray(msg.mind.causes) ? msg.mind.causes : []).map((id) => enc.msgs[id]).filter(Boolean);
+  return {
+    speaker: mind.participant, expression: 'external', modality: 'text', standing: 'reported', text: typeof msg.content === 'string' ? msg.content : '',
+    occurrence: { source: occ.source, id: occ.id }, audience: { scope: 'encounter' }, outcome: MIND_OUTCOME[said] || 'received', sourceOutcome: said || undefined,
+    causes, note: msg.mind.unasked ? 'said without being asked' : undefined,
+  };
+}
+
 export function observeThread(ledger, { thread, stored = null, hints = {}, now = 0 }) {
   const refused = [];
-  if (!thread || thread.temporary || thread.mind || !isRef(thread.id)) return { refused, changed: false };   // a conversation with a mind keeps her words only as messages of the chat (docs/MIND-CONVERSATION.md): no second copy in the ledger
+  if (!thread || thread.temporary || !isRef(thread.id)) return { refused, changed: false };   // a temporary conversation records nothing; a conversation with a mind is observed through its own rules (mindRules, below)
   const tid = thread.id;
   const encResult = ensureEncounter(ledger, tid, now, hints.imported && !stored ? 'imported' : 'local');
   if (!encResult.ok) { refused.push({ message: null, code: encResult.code, detail: encResult.message }); return { refused, changed: false }; }
   const enc = encResult.encounter;
+  const mind = thread.mind && typeof thread.mind === 'object' && !Array.isArray(thread.mind) ? mindSetup(ledger, tid, thread.mind, now, refused) : null;
   if (hints.branch && !stored) {
     const srcEnc = ledger.encounters[encounterId(hints.branch.source)];
     enc.branchOf = { encounter: encounterId(hints.branch.source), at: now };
@@ -56,7 +92,7 @@ export function observeThread(ledger, { thread, stored = null, hints = {}, now =
     if (!msg || msg.notice || msg.role === 'system' || !isRef(msg.id)) continue;
     const person = msg.role === 'user';
     const old = storedMsgs.get(msg.id);
-    const planned = hints.planned?.[msg.id] || null;
+    const planned = hints.planned?.[msg.id] || (mind ? mindPlanned(ledger, enc, msg, mind) : null);
     const oldEntries = old ? entriesOf(old, person) : [];
     const entries = entriesOf(msg, person);
     for (const entry of entries) {

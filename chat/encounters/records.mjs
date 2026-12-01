@@ -90,6 +90,8 @@ const localKey = (threadId) => (READABLE.test(threadId) ? threadId : 'h:' + tupl
 export const encounterId = (threadId) => `enc:${localKey(threadId)}`;
 export const personId = (threadId) => `p:${localKey(threadId)}:person`;
 export const assistantId = (threadId) => `p:${localKey(threadId)}:assistant`;
+/** The one participant of a conversation with a MIND: derived from the thread like the two local ones, so it can never meet another conversation's participant. */
+export const mindId = (threadId) => `p:${localKey(threadId)}:mind`;
 const slot = (version) => (Number.isInteger(version) && version > 0 ? version : null);      // version null and 0 are one slot (a first answer becomes version 0 when a second is made)
 export const legacyEventId = (threadId, messageId, version = null) => `ev:legacy:${tupleDigest('plc-legacy-event', String(threadId), String(messageId), slot(version))}`;
 /** The occurrence a legacy event stands for: a stable bounded id derived from the tuple; the source handles themselves are in the event's thread/message fields. */
