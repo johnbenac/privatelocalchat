@@ -50,6 +50,25 @@ test('every format the code supports was written by some snapshot, so each can b
   }
 });
 
+test('a format-1 report feed approval survives migration without a readable copy', () => {
+  const key = 'plc.feedRegistry.v1';
+  const witness = fixtures.find(f => f.meta.formats[key] === 1 &&
+    f.plain.expected.local[key]?.feeds?.length > 0);
+  assert.ok(witness, 'capture a visibly approved report feed in a real browser');
+  const registry = JSON.parse(witness.plain.storage.local[key]);
+  assert.equal(registry.format, 1);
+  assert.deepEqual(registry, witness.plain.expected.local[key]);
+  assert.deepEqual(registry, witness.vault.expected.local[key]);
+  assert.ok(!(key in witness.vault.storage.local), 'the raw registry is absent after migration');
+  const storedVault = JSON.stringify(witness.vault.storage);
+  for (const feed of registry.feeds) {
+    assert.equal(feed.approval.kind, 'report');
+    assert.ok(!('secretRef' in feed), 'the witness needs no access token');
+    assert.ok(!storedVault.includes(feed.label), 'the feed name is encrypted at rest');
+    assert.ok(!storedVault.includes(feed.approval.sourceId), 'the approved source is encrypted at rest');
+  }
+});
+
 test(`the newest snapshot is at most ${MAX_RELEASES_BEHIND} releases behind the newest release`, () => {
   let tags=[];
   try{tags=execFileSync('git',['tag','--list','v*'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).split('\n').filter(t=>/^v\d+\.\d+\.\d+$/.test(t));}catch{/* not a git checkout */}
