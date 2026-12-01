@@ -34,7 +34,15 @@ export function deviceVerdict({ kind, env, userAgent = "", maxTouchPoints = 0, p
     if (isMobileDevice(userAgent, maxTouchPoints)) advisory.push({ code: "phone" });
     const peak = peakBytes ?? IMAGE_PEAK_NOTE.peakBytes;
     // navigator.deviceMemory is Chromium-only, rounded to a power of two and CAPPED at 8: a reading of 8 means "eight or more", so only a reading BELOW the cap says anything.
-    if (memoryBelowPeak(env?.deviceMemoryGB, peak)) advisory.push({ code: "memory-below-peak", deviceMemoryGB: env.deviceMemoryGB, peakBytes: peak });
+    const memory = env?.deviceMemoryGB;
+    if (memoryBelowPeak(memory, peak)) advisory.push({ code: "memory-below-peak", deviceMemoryGB: memory, peakBytes: peak });
+    if (memory == null || memory === DEVICE_MEMORY_CAP_GB) {
+      advisory.push({
+        code: "memory-unknown",
+        peakBytes: peak,
+        basis: peakBytes == null ? IMAGE_PEAK_NOTE.basis : "model manifest",
+      });
+    }
     return { kind, ok: true, reason: null, advisory };
   }
   // speech and embedding: WebAssembly
@@ -47,12 +55,13 @@ export function deviceVerdict({ kind, env, userAgent = "", maxTouchPoints = 0, p
  * Which reference of a non-text kind should this device use. `refs` is the preparer's list in order of preference; an installed one wins, then the host's selection, then the first.
  * `{tier, reason, advisory}`: `tier` is null when the kind cannot run here (`reason` is then the verdict's code).
  */
-export function chooseRef({ kind, refs, installed = {}, selection = null, env, userAgent = "", maxTouchPoints = 0, peakBytes = null }) {
-  const verdict = deviceVerdict({ kind, env, userAgent, maxTouchPoints, peakBytes });
+export function chooseRef({ kind, refs, installed = {}, selection = null, env, userAgent = "", maxTouchPoints = 0, peakBytes = null, peakBytesFor = () => peakBytes }) {
+  const candidates = Array.isArray(refs) ? refs : [];
+  const ready = candidates.find((ref) => installed[ref] === true);
+  const selected = candidates.includes(selection) ? selection : null;
+  const tier = ready ?? selected ?? candidates[0] ?? null;
+  const verdict = deviceVerdict({ kind, env, userAgent, maxTouchPoints, peakBytes: tier === null ? peakBytes : peakBytesFor(tier) });
   if (!verdict.ok) return { tier: null, reason: verdict.reason, advisory: verdict.advisory };
-  if (!Array.isArray(refs) || !refs.length) return { tier: null, reason: "no-reference", advisory: verdict.advisory };
-  const done = refs.find((r) => installed[r] === true);
-  if (done) return { tier: done, reason: "installed", advisory: verdict.advisory };
-  if (selection && refs.includes(selection)) return { tier: selection, reason: "selected", advisory: verdict.advisory };
-  return { tier: refs[0], reason: "device", advisory: verdict.advisory };
+  const reason = tier === null ? "no-reference" : ready !== undefined ? "installed" : selected !== null ? "selected" : "device";
+  return { tier, reason, advisory: verdict.advisory };
 }

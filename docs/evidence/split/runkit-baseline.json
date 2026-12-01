@@ -8,7 +8,7 @@
   "SOURCE_DATE_EPOCH": "0",
   "SITE_DIR": ""
  },
- "fileCount": 315,
+ "fileCount": 316,
  "files": {
   "404.html": {
    "bytes": 101,
@@ -839,8 +839,8 @@
    "sha256": "9328e1cf8f6195dd2d80b537fde24fe9af8acabb1f4e6add7c546e9be1d5179c"
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
-   "bytes": 44231,
-   "sha256": "fc92ce7f51cbbd6168f006ec12b0c0821a1dc26916a7994d13f63ef35dc8c0bd"
+   "bytes": 44386,
+   "sha256": "da428ab5579a4753d84aafdb108ebc4571054fa77321d02676da110905b573be"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4920,
@@ -935,8 +935,8 @@
    "sha256": "3e90cdae5a5bbf3db78a3aa3275bed19d9d349a81951e4eac1f3dd97f07e7c05"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/device-policy.mjs": {
-   "bytes": 4565,
-   "sha256": "b8b28c64e1d9b6315ed5a75a10315ed7257637fce77d81c010f2fddd6c88a920"
+   "bytes": 4873,
+   "sha256": "4a4c97a915ffd4ba3175cd4f686a309d0a6b4b19e4b4ff92ebaf5277c81110f1"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/download-retry.mjs": {
    "bytes": 1597,
@@ -955,8 +955,8 @@
    "sha256": "8ded06fb953434d54e92076f8f067af9c738e7184bb27c6b8a49a384d51b9989"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/file-set-installer.mjs": {
-   "bytes": 17867,
-   "sha256": "670330fe0116c9405235d00b570e421eb8fa2d00eccebc5b7b44a69e6edd81f6"
+   "bytes": 24207,
+   "sha256": "9cf60d4edbec8eae0020fff9799c09ed1b6db1375428e680da8b6d5edee92e01"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/hash-blob-chunks.mjs": {
    "bytes": 749,
@@ -989,6 +989,10 @@
   "releases/0000000000000000000000000000000000000000/runtime/providers/kokoro-session-engine.mjs": {
    "bytes": 7259,
    "sha256": "ca9c0d2a5e728da3afc61aefa6edffd31ec9e3f29adda042607fd46bb95a8167"
+  },
+  "releases/0000000000000000000000000000000000000000/runtime/providers/load-marker.mjs": {
+   "bytes": 1417,
+   "sha256": "5508d7989cc7476d7b94dab9504321d7191a0269a424519ec08c9e29cf6f7a5c"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/manifest-shipped.mjs": {
    "bytes": 5094,
@@ -1027,8 +1031,8 @@
    "sha256": "e54721e29a32ce2ffe8e54d120aa77c8b59fca3a447b052f930ab42495639289"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/prepare-device.mjs": {
-   "bytes": 20055,
-   "sha256": "edb0166bbf252cc0dc3407e40a7c0a86d96a28b228f9ac6acf8731dae42b3921"
+   "bytes": 22892,
+   "sha256": "a6a401d47abb14bb0f51bbacff0c68eb40360f6e2f88310c0668eaadb3095cfd"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/registry-core.mjs": {
    "bytes": 934,
@@ -1263,8 +1267,8 @@
    "sha256": "802e46c9e6bf5a295ed08ff9debdd12d3d5c3b6f16d898ffac0ed6a7b40b06f4"
   },
   "sw.js": {
-   "bytes": 30152,
-   "sha256": "755ca958d9a4078dffded850384237f6304ecddecb2f0b8ecfea83f19f179cee"
+   "bytes": 30239,
+   "sha256": "d2c8924830084ba86e4434135befc7dd86f40d2d545785c59e9b7626bf9aa57b"
   },
   "version.json": {
    "bytes": 170,

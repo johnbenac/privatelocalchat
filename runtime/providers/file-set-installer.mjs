@@ -7,20 +7,67 @@
 //              write(setId, name, bytes, {bytes, sha256, signal})  atomic: a reader sees the whole file or none; the installer has already checked the digest and
 //                                                  a store may check it again
 //              remove(setId, name?)                one file, or the whole set when no name is given
+//              readStream(setId, name, {signal})  optional reader-based stream of a complete file, or null
+//              openWrite(setId, name, {bytes, sha256})  optional staged writer with append(chunk, {signal}), commit(), abort()
+//                                                  only commit publishes; append must finish consuming its chunk before resolving
 //   source   where the bytes come from (a CDN base, an operator's list, a fixture): open({setId, name, offset, bytes, sha256, signal}) -> {body, offset?}, `body` an
-//            async iterable of Uint8Array. A source that cannot start at `offset` answers `offset: 0` and the file starts again; the manifest never names a place.
-//   sha256   (bytes) -> hex, one shot. Optional `hasher()` -> {update(bytes), digest()} lets a join be checked part by part without holding the whole.
+//            reader-based stream of Uint8Array (a legacy store can also use an async iterable). A source that cannot start at `offset` answers `offset: 0`.
+//   sha256   (bytes) -> hex, one shot. Both streaming store methods require `hasher()` -> {update(bytes), digest()} with synchronous update.
 // Only files the manifest places in scope "opfs" are installed: the "runtime" files are application code the host serves itself. A file is kept only after its length and SHA-256 match
 // the pin; a file that does not match is dropped and the install fails (a retry fetches it afresh). Completed files survive any interruption, and a file cut off mid-transfer
-// resumes from the bytes already received for as long as this installer lives (a reload starts that one file again). Shared state is the store: every write is of verified bytes
-// and is atomic, so two pages installing the same set at once cost a second download, never a wrong file (the recovery's lock keeps them apart in practice).
+// resumes from the invisible staged write or the legacy buffer while this installer lives (a reload starts that one file again). Only verified bytes are committed
+// atomically, so two pages installing the same set at once cost a second download, never a wrong file (the recovery's lock keeps them apart in practice).
 import { isKind } from "./device-policy.mjs";
 import { checkJoins } from "./manifest-view.mjs";
+
+// The source and store each provide a chunk holding at most this many bytes, including its backing buffer.
+// Appending must apply backpressure, so the installer has at most one body chunk outstanding.
+export const MAX_FILE_SET_CHUNK_BYTES = 8 * 1024 * 1024;
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const sourceError = (message, code) => Object.assign(new Error(message), { name: "SourceError", code });
 const aborted = () => Object.assign(new Error("Stopped."), { name: "AbortError", class: "aborted" });
 const bad = (message) => new TypeError("createFileSetHost: " + message);
+
+function fileChunk(chunk, name) {
+  if (!(chunk instanceof Uint8Array)) throw sourceError(`${name}: expected bytes`, "bad-chunk");
+  if (chunk.buffer.byteLength > MAX_FILE_SET_CHUNK_BYTES) {
+    throw sourceError(`${name}: a chunk exceeds the ${MAX_FILE_SET_CHUNK_BYTES} byte limit`, "chunk-too-large");
+  }
+  return chunk;
+}
+
+async function consumeBody(body, signal, consume, { readerOnly = false, beforeRead } = {}) {
+  const reader = body?.getReader?.();
+  const iterator = readerOnly || reader ? null : body?.[Symbol.asyncIterator]?.();
+  if (!reader && !iterator) throw sourceError("A readable byte stream is required.", "bad-stream");
+  let rejectRead;
+  const onAbort = () => rejectRead?.(aborted());
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    if (signal?.aborted) throw aborted();
+    await beforeRead?.();
+    for (;;) {
+      if (signal?.aborted) throw aborted();
+      const next = reader ? reader.read() : iterator.next();
+      // A shared pending abort promise would accumulate promise reactions for all chunks.
+      const step = await (signal ? new Promise((resolve, reject) => {
+        rejectRead = reject;
+        Promise.resolve(next).then(resolve, reject);
+        if (signal.aborted) onAbort();
+      }) : next);
+      rejectRead = null;
+      if (step.done) return;
+      await consume(step.value);
+    }
+  } catch (e) {
+    try { Promise.resolve(reader ? reader.cancel() : iterator.return?.()).catch(() => {}); } catch { /* keep the transfer error */ }
+    throw e;
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+    reader?.releaseLock();
+  }
+}
 
 /** The key under which a store keeps a set: the resource and its logical revision, never a location. */
 export const setIdOf = (manifest) => `${manifest.descriptor.resource.id}@${manifest.descriptor.resource.revision}`;
@@ -59,11 +106,15 @@ export function createFileSetHost({ kind, manifests, files, source, sha256, hash
   if (!isKind(kind) || kind === "text") throw bad("kind must be speech, image or embedding (text uses the model host)");
   if (!manifests || typeof manifests !== "object" || !Object.keys(manifests).length) throw bad("manifests: an object of reference -> manifest is required");
   for (const op of ["list", "read", "write", "remove"]) if (typeof files?.[op] !== "function") throw bad(`files.${op} is required (there is no default store)`);
+  const streaming = files.openWrite !== undefined || files.readStream !== undefined;
+  if (streaming && (typeof files.openWrite !== "function" || typeof files.readStream !== "function" || typeof hasher !== "function")) {
+    throw bad("streaming requires files.openWrite, files.readStream and an incremental hasher");
+  }
   if (typeof source?.open !== "function") throw bad("source.open is required (there is no default source)");
   if (typeof sha256 !== "function") throw bad("sha256 is required");
   const sets = new Map(Object.entries(manifests).map(([ref, m]) => [ref, describe(ref, m)]));
   const subscribers = new Set();
-  const partials = new Map(); // `${setId}\n${name}` -> {buffer, bytes, hash}: a file cut off mid-transfer, in one buffer of the file's size
+  const partials = new Map(); // A cut-off file holds its byte offset, hash state and staged writer (or the legacy buffer).
   let selection = sets.keys().next().value, busy = null, loadState = "unloaded", lastError = null, transfer = null, controller = null, current = null;
 
   const set = (ref) => { const s = sets.get(ref); if (!s) throw Object.assign(new RangeError(`unknown ${kind} reference ${String(ref)}`), { code: "unknown-ref" }); return s; };
@@ -86,10 +137,47 @@ export function createFileSetHost({ kind, manifests, files, source, sha256, hash
     return s;
   }
 
+  async function hashStored(s, name, limit, hash, signal) {
+    const body = await files.readStream(s.setId, name, { signal });
+    if (!body) return null;
+    let n = 0;
+    await consumeBody(body, signal, (value) => {
+      const bytes = fileChunk(value, name);
+      n += bytes.length;
+      if (n > limit) throw sourceError(`size mismatch for ${name}`, "cache-corrupt");
+      hash.update(bytes);
+    }, { readerOnly: true });
+    return n;
+  }
+
+  async function itemHolds(s, item, signal) {
+    if (!streaming) {
+      const b = await files.read(s.setId, item.name, { signal });
+      return b instanceof Uint8Array && b.length === item.bytes && await sha256(b) === item.sha256;
+    }
+    const hash = hasher();
+    let n;
+    try { n = await hashStored(s, item.name, item.bytes, hash, signal); }
+    catch (e) { if (e?.code === "cache-corrupt") return false; throw e; }
+    return n === item.bytes && await hash.digest() === item.sha256;
+  }
+
   async function joinHolds(s, j, signal) {
     const read = async (name) => { const b = await files.read(s.setId, name, { signal }); if (!(b instanceof Uint8Array)) throw sourceError(`${name} is missing`, "cache-corrupt"); return b; };
     let got;
-    if (hasher) { const h = hasher(); let n = 0; for (const p of j.parts) { const b = await read(p); n += b.length; h.update(b); } if (n !== j.bytes) throw sourceError(`size mismatch for ${j.name}: got ${n} bytes, the manifest says ${j.bytes}`, "cache-corrupt"); got = await h.digest(); }
+    if (streaming) {
+      const hash = hasher();
+      let n = 0;
+      for (const name of j.parts) {
+        const item = s.items.find((i) => i.name === name);
+        const size = await hashStored(s, name, item.bytes, hash, signal);
+        if (size !== item.bytes) throw sourceError(`size mismatch for ${name}`, "cache-corrupt");
+        n += size;
+      }
+      if (n !== j.bytes) throw sourceError(`size mismatch for ${j.name}: got ${n} bytes, the manifest says ${j.bytes}`, "cache-corrupt");
+      got = await hash.digest();
+    }
+    else if (hasher) { const h = hasher(); let n = 0; for (const p of j.parts) { const b = await read(p); n += b.length; h.update(b); } if (n !== j.bytes) throw sourceError(`size mismatch for ${j.name}: got ${n} bytes, the manifest says ${j.bytes}`, "cache-corrupt"); got = await h.digest(); }
     else { const out = new Uint8Array(j.bytes); let at = 0; for (const p of j.parts) { const b = await read(p); if (at + b.length > out.length) throw sourceError(`size mismatch for ${j.name}`, "cache-corrupt"); out.set(b, at); at += b.length; } if (at !== j.bytes) throw sourceError(`size mismatch for ${j.name}: got ${at} bytes, the manifest says ${j.bytes}`, "cache-corrupt"); got = await sha256(out); }
     if (got !== j.sha256) throw sourceError(`checksum mismatch for ${j.name}: sha256 ${got}, the manifest says ${j.sha256}`, "cache-corrupt");
   }
@@ -101,8 +189,8 @@ export function createFileSetHost({ kind, manifests, files, source, sha256, hash
         if (e?.code !== "cache-corrupt") throw e;
         const bad = [];
         for (const name of j.parts) {
-          const item = s.items.find((i) => i.name === name), b = await files.read(s.setId, name, { signal });
-          if (!(b instanceof Uint8Array) || b.length !== item.bytes || await sha256(b) !== item.sha256) { await files.remove(s.setId, name); bad.push(name); }
+          const item = s.items.find((i) => i.name === name);
+          if (!await itemHolds(s, item, signal)) { await files.remove(s.setId, name); bad.push(name); }
         }
         if (!bad.length) throw e;
         for (const name of bad) if (!s.missing.includes(name)) s.missing.push(name);
@@ -124,28 +212,87 @@ export function createFileSetHost({ kind, manifests, files, source, sha256, hash
       if (start !== 0) { partials.delete(key); throw sourceError(`${item.name}: the source started at ${start}, not ${part.bytes}`, "bad-range"); }
       part.bytes = 0; part.hash = hasher ? hasher() : null;
     }
-    const it = opened.body[Symbol.asyncIterator]();
-    let onAbort;
-    const abortion = new Promise((_, reject) => { onAbort = () => reject(aborted()); if (signal.aborted) onAbort(); else signal.addEventListener("abort", onAbort, { once: true }); });
-    abortion.catch(() => {});
-    try {
-      for (;;) {
-        const step = await Promise.race([it.next(), abortion]);
-        if (step.done) break;
-        const chunk = step.value;
-        if (!(chunk instanceof Uint8Array)) throw sourceError(`${item.name}: the source gave something other than bytes`, "bad-chunk");
-        if (part.bytes + chunk.length > item.bytes) { partials.delete(key); throw sourceError(`${item.name} is longer than the ${item.bytes} bytes the manifest says`, "size-mismatch"); }
-        part.buffer.set(chunk, part.bytes); part.hash?.update(chunk); part.bytes += chunk.length; progress(part.bytes);
-      }
-    } catch (e) {
-      Promise.resolve(it.return?.()).catch(() => {});
-      throw e;
-    } finally { signal.removeEventListener("abort", onAbort); }
+    await consumeBody(opened.body, signal, (chunk) => {
+      if (!(chunk instanceof Uint8Array)) throw sourceError(`${item.name}: the source gave something other than bytes`, "bad-chunk");
+      if (part.bytes + chunk.length > item.bytes) { partials.delete(key); throw sourceError(`${item.name} is longer than the ${item.bytes} bytes the manifest says`, "size-mismatch"); }
+      part.buffer.set(chunk, part.bytes); part.hash?.update(chunk); part.bytes += chunk.length; progress(part.bytes);
+    });
     if (part.bytes !== item.bytes) throw sourceError(`${item.name} ended after ${part.bytes} of ${item.bytes} bytes`, "truncated");
     const got = part.hash ? await part.hash.digest() : await sha256(part.buffer);
     partials.delete(key);
     if (got !== item.sha256) throw sourceError(`checksum mismatch for ${item.name}: sha256 ${got}, the manifest says ${item.sha256}`, "checksum-mismatch");
     return part.buffer;
+  }
+
+  async function discardPartial(key) {
+    const part = partials.get(key);
+    if (part?.writer) {
+      part.discarded = true;
+      await part.writer.abort();
+    }
+    partials.delete(key);
+  }
+
+  async function installStream(s, item, signal, progress) {
+    const key = `${s.setId}\n${item.name}`;
+    const meta = { bytes: item.bytes, sha256: item.sha256 };
+    const startPart = async () => {
+      const hash = hasher();
+      const writer = await files.openWrite(s.setId, item.name, meta);
+      const part = { bytes: 0, hash, writer };
+      partials.set(key, part);
+      return part;
+    };
+    let part = partials.get(key);
+    if (part?.discarded) {
+      await discardPartial(key);
+      part = null;
+    }
+    const offset = part?.bytes ?? 0;
+    const opened = await source.open({ setId: s.setId, name: item.name, offset, ...meta, signal });
+    let discard = false;
+    try {
+      await consumeBody(opened?.body, signal, async (value) => {
+        const chunk = fileChunk(value, item.name);
+        const nextBytes = part.bytes + chunk.length;
+        if (nextBytes > item.bytes) {
+          discard = true;
+          throw sourceError(`${item.name} is longer than the ${item.bytes} bytes the manifest says`, "size-mismatch");
+        }
+        discard = true;
+        part.hash.update(chunk);
+        await part.writer.append(chunk, { signal });
+        part.bytes = nextBytes;
+        discard = false;
+        progress(part.bytes);
+      }, { readerOnly: true, beforeRead: async () => {
+        const start = opened.offset ?? offset;
+        if (start !== offset && start !== 0) {
+          discard = true;
+          throw sourceError(`${item.name}: the source started at ${start}, not ${offset}`, "bad-range");
+        }
+        if (part && start !== offset) {
+          await discardPartial(key);
+          part = null;
+        }
+        part ??= await startPart();
+        if (!offset || start === 0) progress(0);
+      } });
+      if (part.bytes !== item.bytes) throw sourceError(`${item.name} ended after ${part.bytes} of ${item.bytes} bytes`, "truncated");
+      signal.throwIfAborted();
+      discard = true;
+      const got = await part.hash.digest();
+      if (got !== item.sha256) throw sourceError(`checksum mismatch for ${item.name}: sha256 ${got}, the manifest says ${item.sha256}`, "checksum-mismatch");
+      signal.throwIfAborted();
+      await part.writer.commit();
+      partials.delete(key);
+    } catch (error) {
+      // A range at EOF cannot continue an interrupted read. Retry it from the beginning.
+      if (discard || part?.bytes === item.bytes) {
+        try { await discardPartial(key); } catch { /* keep the original transfer error */ }
+      }
+      throw error;
+    }
   }
 
   const api = {
@@ -169,8 +316,7 @@ export function createFileSetHost({ kind, manifests, files, source, sha256, hash
         await listPresent(s);
         for (const item of s.items) {
           if (s.missing.includes(item.name)) continue;
-          const b = await files.read(s.setId, item.name, {});
-          if (!(b instanceof Uint8Array) || b.length !== item.bytes || await sha256(b) !== item.sha256) { await files.remove(s.setId, item.name); s.missing.push(item.name); s.ok = false; }
+          if (!await itemHolds(s, item)) { await files.remove(s.setId, item.name); s.missing.push(item.name); s.ok = false; }
         }
         if (s.ok !== false) { s.ok = s.missing.length === 0; if (s.ok) await holdJoins(s, undefined); }
       } finally { busy = null; current = null; done(); emit(); }
@@ -184,6 +330,12 @@ export function createFileSetHost({ kind, manifests, files, source, sha256, hash
       try {
         await listPresent(s);
         const missing = s.items.filter((i) => s.missing.includes(i.name));
+        if (streaming) {
+          for (const item of s.items) {
+            const key = `${s.setId}\n${item.name}`;
+            if (partials.has(key) && !s.missing.includes(item.name)) await discardPartial(key);
+          }
+        }
         let doneBytes = s.downloadBytes - missing.reduce((n, i) => n + i.bytes, 0), received = 0;
         const kept = doneBytes;
         transfer = { kind: "install", tier: ref, phase: "download", bytesDone: doneBytes, bytesTotal: s.downloadBytes, bytesKept: kept, bytesPerSecond: null, etaSeconds: null, filesDone: s.items.length - missing.length, filesTotal: s.items.length, active: [] };
@@ -192,14 +344,18 @@ export function createFileSetHost({ kind, manifests, files, source, sha256, hash
           signal.throwIfAborted();
           let before = partials.get(`${s.setId}\n${item.name}`)?.bytes ?? 0;
           const progress = (n) => {
-            received += n - before; before = n;
+            received += Math.max(0, n - before);
+            before = n;
             const secs = (now() - startedAt) / 1000, bps = secs > 0 ? received / secs : null, done = doneBytes + n;
             transfer = { ...transfer, bytesDone: done, bytesPerSecond: bps, etaSeconds: bps ? Math.max(0, (s.downloadBytes - done) / bps) : null, active: [item.name] };
             emit();
           };
-          const bytes = await fetchOne(s, item, signal, progress);
-          signal.throwIfAborted();
-          await files.write(s.setId, item.name, bytes, { bytes: item.bytes, sha256: item.sha256, signal });
+          if (streaming) await installStream(s, item, signal, progress);
+          else {
+            const bytes = await fetchOne(s, item, signal, progress);
+            signal.throwIfAborted();
+            await files.write(s.setId, item.name, bytes, { bytes: item.bytes, sha256: item.sha256, signal });
+          }
           doneBytes += item.bytes;
           transfer = { ...transfer, bytesDone: doneBytes, filesDone: transfer.filesDone + 1, active: [] };
           emit();
@@ -234,7 +390,7 @@ export function createFileSetHost({ kind, manifests, files, source, sha256, hash
       controller?.abort();
       const running = current;
       if (running) await running;
-      for (const key of [...partials.keys()]) if (key.startsWith(s.setId + "\n")) partials.delete(key);
+      for (const key of [...partials.keys()]) if (key.startsWith(s.setId + "\n")) await discardPartial(key);
       await files.remove(s.setId);
       s.ok = false; s.missing = s.items.map((i) => i.name);
       if (ref === selection) { loadState = "unloaded"; lastError = null; }
