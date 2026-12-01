@@ -378,7 +378,11 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
    * `thread`: the change belongs to a stored conversation; refused (nothing recorded) if that conversation is not stored, so a delete or Clear can never be undone by a late record.
    * fn(draft) -> { result } | { refuse, message }
    */
-  function mutateLedger(fn, { thread = null } = {}) {
+  function mutateLedger(fn, { thread = null, guard = null } = {}) {
+    const permitted = (ledger) => {
+      try { return guard === null || guard(ledger) === true; } catch { return false; }
+    };
+    const changed = () => fail('authority', 'The request changed before the report could be saved.');
     return critical(async (tx) => {
       let L = tx.read(); if (!L.ok) return L;
       if (tx.pending || L.ledger.intent) { const r = await recover(tx); if (!r.ok) return fail(r.code, r.message); L = tx.read(); if (!L.ok) return L; }
@@ -387,17 +391,20 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
         const s = tx.typed ? { ok: true, list: tx.threads } : readStored(); if (!s.ok) return s;
         if (!s.list.some((t) => t?.id === thread)) return fail('no-such-conversation', 'That conversation is not saved (it was deleted, cleared or is temporary), so nothing was recorded.');
       }
+      if (!permitted(L.ledger)) return changed();
       const draft = clone(L.ledger);
       const made = fn(draft) || {};
       if (made.refuse) return fail(made.refuse, made.message || 'Refused.', made.extra || {});
       if (JSON.stringify({ ...draft, rev: 0 }) === JSON.stringify({ ...L.ledger, rev: 0 })) return { ok: true, result: made.result, wrote: false, ledger: L.ledger };
       if (tx.typed) {
         if (draft.rev >= Number.MAX_SAFE_INTEGER) return fail('exhausted', 'The conversation records cannot be advanced further.');
-        const w = await tx.write({ ...draft, rev: draft.rev + 1 }, tx.threads);
+        const w = await tx.write({ ...draft, rev: draft.rev + 1 }, tx.threads, guard === null ? undefined : () => permitted(L.ledger));
         return w.ok ? { ...w, result: made.result, wrote: true } : w;
       }
       const begun = await tx.begin([{ [tx.key]: tx.preview(draft) }], { back: { [tx.key]: L.raw } }); if (!begun.ok) return begun;
+      if (!permitted(L.ledger)) return changed();
       const bw = await tx.beforeWrite(1); if (!bw.ok) return bw;
+      if (!permitted(L.ledger)) return changed();
       const w = tx.write(draft); if (!w.ok) return w;
       return { ok: true, result: made.result, wrote: true, ledger: w.ledger };
     });

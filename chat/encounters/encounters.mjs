@@ -224,9 +224,13 @@ export function createEncounters(host) {
     if (spec.transcript === true && temp) return bad('Messages received into a temporary chat are kept in memory only and are not drawn into it. Nothing was recorded.');
     return null;
   }
-  async function receive(spec = {}) {
+  async function receive(spec = {}, { guard = null } = {}) {
     const tref = spec.thread ?? null;
-    const display = checkDisplay(spec, tref, Boolean(tref && isTemp(tref))); if (display) return display;
+    const temporary = Boolean(tref && isTemp(tref));
+    const display = checkDisplay(spec, tref, temporary); if (display) return display;
+    if (guard !== null && (spec.transcript || temporary || typeof guard !== 'function')) {
+      return failed({ code: 'authority', message: 'A guarded report needs a durable ledger without a transcript line.' });
+    }
     if (tref && isTemp(tref)) {                                                    // temporary: memory only, never stored
       ensureEncounter(memory, tref, now());
       const r = recordEvent(memory, { ...spec, thread: tref, encounter: undefined, message: null, inTranscript: false }, now());
@@ -259,7 +263,7 @@ export function createEncounters(host) {
       if (spec.encounter && !enc) return { refuse: 'unknown-encounter', message: 'No such encounter.' };
       const x = recordEvent(l, { ...spec, encounter: spec.encounter ?? undefined, thread: tref ?? undefined, message: null, inTranscript: false }, now());
       return x.ok ? { result: x } : { refuse: x.code, message: x.message, extra: { event: x.event } };
-    }, { thread: tref });
+    }, { thread: tref, guard });
     return r.ok ? { ok: true, event: clone(r.result.event), duplicate: Boolean(r.result.duplicate) } : failed(r);
   }
 

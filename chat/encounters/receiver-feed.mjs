@@ -59,9 +59,13 @@ export function createReceiverFeed({ registry, openFeed, encounters }) {
       if (!admitted.ok || admitted.value !== true) throw failure('The selected feed changed.');
       session.pending = null;
       return {
+        revision,
         async confirm() {
           const current = await registry.withFeed(feedId, () => true, { expectedRevision: revision });
           return current.ok && current.value === true;
+        },
+        async withCurrent(run) {
+          return registry.withFeed(feedId, (_entry, { guard }) => run(guard), { expectedRevision: revision });
         }
       };
     } finally {
