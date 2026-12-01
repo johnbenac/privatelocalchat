@@ -17,10 +17,15 @@ export function createReceiverContext(host) {
       participants: Object.fromEntries(encounters.participants({ thread: thread.id }).map((p) => [p.id, p])),
       events: Object.fromEntries(encounters.events({ thread: thread.id }).map((e) => [e.id, e])),
     };
-    return composeContext({
+    const result = await composeContext({
       receiver, encounter: { id: encounterId(thread.id), msgs: shown }, ledger, thread: { id: thread.id, temporary: Boolean(thread.temporary), systemPrompt: thread.systemPrompt },
       messages: view.messages, summary: view.summary || null, documents: await documents(thread, view), design: await designs(thread, receiver), reports: await reports(thread, receiver),
       memory: memory(), preferences: prefs(), policy: policy(thread, receiver) || {}, stages,
     });
+    const feedRestricted = result.items?.some(item => {
+      const source = ledger.events[item.provenance?.eventId]?.occ?.source;
+      return source?.startsWith('connector:') || source === 'plc:scoped-receiver-reply';
+    }) ?? false;
+    return { ...result, feedRestricted };
   };
 }

@@ -182,3 +182,20 @@ test('a failed scoped write is returned without falling back to the shared reply
   assert.equal(provider.length, 0);
   assert.equal(flat(w.t.messages), before);
 });
+
+test('an ordinary named reply cannot write a shared answer from admitted feed material', async () => {
+  const w = await world();
+  const reported = await w.r.f.receive({thread:'room', speaker:'p:room:person', audience:['p:rin'],
+    expression:'external', modality:'text', standing:'reported', transcript:false, text:'PRIVATE-FEED-SENTINEL',
+    occurrence:{source:'connector:private-feed',id:'report-one'}});
+  assert.equal(reported.ok, true);
+  assert.ok(flat(await w.ask('p:rin')).includes('PRIVATE-FEED-SENTINEL'));
+  assert.ok(!flat(await w.ask('p:sol')).includes('PRIVATE-FEED-SENTINEL'));
+  provider.length = 0;
+  await w.r.sender.runReply('room', {receiver:'p:rin'});
+  assert.equal(provider.length, 0);
+  assert.ok(!flat(w.t.messages).includes('PRIVATE-FEED-SENTINEL'));
+  await w.r.sender.runReply('room', {receiver:'p:sol'});
+  assert.equal(provider.length, 1);
+  assert.ok(!flat(provider[0]).includes('PRIVATE-FEED-SENTINEL'));
+});

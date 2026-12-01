@@ -110,7 +110,7 @@ export function createSender(host) {
         generationStatus.textContent = messagesView.generatingLabel();
         if (threadId === host.currentThreadId()) messagesView.renderMessages(thread, { keepScroll: false });
       }
-      const context = await buildInferenceMessages(thread, index, mode, { receiver });
+      const context = await buildInferenceMessages(thread, index, mode, { receiver, sharedReply: true });
       let result;
       for (let attempt = 0; ; attempt++) {
         try { result = await sendToApi(context, controller.signal, onText); break; }
@@ -185,7 +185,7 @@ export function createSender(host) {
   // options.receiver: the participant id of a receiving individual OTHER than the conversation's default assistant (or the person). Then, and only then, the request is composed for that receiver
   // (chat/context/composer.mjs: filtered before anything is retrieved, summarised or projected) and the global collectors (memory, preferences, folder text, documents) are NOT asked.
   // No receiver, or the default assistant: exactly the request this function has always built.
-  async function buildInferenceMessages(thread, index, mode, { receiver = null } = {}) {
+  async function buildInferenceMessages(thread, index, mode, { receiver = null, sharedReply = false } = {}) {
     const { messagesForInference } = await import(host.moduleBase() + 'conversation-messages.mjs');
     const view = { ...thread, messages: thread.messages.slice(0, mode === 'continue' ? index + 1 : index) };
     // the answer being continued is already written: it is context, not a reply in progress
@@ -195,6 +195,9 @@ export function createSender(host) {
       if (typeof host.receiverContext !== 'function') throw Object.assign(new Error('No context composer is available, so nothing was sent for this receiver.'), { code: 'composer-unavailable' });
       const composed = await host.receiverContext({ thread, view, receiver });
       if (composed.error) throw Object.assign(new Error(composed.error.message), { code: composed.error.code });
+      if (sharedReply && composed.feedRestricted) {
+        throw new Error('Private feed material needs a reply saved for the selected recipient.');
+      }
       contextSources = composed.options.sources;
       const composedMessages = messagesForInference(composed.view, composed.options);
       if (mode === 'continue') composedMessages.push({ role: 'user', content: CONTINUE_PROMPT });
