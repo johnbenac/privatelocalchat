@@ -139,8 +139,8 @@ The callback receives the feed and a scoped guard. A changed revision or
 missing approval refuses before invoking the callback.
 
 Private report feeds are unavailable while the vault is locked or active.
-The unprotected registry requires a stable durable proof before it can
-authorize a source read. A vault transition retires that authority. Even if
-the old approval information survives migration, returning to unprotected
-storage does not grant access by itself. Explicitly approving a new source
-establishes authority for that one source and audience.
+The unprotected registry checks a stable durable proof before authorizing
+a source read. Turning encryption on retires that authority under the vault
+writer claim. Turning it off may restore saved approval information, which
+does not authorize secret resolution, source reads, or admission.
+Approving a new source establishes authority for that one source and audience.

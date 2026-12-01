@@ -20,6 +20,7 @@
 //   resolve({target,texts,order,write}) finish an interrupted op: forward to the last phase or back to the rollback pair, only through phase pairs
 const DB_NAME = 'plc-encounters-coord', STORE = 'state', RECORD = 'main';
 const fail = (code, message, extra = {}) => ({ ok: false, code, message, ...extra });
+const allowed = (guard) => { try { return guard === undefined || guard() === true; } catch { return false; } };
 const UNAVAILABLE = 'This browser could not update the record that keeps saved chats safe across tabs, so the result is not confirmed. Try again; if it keeps happening, reload the app.';
 
 export async function sha256Hex(text) {
@@ -55,12 +56,12 @@ export function idbBackend(idb = globalThis.indexedDB, { name = DB_NAME } = {}) 
     kind: 'indexedDB',
     get: () => run('readonly', (store) => { const r = store.get(RECORD); return { get: () => r.result ?? null }; }),
     clear: () => run('readwrite', (store) => { store.delete(RECORD); return { get: () => true }; }),
-    cas: (expectGen, record) => run('readwrite', (store) => {
+    cas: (expectGen, record, { guard } = {}) => run('readwrite', (store) => {
       const outcome = { applied: false };
       const read = store.get(RECORD);
       read.onsuccess = () => {
         const cur = read.result ?? null;
-        if ((cur ? cur.gen : null) === expectGen) { store.put(record, RECORD); outcome.applied = true; }
+        if ((cur ? cur.gen : null) === expectGen && allowed(guard)) { store.put(record, RECORD); outcome.applied = true; }
       };
       return { get: () => outcome.applied };
     }),
@@ -74,11 +75,11 @@ export function memoryBackend() {
   return {
     kind: 'memory-stand-in', failing, log: [],
     get: async () => { await lag(); if (failing.get) throw new Error('coordination store unavailable'); return rec ? JSON.parse(JSON.stringify(rec)) : null; },
-    cas: async function (expectGen, record) {
+    cas: async function (expectGen, record, { guard } = {}) {
       await lag();
       if (failing.cas) throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' });
       if (typeof failing.casCount === 'number') { if (failing.casCount <= 0) throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' }); failing.casCount--; }
-      if ((rec ? rec.gen : null) !== expectGen) return false;
+      if ((rec ? rec.gen : null) !== expectGen || !allowed(guard)) return false;
       rec = JSON.parse(JSON.stringify(record)); this.log.push({ gen: rec.gen, state: rec.state });
       if (failing.casAfter) throw new Error('reply lost');
       return true;
@@ -138,8 +139,8 @@ export function createCoordination({ backend, keys, read, hasIntent = () => fals
     if (!seq.every((p, i) => seq.findIndex((q) => same(p, q)) === i)) return false;
     return keys.every((k) => { const seen = new Set(); let last; for (const p of seq) { const d = p[k] ?? '-'; if (d === last) continue; if (seen.has(d)) return false; seen.add(d); last = d; } return true; });
   };
-  const safeCas = async (expect, record) => {
-    try { return (await backend.cas(expect, record)) ? { ok: true } : fail('coordination-conflict', 'The conversation coordination record was changed by another tab, so the result is not confirmed. Try again.'); }
+  const safeCas = async (expect, record, guard) => {
+    try { return (await backend.cas(expect, record, { guard })) ? { ok: true } : fail('coordination-conflict', 'The conversation coordination record was changed by another tab, so the result is not confirmed. Try again.'); }
     catch { return fail('coordination-unavailable', UNAVAILABLE); }
   };
   const rec = (state, gen, extra) => ({ v: 1, gen, state, ...extra, at: now(), doc });
@@ -280,9 +281,39 @@ export function createCoordination({ backend, keys, read, hasIntent = () => fals
     return a.ok ? { ok: true, outcome } : a;
   }
 
+  /**
+   * Stage a known restoration target while a vault transition holds the feature
+   * lock and excludes plain writers. The caller must verify the exact raw write
+   * before lifting that exclusion. Unavailable or newer records fail closed.
+   */
+  async function stageRestore(texts, guard) {
+    if (typeof guard !== "function" || !allowed(guard)) return fail("authority", "No restore authority.");
+    const previous = await backend.get();
+    if (previous && previous.v > 1) return fail("coordination-newer", "The coordination record has a newer format.");
+    if (previous && !valid(previous)) return fail("coordination-malformed", "The coordination record is unreadable.");
+    if (previous?.gen >= MAX) return fail("exhausted", "The coordination record cannot advance.");
+    const target = {};
+    for (const key of keys) {
+      if (!Object.hasOwn(texts, key) || (texts[key] !== null && typeof texts[key] !== "string")) {
+        return fail("invalid-restore", "The restoration target is incomplete.");
+      }
+      target[key] = await digestOf(key, texts[key]);
+    }
+    if (!allowed(guard)) return fail("authority", "No restore authority.");
+    const next = rec("stable", (previous?.gen ?? 0) + 1, { keys: target, last: null });
+    const receipt = await safeCas(previous?.gen ?? null, next, guard);
+    if (!receipt.ok) return receipt;
+    const stored = await backend.get();
+    if (!allowed(guard) || !stored || stored.gen !== next.gen || stored.state !== "stable" || !same(stored.keys, target)) {
+      return fail("restore-unconfirmed", "The restoration target could not be confirmed.");
+    }
+    cur = next; own = null;
+    return { ok: true };
+  }
+
   async function forget() { cur = null; try { await backend.clear?.(); return true; } catch { return false; } }
   const reset = () => { cur = null; };
   const guarded = (f) => async (...args) => { try { return await f(...args); } catch { return fail('coordination-unavailable', 'This browser could not check that saved chats are up to date (it needs a secure page with IndexedDB), so nothing was saved.'); } };
-  return { acquire: guarded(acquire), begin: guarded(begin), beforeWrite: guarded(beforeWrite), ack: guarded(ack), resolve: guarded(resolve), view, forget, reset,
+  return { acquire: guarded(acquire), begin: guarded(begin), beforeWrite: guarded(beforeWrite), ack: guarded(ack), resolve: guarded(resolve), stageRestore: guarded(stageRestore), view, forget, reset,
     openOp: () => (cur && cur.state === 'open' ? cur.op : null), kind: backend.kind || 'custom', doc, backend };
 }

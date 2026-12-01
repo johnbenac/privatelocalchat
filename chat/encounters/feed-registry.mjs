@@ -1,13 +1,13 @@
 // Local feed approvals. No network, bearer material or automatic startup.
-import { createCoordination, idbBackend } from './coordination.mjs';
+import { createCoordination, idbBackend, sha256Hex } from './coordination.mjs';
 import { isId } from './records.mjs';
 import { createIndexedDbAdapter } from '../vault/vault-db.mjs';
-import { withWriteMode as encryptedWriteMode } from '../vault/vault-store.mjs';
 import { createSingleKeyWriteScope } from '../vault/single-key-write-scope.mjs';
 
 export const FEED_REGISTRY_KEY = 'plc.feedRegistry.v1';
 const LOCK = 'plc-feed-registry';
 const WRITER_LOCK = 'plc-vault-writer';
+const RETIRED = 'retired report feed approval witness';
 const MAX_FEEDS = 32;
 const MAX_BYTES = 64 * 1024;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:~-]{0,127}$/;
@@ -71,55 +71,102 @@ export function createFeedRegistryCoordination(storage, idb = globalThis.indexed
     keys: [FEED_REGISTRY_KEY],
     read: key => storage.getItem(key),
     // A nonempty saved registry can be a stale pre-vault view after disable.
-    // Off-migration must stage a proof of the restored value before use.
+    // Retained or restored values cannot seed an approval witness.
     hasIntent: () => storage.getItem(FEED_REGISTRY_KEY) !== null,
   });
+}
+
+// Caller already owns the vault writer claim. Acquire the feature lock only
+// inside that claim. The retired digest never matches a valid document.
+export async function retireFeedRegistryAuthority({ storage, locks, idb, guard }) {
+  const coordination = createFeedRegistryCoordination(storage, idb);
+  const rawExists = storage.getItem(FEED_REGISTRY_KEY) !== null;
+  if (!guard()) return refuse('authority');
+  if (!coordination) return rawExists ? refuse('no-coordination') : { ok: true };
+  let witness;
+  try { witness = await coordination.backend.get(); }
+  catch { return refuse('coordination-unavailable'); }
+  if (!guard()) return refuse('authority');
+  if (!rawExists && witness === null) return { ok: true };
+  if (!locks?.request) return refuse('unsupported');
+  return locks.request(LOCK, {}, () => coordination.stageRestore({ [FEED_REGISTRY_KEY]: RETIRED }, guard));
+}
+
+async function witnessAllowsReapproval(witness) {
+  if (witness === null) return true;
+  if (witness?.v !== 1 || witness.state !== 'stable' || !Number.isSafeInteger(witness.gen) || witness.gen <= 0) return false;
+  const digest = witness.keys?.[FEED_REGISTRY_KEY];
+  return digest === '-' || digest === await sha256Hex(RETIRED);
 }
 
 export function createFeedRegistryStore({
   storage, vault, locks = globalThis.navigator?.locks,
   coordination = createFeedRegistryCoordination(storage),
-  vaultAdapter = createIndexedDbAdapter(), withWriteMode = encryptedWriteMode, waitMs = 10000, allowProtected = true,
+  vaultAdapter = createIndexedDbAdapter(), waitMs = 10000,
 } = {}) {
   const key = FEED_REGISTRY_KEY;
-  const writeScope = createSingleKeyWriteScope({ storage, vault, withWriteMode, key, feature: LOCK, coordination });
+  const writeScope = createSingleKeyWriteScope({ storage, vault, key, feature: LOCK, coordination });
 
-  function access(encrypted) {
-    if (encrypted && !allowProtected) return 'vault-protected';
-    if (!vault || (encrypted
-      ? vault.active !== true || storage !== vault.local
-      : vault.active !== false || vault.protected !== false)) return 'vault-protected';
-    if ((encrypted && !vault.exclusive) || vault.readOnly || vault.blocked?.includes(key)
-        || vault.held?.some(item => item.key === key)) return 'read-only';
+  function access() {
+    if (vault?.active !== false || vault.protected !== false) return 'vault-protected';
+    if (vault.readOnly || vault.blocked?.includes(key) || vault.held?.some(item => item.key === key)) return 'read-only';
     return null;
   }
 
-  async function underAuthority(run, { stable = false } = {}) {
+  async function underAuthority(run, { stable = false, retired = false } = {}) {
     if (!locks?.request) return refuse('unsupported');
     const controller = new AbortController();
     const options = { signal: controller.signal };
     const timer = setTimeout(() => controller.abort(), waitMs);
     let attempted = false;
     try {
-      const encrypted = vault?.active === true;
-      const why = access(encrypted);
+      const why = access();
       if (why) return refuse(why);
       const epoch = vault.epoch;
-      const fence = encrypted ? vault.fence?.() : null;
-      const guard = () => vault.epoch === epoch && !access(encrypted)
-        && (!fence || vault.isCurrent?.(fence) === true);
-
+      const guard = () => vault.epoch === epoch && !access();
       const withRegistry = mode => locks.request(LOCK, options, async () => {
         clearTimeout(timer);
         if (!guard()) return refuse('authority');
-        if (!encrypted) {
-          let header;
-          try { header = await vaultAdapter.readHeader(); }
-          catch { return refuse('vault-state-unconfirmed'); }
-          if (header !== null) return refuse('vault-protected');
+        let header;
+        try { header = await vaultAdapter.readHeader(); }
+        catch { return refuse('vault-state-unconfirmed'); }
+        if (header !== null) return refuse('vault-protected');
+        if (!guard()) return refuse('authority');
+        if (retired) {
+          if (!coordination) return refuse('no-coordination');
+          const witness = await coordination.backend.get();
           if (!guard()) return refuse('authority');
+          if (!await witnessAllowsReapproval(witness)) return refuse('feed-authority-present');
+          if (!guard()) return refuse('authority');
+          const raw = storage.getItem(key);
+          const state = decode(raw);
+          if (!state.ok) return state;
+          const save = async feed => {
+            const last = Math.max(state.revision, witness?.gen ?? 0);
+            if (last === Number.MAX_SAFE_INTEGER) return refuse('revision-exhausted');
+            const revision = last + 1;
+            const next = JSON.stringify({ format: 1, revision, feeds: [feed] });
+            if (!fits(next)) return refuse('too-large');
+            const same = () => guard() && storage.getItem(key) === raw;
+            // Publish a retired witness before touching unapproved bytes. A
+            // crash before the final proof leaves the row available for a new
+            // explicit reapproval, without authorizing it.
+            if (witness === null) {
+              const retired = await coordination.stageRestore({ [key]: RETIRED }, same);
+              if (!retired.ok) return refuse(retired.code || 'unconfirmed');
+            }
+            if (!same()) return refuse('authority');
+            attempted = true;
+            storage.setItem(key, next);
+            const wroteExactly = () => guard() && storage.getItem(key) === next;
+            if (!wroteExactly()) return refuse('unconfirmed');
+            const staged = await coordination.stageRestore({ [key]: next }, wroteExactly);
+            if (!staged.ok || !wroteExactly()) return refuse('unconfirmed');
+            return { ok: true, revision };
+          };
+          return run(state, { guard, save });
         }
-        if (stable && !encrypted) {
+        if (stable) {
           if (!coordination) return refuse('no-coordination');
           const proof = await coordination.acquire();
           if (!proof.ok) return refuse(proof.code || 'stale-view');
@@ -143,11 +190,6 @@ export function createFeedRegistryStore({
         };
         return run(state, { guard, save });
       });
-
-      if (encrypted) {
-        if (typeof vault.transition !== 'function') return refuse('unsupported');
-        return await vault.transition('feed-registry', () => writeScope(withRegistry, { guard }));
-      }
       return await locks.request(WRITER_LOCK, { ...options, mode: 'shared' }, () =>
         writeScope(withRegistry, { guard }));
     } catch (error) {
@@ -160,6 +202,14 @@ export function createFeedRegistryStore({
 
   return {
     read: () => underAuthority(state => state, { stable: true }),
+    readRetired: () => underAuthority(({ revision, feeds }) => ({
+      ok: true, authorizing: false, revision, feeds: feeds.map(({ secretRef, ...feed }) => feed),
+    }), { retired: true }),
+    reapprove(value) {
+      const feed = projectFeed(value);
+      if (!feed) return Promise.resolve(refuse('invalid-feed'));
+      return underAuthority((_state, { save }) => save(feed), { retired: true });
+    },
     approve(value) {
       const feed = projectFeed(value);
       if (!feed) return Promise.resolve(refuse('invalid-feed'));

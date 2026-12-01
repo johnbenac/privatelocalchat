@@ -4,6 +4,7 @@ import { createVault, VaultError, DEFAULT_ITERATIONS } from "./vault.mjs";
 import { createIndexedDbAdapter } from "./vault-db.mjs";
 import { VAULT_MARKER, parseMarker, createAndMigrate, removeVerifiedPlaintext, inspectPlaintext, reconcileRaw, plaintextRemains, restorePlaintext, claimWriter } from "./vault-store.mjs";
 import { REGISTRY_KEY, parseRegistry, findNewer } from "./data-formats.mjs";
+import { FEED_REGISTRY_KEY, retireFeedRegistryAuthority } from "../encounters/feed-registry.mjs";
 
 const changed = () => new VaultError("session-changed", "The vault was locked or replaced while this was running, so it was stopped before it changed anything more. Nothing was lost; try again.");
 const honestPartial = () => new VaultError("session-changed", "The vault enable was interrupted; some setup data may already be saved; the original unencrypted data was kept.");
@@ -13,13 +14,19 @@ const needExclusive = (app, what) => {
   if (!app.exclusive) throw new VaultError("no-exclusive", "This browser cannot guarantee that only this tab is changing the encrypted vault (no Web Locks), so " + what + " is not done here. Your saved data is untouched.");
 };
 
-export function createVaultControl({ app, adapter = null, realLocal = globalThis.localStorage, realSession = globalThis.sessionStorage, docs, events = null, reload = () => location.reload(), iterations = DEFAULT_ITERATIONS, dropDocsDb = defaultDropDocsDb, now = () => Date.now(), locks = undefined, withPlainChatSource = (run) => run(), prepareEncryptedChats = null, withTypedChatsOff = (run, options) => run() } = {}) {
+export function createVaultControl({ app, adapter = null, realLocal = globalThis.localStorage, realSession = globalThis.sessionStorage, docs, events = null, reload = () => location.reload(), iterations = DEFAULT_ITERATIONS, dropDocsDb = defaultDropDocsDb, now = () => Date.now(), locks = undefined, feedIndexedDB = globalThis.indexedDB, withPlainChatSource = (run) => run(), prepareEncryptedChats = null, withTypedChatsOff = (run, options) => run() } = {}) {
   const store = () => (adapter ||= createIndexedDbAdapter());
   // One claim attempt. A page that just gave the lock back, or a read-only page's temporary waiter request, can hold it for an instant, so a refusal is tried again a few times before it is believed.
   const claimOnce = async () => {
     let claim = await claimWriter(locks ? { locks } : {});
     for (let i = 0; i < 4 && !claim.writer && claim.supported; i++) { await new Promise((r) => setTimeout(r, 50)); claim = await claimWriter(locks ? { locks } : {}); }
     return claim;
+  };
+  const retireFeeds = async (guard) => {
+    const result = await retireFeedRegistryAuthority({
+      storage: realLocal, locks: locks ?? globalThis.navigator?.locks, idb: feedIndexedDB, guard
+    });
+    if (!result.ok) throw new VaultError(result.code, "Report feed approvals could not be suspended. Encryption was not changed.");
   };
   const marker = () => { try { return parseMarker(realLocal.getItem(VAULT_MARKER)); } catch { return {}; } };
   const writeMarker = (patch) => { try { realLocal.setItem(VAULT_MARKER, JSON.stringify({ ...marker(), ...patch })); } catch { /* the marker is an optimisation */ } };
@@ -61,6 +68,8 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
           if (!same()) throw changed();
           // The guard is the LIVE lease plus the inactive lifecycle captured at the start: it is asked where each record (header, every append, the marker) is actually written, so a stale enable stores nothing more.
           const guard = () => same() && claim.owned === true;
+          await retireFeeds(guard);
+          if (!guard()) throw changed();
           result = await withPlainChatSource(() => createAndMigrate({ passphrase, adapter: store(), realLocal, realSession, documents, iterations, autoMinutes, guard }));
           if (!same()) { try { result.session.lock(); } catch { /* the replacement owns the vault now: nothing of it is touched */ } throw honestPartial(); }
           app.attach(result.session, { writer: true, lease: claim, adapter: store() }); kept = true;
@@ -141,6 +150,13 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
         await createVault({ adapter: store() }).unlock(passphrase).then((s) => s.lock()); // throws bad-passphrase
         current();
         await app.flush(); current();
+        // Current enable has already retired any prior witness. A visible
+        // retained copy also gets retired here. Unrelated vault-off work
+        // needs no connection to the feed coordination database.
+        if (app.local.getItem(FEED_REGISTRY_KEY) !== null || realLocal.getItem(FEED_REGISTRY_KEY) !== null) {
+          await retireFeeds(() => app.isCurrent(fence) && app.lease === lease && lease?.owned && lease.supported);
+          current();
+        }
         // Typed conversation records (T542): they are written back into the plain ledger first, in one verified step (chat/encounters/encounters.mjs withTypedRecordsOff), and only that exact converted
         // state lets the rest of this action go on. Without the wrapper, or when the conversion did not happen, the hold still refuses and nothing is changed.
         const rest = async () => {

@@ -54,6 +54,14 @@ function replaceOnce(text, from, to, label) {
 export function buildModules(dir, kind = 'new') {
   const target = path.join(dir, 'chat', 'vault');
   fs.mkdirSync(target, { recursive: true });
+  if (!kind.startsWith('old')) {
+    for (const relative of ['chat/encounters/feed-registry.mjs', 'chat/encounters/records.mjs',
+      'chat/encounters/coordination.mjs', 'chat/vault/single-key-write-scope.mjs']) {
+      const copied = path.join(dir, relative);
+      fs.mkdirSync(path.dirname(copied), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, relative), copied);
+    }
+  }
   for (const file of FILES) {
     if (kind.startsWith('old') && file === 'compaction-scheduler.mjs') continue; // the old release has no scheduler (it is new in this change)
     let text = kind.startsWith('old')

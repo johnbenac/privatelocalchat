@@ -137,7 +137,38 @@ test('a restored nonempty registry cannot authorize or write while its coordinat
   assert.equal(storage.getItem(key), raw);
 });
 
-test('active vault saves persist through encrypted receipts and do not fall back while locked', async () => {
+test('interrupted reapproval leaves retained rows unauthorized and permits a new explicit attempt', async () => {
+  const storage = createMemoryStorage(), backend = memoryBackend();
+  const original = fixture('original'), selected = fixture('selected');
+  const originalRaw = JSON.stringify({ format: 1, revision: 7, feeds: [original] });
+  storage.setItem(key, originalRaw);
+  const coordination = createCoordination({
+    backend, keys: [key], read: name => storage.getItem(name), freshMs: 15,
+    hasIntent: () => storage.getItem(key) !== null,
+  });
+  const realStage = coordination.stageRestore;
+  let loseProof = true;
+  coordination.stageRestore = (rows, guard) => loseProof && rows[key].startsWith('{')
+    ? Promise.resolve({ ok: false, code: 'restore-unconfirmed' }) : realStage(rows, guard);
+  const registry = createFeedRegistryStore({ storage, vault: plain(), locks: locksFor(), vaultAdapter: noHeader, coordination });
+
+  const write = storage.setItem;
+  storage.setItem = () => {}; // stop after retirement but before raw value actually changes
+  assert.deepEqual(await registry.reapprove(selected), { ok: false, code: 'unconfirmed' });
+  assert.equal(storage.getItem(key), originalRaw);
+  storage.setItem = write;
+
+  assert.deepEqual(await registry.reapprove(selected), { ok: false, code: 'unconfirmed' });
+  assert.deepEqual((await registry.readRetired()).feeds.map(feed => feed.id), [selected.id]);
+  assert.equal((await registry.withFeed(selected.id, () => assert.fail('no proof'))).ok, false);
+  assert.equal((await registry.withFeed(original.id, () => assert.fail('no proof'))).ok, false);
+
+  loseProof = false;
+  assert.deepEqual(await registry.reapprove(selected), { ok: true, revision: 9 });
+  assert.deepEqual((await registry.read()).feeds, [selected]);
+});
+
+test('the first-release registry cannot read or write inside an active or locked vault', async () => {
   const adapter = createMemoryAdapter();
   const engine = createVault({ adapter });
   const session = await engine.create('fixture-only', { iterations: 1000 });
@@ -145,14 +176,17 @@ test('active vault saves persist through encrypted receipts and do not fall back
   const app = createAppStorage({ realLocal, realSession });
   app.attach(session, { writer: true, lease: providedLease(), adapter });
   const registry = make({ storage: app.local, vault: app, vaultAdapter: adapter });
-  assert.deepEqual(await registry.approve(fixture()), { ok: true, revision: 1 });
+  const protectedResult = { ok: false, code: 'vault-protected' };
+  for (const result of await Promise.all([
+    registry.approve(fixture()), registry.reapprove(fixture()), registry.revoke(fixture().id),
+    registry.read(), registry.readRetired(), registry.withFeed(fixture().id, () => assert.fail('protected admission')),
+  ])) assert.deepEqual(result, protectedResult);
   assert.equal(realLocal.getItem(key), null);
-  assert.deepEqual(await registry.read(), { ok: true, revision: 1, feeds: [fixture()] });
   const reloaded = await engine.unlock('fixture-only');
-  assert.deepEqual(JSON.parse(reloaded.state.kv.get('l/' + key)).feeds, [fixture()]);
+  assert.equal(reloaded.state.kv.has('l/' + key), false);
   reloaded.lock();
   session.lock();
-  assert.equal((await registry.read()).code, 'authority');
+  assert.deepEqual(await registry.read(), protectedResult);
 });
 
 test('four concurrent writers across 20 runs retain each approval and revoke in order', async () => {

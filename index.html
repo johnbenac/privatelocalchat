@@ -1029,7 +1029,7 @@
         'chat/encounters/scoped-receiver-reply.mjs', 'vendor/connector-browser-esm/contracts/connections/0.1.0-draft.4/registry.mjs',
         'vendor/connector-browser-esm/foundation/connectors/http-feed.mjs'
       ].map(file => import(moduleBase() + file)));
-      const feedRegistry = createFeedRegistryStore({ storage: appLocal, vault: vaultApp, allowProtected: false });
+      const feedRegistry = createFeedRegistryStore({ storage: appLocal, vault: vaultApp });
       const privateReports = createPrivateReportController({
         registry: feedRegistry, encounters: encounters.facade, currentThread, newId: () => crypto.randomUUID()
       });
