@@ -6,6 +6,7 @@ import path from 'node:path';
 import { chromium, firefox, webkit } from 'playwright';
 import { startServer } from '../../scripts/serve.mjs';
 import { identitySiteConfig } from '../helpers/identity-site.mjs';
+import { now, provider, signDiscovery, signHandoff, signKeySet } from '../helpers/fixture-issuer.mjs';
 
 const work = path.resolve('work');
 await mkdir(work, { recursive: true });
@@ -13,7 +14,7 @@ const scratch = await mkdtemp(path.join(work, 'identity-browser-'));
 let server, browser;
 try {
   const out = path.join(scratch, 'build');
-  const siteConfig = await identitySiteConfig(scratch);
+  const siteConfig = await identitySiteConfig(scratch, { ...provider, label: 'Identity fixture' });
   const commit = '1'.repeat(40);
   execFileSync(process.execPath, ['scripts/build.mjs'], {
     env: {
@@ -63,8 +64,19 @@ try {
     verifier: 'function', succession: 'function', handoff: 'function'
   });
   assert.equal(loaded.size, 31, 'the browser loads every module in the release-local closure');
+  const keySet = signKeySet();
+  const proof = await page.evaluate(async ({ flowUrl, data }) => {
+    const { verifyIdentityHandoff } = await import(flowUrl);
+    return verifyIdentityHandoff({ ...data, provider: window.SITE_CONFIG.identityProviders[0] });
+  }, {
+    flowUrl: origin + '/releases/' + commit + '/chat/connections/identity-flow.mjs',
+    data: { now, keySet: JSON.stringify(keySet), discovery: JSON.stringify(signDiscovery(keySet)), handoff: signHandoff() }
+  });
+  assert.deepEqual(proof.link, {
+    issuer: provider.id, subject: 'fixture-subject', linkedAt: now, via: 'handoff'
+  });
   assert.deepEqual(remote, [], 'the configured page and module load use only the loopback site');
-  console.log('PASS identity browser imports resolve on the configured local site');
+  console.log('PASS identity recognition verifies synthetic signed documents on the configured local site');
 } finally {
   if (browser) await browser.close();
   if (server) await new Promise(resolve => server.close(resolve));

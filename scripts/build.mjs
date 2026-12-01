@@ -45,7 +45,15 @@ if(configEnv&&!existsSync(overridePath))throw new Error('APP_CONFIG_OVERRIDE nam
 const readJson=async(file,what)=>{try{return JSON.parse(await readFile(file,'utf8'));}catch(error){throw new Error(what+' is not valid JSON: '+error.message);}};
 const appConfigData=buildAppConfig(await readJson(path.resolve(root,'app-config.json'),'app-config.json'),overridePath&&existsSync(overridePath)?await readJson(overridePath,'The operator configuration'):null);
 await rm(out,{recursive:true,force:true});await mkdir(out,{recursive:true});
-for(const p of ['index.html','local-models.js','local-models.css','conversation-messages.mjs','chat','runtime','brand']) await cp(p,path.join(out,p),{recursive:true,filter:(src)=>!src.endsWith(path.join('runtime','providers','production-runtime.json'))});
+const identityConfigured = Boolean(appSiteConfig.identityProviders?.length);
+const copies = ['index.html', 'local-models.js', 'local-models.css', 'conversation-messages.mjs', 'chat', 'runtime', 'brand'];
+for (const source of copies) {
+  await cp(source, path.join(out, source), {
+    recursive: true,
+    filter: src => src !== path.join('runtime', 'providers', 'production-runtime.json')
+      && (identityConfigured || src !== path.join('chat', 'connections'))
+  });
+}
 const pkg=JSON.parse(await readFile('package.json','utf8'));
 const commit=process.env.GITHUB_SHA || execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const branch=targetInfo.branch;
@@ -92,7 +100,7 @@ for(const variant of Object.values(CATALOG_DATA.webllmQwen35_9b)){
 }
 let html=await readFile(path.join(out,'index.html'),'utf8');
 const appBuildScript='<script>window.APP_BUILD='+JSON.stringify(build)+';</script>';
-const identityImportMap=appSiteConfig.identityProviders?.length?await buildIdentityAssets(path.join(out,releasePath),'/'+releasePath):'';
+const identityImportMap=identityConfigured?await buildIdentityAssets(path.join(out,releasePath),'/'+releasePath):'';
 html=html.replace('<script src="/build-info.js"></script>',identityImportMap+appBuildScript+siteConfigScript(appSiteConfig)+'<script>window.SITE_LINKS='+JSON.stringify(siteJson).replace(/</g,'\\u003c')+';</script><script>window.APP_CONFIG='+JSON.stringify(appConfigData).replace(/</g,'\\u003c')+';</script>');
 html=html.replace('href="/chat/page.css"','href="/'+releasePath+'/chat/page.css"').replace('href="/chat/chat.css"','href="/'+releasePath+'/chat/chat.css"').replace('href="/chat/brand.css"','href="/'+releasePath+'/chat/brand.css"').replace('href="/chat/shell.css"','href="/'+releasePath+'/chat/shell.css"').replace('href="/local-models.css"','href="/'+releasePath+'/local-models.css"').replace('src="/local-models.js"','src="/'+releasePath+'/local-models.js"');
 if(targetInfo.devTooling) {

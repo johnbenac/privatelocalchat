@@ -14,8 +14,8 @@ export const identityFixture = {
   endpoints: { serviceOrigin: 'https://service.example.test' }
 };
 
-export async function identitySiteConfig(dir) {
+export async function identitySiteConfig(dir, provider = identityFixture) {
   const file = path.join(dir, 'site-config.json');
-  await writeFile(file, JSON.stringify({ identityProviders: [identityFixture] }));
+  await writeFile(file, JSON.stringify({ identityProviders: [provider] }));
   return file;
 }

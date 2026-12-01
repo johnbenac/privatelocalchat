@@ -11,6 +11,7 @@ import {readFile, writeFile, access, mkdir, copyFile, readdir} from 'node:fs/pro
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Buffer} from 'node:buffer';
+import {isIdentityIssuerOrigin, isIdentityServiceOrigin} from '../chat/connections/identity-origins.mjs';
 
 // content/known-issues.json lives beside this script's repository, wherever the build or the sync command is run from
 const CONTENT_DIR = fileURLToPath(new URL('../content/', import.meta.url));
@@ -43,13 +44,6 @@ const issuerId = /^[A-Za-z0-9][A-Za-z0-9._~:-]{0,127}$/;
 const hasOnlyKeys = (value, fields) => value && typeof value === 'object' && !Array.isArray(value)
   && Object.keys(value).every(key => fields.includes(key));
 const isIssuerId = value => typeof value === 'string' && issuerId.test(value);
-const isHttpsOrigin = value => {
-  if (typeof value !== 'string' || value.length > 512) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && url.origin === value;
-  } catch { return false; }
-};
 const isPublicKey = (value, size) => {
   if (typeof value !== 'string' || value.length !== Math.ceil(size * 4 / 3) || !/^[A-Za-z0-9_-]+$/.test(value)) return false;
   const key = Buffer.from(value, 'base64url');
@@ -66,9 +60,9 @@ function checkIdentityProviders(providers) {
     if (!isIssuerId(entry.id) || ids.has(entry.id)) fail('needs unique provider ids');
     if (!isIssuerId(entry.clientId)) fail('needs a clientId for every provider');
     if (typeof entry.label !== 'string' || !entry.label.trim() || entry.label.length > 80 || /[\p{Cc}<>]/u.test(entry.label)) fail('needs a plain-text label for every provider');
-    if (!isHttpsOrigin(entry.issuer) || origins.has(entry.issuer)) fail('needs unique canonical HTTPS issuer origins');
+    if (!isIdentityIssuerOrigin(entry.issuer) || origins.has(entry.issuer)) fail('needs unique canonical HTTPS issuer origins');
     if (entry.endpoints !== undefined &&
-        (!hasOnlyKeys(entry.endpoints, ['serviceOrigin']) || !isHttpsOrigin(entry.endpoints.serviceOrigin))) fail('endpoints must contain a canonical HTTPS serviceOrigin');
+        (!hasOnlyKeys(entry.endpoints, ['serviceOrigin']) || !isIdentityServiceOrigin(entry.endpoints.serviceOrigin))) fail('endpoints must contain a canonical HTTPS serviceOrigin');
     if (!Array.isArray(entry.rootKeys) || !entry.rootKeys.length || entry.rootKeys.length > 8) fail('needs 1 to 8 pinned root keys for every provider');
     const kids = new Set();
     for (const root of entry.rootKeys) {

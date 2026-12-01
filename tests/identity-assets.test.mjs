@@ -81,6 +81,8 @@ test('a configured site ships exactly the verified identity import closure and s
     const saved = new Set(JSON.parse(/const SHELL=(\[.*?\])\.filter/s.exec(sw)[1]));
     const releaseManifest = JSON.parse(await readFile(path.join(out, release, 'release.json'), 'utf8'));
     const retained = new Map(releaseManifest.files.map(({ path, sha256 }) => [release + path, sha256]));
+    const flow = release + 'chat/connections/identity-flow.mjs';
+    assert.ok(saved.has(flow) && retained.has(flow), flow);
     for (const file of actual) {
       const digest = createHash('sha256').update(await readFile(path.join(out, file))).digest('hex');
       assert.equal(digest, pins.get(file), file);
@@ -111,7 +113,8 @@ test('neutral builds omit the identity map and packages even with a configured l
       const html = await readFile(path.join(out, 'index.html'), 'utf8');
       assert.doesNotMatch(html, /type="importmap"|identityProviders|issuer\.example\.test/);
       const manifest = JSON.parse(await readFile(path.join(out, 'releases', commit, 'release.json'), 'utf8'));
-      assert.ok(manifest.files.every(({ path }) => !path.startsWith('vendor/identity/')));
+      assert.ok(manifest.files.every(({ path }) =>
+        !path.startsWith('vendor/identity/') && !path.startsWith('chat/connections/')));
     }
   } finally {
     await rm(scratch, { recursive: true, force: true });

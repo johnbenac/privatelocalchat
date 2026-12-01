@@ -167,6 +167,32 @@ The app verifies with the vendored verifier, in this order, each step refusing w
 No assertion, token, code, verifier or name is stored. An optional display name from the assertion is shown once and not kept (question 5 in section 8 if it should be).
 **Revocation list:** none is available from the issuer yet (`revocations: []`); recorded as a limit, not hidden.
 
+
+**Pure flow checkpoint.** `chat/connections/identity-flow.mjs` accepts
+signed document text and the draft.1 client's five-field handoff result.
+It bounds each text to 32 KiB, verifies the key set before passing it to
+discovery verification, and checks the signed endpoints against the selected
+issuer and service configuration. The verification calls use zero clock skew.
+The recognition assertion must match the selected client, the exact
+recognition scope and the subject returned by the handoff. The result carries
+a minimal link candidate plus an in-memory deadline equal to the earliest
+exchange, signed assertion, signed key-set or signed discovery expiry. The candidate's store-assigned id and
+transaction belong to step 4.
+The build and flow apply the same canonical HTTPS issuer origin rules, with
+a 256-character subject limit and DNS or IPv4 endpoints. An engine without
+`String.prototype.isWellFormed` receives a capability refusal before the
+verifier is imported.
+
+The pinned verifier reports `unknown-key` for an unlisted or revoked signer.
+The pinned browser client parses the exchange body with `response.json()`
+and accepts a bearer when it has the expected format even under a
+recognition-only request. The pure flow receives the public projection after
+those operations. Resolve body-size enforcement and bearer refusal before
+calling the client from the callback. The callback also owns URL clearing and
+state and code replay checks. No callback or network path is wired by this
+checkpoint.
+
+
 ### 2.6 Linked state with the issuer unreachable
 
 "Linked" is read from the stored record alone. Nothing is fetched to show it. The page says "Connected to <provider> (as <short subject>)" and, when the cached discovery
