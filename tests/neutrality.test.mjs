@@ -23,8 +23,18 @@ function build(target) {
   const dir = mkdtempSync(path.join(root, '.tmp-neutrality-'));
   buildDirs.push(dir);
   const e = {...process.env};
-  for (const k of ['TARGET', 'SITE_DIR', 'DEPLOY_BRANCH', 'GITHUB_REF_NAME', 'SITE_JSON_PATH', 'RELEASE_VERSION']) delete e[k];
-  execFileSync('node', ['scripts/build.mjs'], {stdio: 'pipe', env: {...e, TARGET: target, GITHUB_SHA: 'a'.repeat(40), SOURCE_DATE_EPOCH: '1', BUILD_OUT_DIR: path.relative(root, dir)}});
+  for (const k of ['TARGET', 'SITE_DIR', 'DEPLOY_BRANCH', 'GITHUB_REF_NAME', 'SITE_JSON_PATH', 'SITE_CONFIG_PATH', 'RELEASE_VERSION']) delete e[k];
+  const config = path.join(scratch, 'site-config.json');
+  writeFileSync(config, JSON.stringify({
+    identityProviders: [{
+      id: 'fixture', label: 'Identity fixture', issuer: 'https://issuer.example.test',
+      clientId: 'fixture-client', rootKeys: [{
+        kid: 'fixture-root', ed25519: Buffer.alloc(32).toString('base64url'),
+        mldsa65: Buffer.alloc(1952).toString('base64url')
+      }]
+    }]
+  }));
+  execFileSync('node', ['scripts/build.mjs'], {stdio: 'pipe', env: {...e, TARGET: target, SITE_CONFIG_PATH: config, GITHUB_SHA: 'a'.repeat(40), SOURCE_DATE_EPOCH: '1', BUILD_OUT_DIR: path.relative(root, dir)}});
   return dir;
 }
 const folderWith = (name, files) => {
@@ -60,6 +70,7 @@ const problemsOf = (result) => result.problems.join('\n');
 for (const target of TARGETS) {
   test(`the ${target} output carries nothing of ours and says where it came from`, async () => {
     built[target] = build(target);
+    assert.doesNotMatch(readFileSync(path.join(built[target], 'index.html'), 'utf8'), /"identityProviders":|issuer\.example\.test/);
     // one scan per target: an exception that only the other target or a zip uses is checked together below
     const result = await plcScan({roots: [built[target]], hostCheck: false});
     assert.ok(result.files > 100, `only ${result.files} files were scanned`);

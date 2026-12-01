@@ -9,7 +9,7 @@ A build takes a site directory (`SITE_DIR`, a folder; unset means `run-kit/`, th
 ```
 <site>/
   site.json                 the site manifest: the pages that exist, and who the site is (docs/SITE-LINKS.md)
-  site-config.json          facts about the site: support address, discussion space, hosting logs, the organisation it belongs to
+  site-config.json          site facts, model source policy and optional identity provider trust
   pages/<name>/index.html   any of help, about, privacy, updates; the build makes exactly the ones that exist
   updates/entries.json      announcements ({ "entries": [...] }), needed only when there is an updates page
   CNAME                     kept for the record; nothing reads it
@@ -19,6 +19,7 @@ A build takes a site directory (`SITE_DIR`, a folder; unset means `run-kit/`, th
 What the build does with it (`scripts/build.mjs`, `scripts/public-site.mjs`):
 
 - **Pages.** Each page is a plain HTML file with region markers (`<!--plc:name-->...<!--/plc:name-->`) that the generator fills: the navigation (only pages that exist), the licence line, the known issues, the announcements, and, when `site-config.json` supplies them, the contact address, the community section and the organisation line (`umbrella`, as `{ "name", "url" }`). `node scripts/public-site.mjs sync <site>` rewrites the regions in the committed pages.
+- **Identity providers.** A site can configure a trust list with an issuer-registered client ID and pinned root public keys in `site-config.json`. The configured development and production sites use their own client IDs. App and run-kit builds omit the list. See `docs/APP-CONFIG.md`.
 - **Known issues** (`content/known-issues.json`) describe the app and belong to everyone, so they are in this repository. Announcements are the site's.
 - **The address.** The sitemap, `robots.txt` and the RSS feed are made only when the manifest has `site.url`, and the feed only when there is an updates page with entries. Without an address a copy writes none of them.
 - **The page head of the app** (canonical, Open Graph, social card, structured data), the Share entry points and the assistant's sentence about the host also come from the manifest's `site` block (`docs/APP-CONFIG.md`).

@@ -9,6 +9,7 @@ import {buildAppConfig} from '../runtime/providers/app-config.mjs';
 import {CATALOG_DATA} from '../runtime/providers/catalog-data.mjs';
 import {resolveTarget} from './targets.mjs';
 import {toPagesHeaders} from './headers.mjs';
+import {buildIdentityAssets} from './identity-assets.mjs';
 const LICENCE_FILES=['LICENSE','THIRD-PARTY-NOTICES.md'];
 // Where the source of a build is offered: the project's repository on the programme forge (the per-release archive URL is used by a release; the repository root is valid for every commit).
 const SOURCE_URL='https://forge.aiofourown.com/programme/privatelocalchat';
@@ -23,6 +24,7 @@ if(siteDir&&!existsSync(siteDir))throw new Error('The site directory does not ex
 // facts about the operator: the site's own site-config.json, or none (every value empty, which is a valid neutral configuration)
 const siteConfigPath=process.env.SITE_CONFIG_PATH?path.resolve(root,process.env.SITE_CONFIG_PATH):siteDir?path.join(siteDir,'site-config.json'):null;
 const siteConfig=siteConfigPath&&existsSync(siteConfigPath)?await loadSiteConfig(siteConfigPath):checkSiteConfig({});
+const appSiteConfig=targetInfo.target==='site'?siteConfig:{...siteConfig,identityProviders:null};
 // Where the pages of the site that serves this copy are (chat/site/site-links.mjs, docs/PLAN stage 3). SITE_JSON_PATH names the manifest: unset means ./site.json if it exists, empty means none, and a
 // path that does not exist is an error. A copy without a manifest links to none of our pages. The manifest is checked here, so a typo stops the build, and the page gets it validated.
 const siteJsonEnv=process.env.SITE_JSON_PATH;
@@ -43,7 +45,17 @@ if(configEnv&&!existsSync(overridePath))throw new Error('APP_CONFIG_OVERRIDE nam
 const readJson=async(file,what)=>{try{return JSON.parse(await readFile(file,'utf8'));}catch(error){throw new Error(what+' is not valid JSON: '+error.message);}};
 const appConfigData=buildAppConfig(await readJson(path.resolve(root,'app-config.json'),'app-config.json'),overridePath&&existsSync(overridePath)?await readJson(overridePath,'The operator configuration'):null);
 await rm(out,{recursive:true,force:true});await mkdir(out,{recursive:true});
-for(const p of ['index.html','local-models.js','local-models.css','conversation-messages.mjs','chat','runtime','brand']) await cp(p,path.join(out,p),{recursive:true,filter:(src)=>!src.endsWith(path.join('runtime','providers','production-runtime.json'))});
+const identityConfigured = Boolean(appSiteConfig.identityProviders?.length);
+const identityFlowFiles = new Set(['identity-flow.mjs', 'identity-origins.mjs']
+  .map(file => path.join('chat', 'connections', file)));
+const copies = ['index.html', 'local-models.js', 'local-models.css', 'conversation-messages.mjs', 'chat', 'runtime', 'brand'];
+for (const source of copies) {
+  await cp(source, path.join(out, source), {
+    recursive: true,
+    filter: src => src !== path.join('runtime', 'providers', 'production-runtime.json')
+      && (identityConfigured || !identityFlowFiles.has(src))
+  });
+}
 const pkg=JSON.parse(await readFile('package.json','utf8'));
 const commit=process.env.GITHUB_SHA || execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const branch=targetInfo.branch;
@@ -90,7 +102,8 @@ for(const variant of Object.values(CATALOG_DATA.webllmQwen35_9b)){
 }
 let html=await readFile(path.join(out,'index.html'),'utf8');
 const appBuildScript='<script>window.APP_BUILD='+JSON.stringify(build)+';</script>';
-html=html.replace('<script src="/build-info.js"></script>',appBuildScript+siteConfigScript(siteConfig)+'<script>window.SITE_LINKS='+JSON.stringify(siteJson).replace(/</g,'\\u003c')+';</script><script>window.APP_CONFIG='+JSON.stringify(appConfigData).replace(/</g,'\\u003c')+';</script>');
+const identityImportMap=identityConfigured?await buildIdentityAssets(path.join(out,releasePath),'/'+releasePath):'';
+html=html.replace('<script src="/build-info.js"></script>',identityImportMap+appBuildScript+siteConfigScript(appSiteConfig)+'<script>window.SITE_LINKS='+JSON.stringify(siteJson).replace(/</g,'\\u003c')+';</script><script>window.APP_CONFIG='+JSON.stringify(appConfigData).replace(/</g,'\\u003c')+';</script>');
 html=html.replace('href="/chat/page.css"','href="/'+releasePath+'/chat/page.css"').replace('href="/chat/chat.css"','href="/'+releasePath+'/chat/chat.css"').replace('href="/chat/brand.css"','href="/'+releasePath+'/chat/brand.css"').replace('href="/chat/shell.css"','href="/'+releasePath+'/chat/shell.css"').replace('href="/local-models.css"','href="/'+releasePath+'/local-models.css"').replace('src="/local-models.js"','src="/'+releasePath+'/local-models.js"');
 if(targetInfo.devTooling) {
  const debugRuntime=path.join('dev-tools','native-runtime');
