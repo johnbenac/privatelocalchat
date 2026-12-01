@@ -57,12 +57,13 @@ export function createSingleKeyWriteScope({ storage, vault, withWriteMode, key, 
         }
         return out;
       },
-      async putKV(k, expectedRaw, nextRaw, { operationId } = {}) {
+      async putKV(k, expectedRaw, nextRaw, { operationId, beforeCommit } = {}) {
         k = String(k);
         const base = { key: k, operationId };
         const why = forbidden();
         if (why) return { status: 'not-written', reason: why, ...base, observed: null };
         if (!allowed()) return { status: 'not-written', reason: 'authority', ...base, observed: null };
+        if (!askGuard(beforeCommit)) return { status: 'not-written', reason: 'handoff-expired', ...base, observed: null };
         const fresh = await proveFresh(k);
         if (!fresh.ok) return { status: 'not-written', reason: fresh.code, ...base, observed: null };
         const expected = norm(expectedRaw);
@@ -71,6 +72,7 @@ export function createSingleKeyWriteScope({ storage, vault, withWriteMode, key, 
         try { before = read(k); } catch { return { status: 'not-written', reason: 'unreadable', ...base, observed: null }; }
         // Compare: a value that is not the one this change was computed from is another writer's and is never overwritten.
         if (before !== expected) return { status: 'unknown', reason: 'target-mismatch', ...base, observed: before };
+        if (!askGuard(beforeCommit)) return { status: 'not-written', reason: 'handoff-expired', ...base, observed: before };
         // 2. record the intention BEFORE the write, widen what the storage may hold, write, read back, acknowledge
         const begun = await coordination.begin([{ [k]: nextRaw }], { op: operationId || undefined });
         if (!begun.ok) return { status: 'not-written', reason: begun.code || 'coordination-unavailable', ...base, observed: before };
@@ -85,6 +87,10 @@ export function createSingleKeyWriteScope({ storage, vault, withWriteMode, key, 
         let current;
         try { current = read(k); } catch { return { status: 'not-written', reason: 'unreadable', ...base, observed: null }; }
         if (current !== before) return { status: 'unknown', reason: 'target-mismatch', ...base, observed: current };
+        if (!askGuard(beforeCommit)) {
+          await coordination.ack('rolled-back');
+          return { status: 'not-written', reason: 'handoff-expired', ...base, observed: before };
+        }
         try { storage.setItem(k, nextRaw); } catch { await coordination.ack('rolled-back'); return { status: 'not-written', reason: 'write-failed', ...base, observed: before }; }
         let observed;
         try { observed = read(k); } catch { return { status: 'unknown', reason: 'readback-failed', ...base, observed: undefined }; }

@@ -10,6 +10,7 @@ const RECOGNITION_SCOPE = 'recognise';
 const HANDOFF_FIELDS = ['version', 'subject', 'clientId', 'expiresAt', 'assertion'];
 export const IDENTITY_DOCUMENT_MAX_BYTES = 32 * 1024;
 
+const verifiedHandoffs = new WeakSet();
 const encoder = new TextEncoder();
 const isId = value => typeof value === 'string' && OPAQUE_ID.test(value);
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -129,8 +130,15 @@ export async function verifyIdentityHandoff({ provider, discovery, keySet, hando
   const link = Object.freeze({
     issuer: provider.id, subject: verified.subject, linkedAt: now, via: 'handoff'
   });
-  return Object.freeze({
+  const proof = Object.freeze({
     ok: true, link,
     validUntil: Math.min(exchange.expiresAt, 1000 * Math.min(verified.expires, keySetExpiry, discoveryExpiry))
   });
+  verifiedHandoffs.add(proof);
+  return proof;
+}
+
+/** Validate the exact in-memory proof, with no way to brand a caller-created value. */
+export function isVerifiedIdentityHandoff(proof) {
+  return verifiedHandoffs.has(proof);
 }

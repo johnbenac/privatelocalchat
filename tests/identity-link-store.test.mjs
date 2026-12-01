@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryLocks, createMemoryStorage } from '../chat/characters/character-store.mjs';
-import { createIdentityLinkStore, IDENTITY_LINKS_KEY as key } from '../chat/connections/link-store.mjs';
+import { createIdentityLinkStore as createRealIdentityLinkStore, IDENTITY_LINKS_KEY as key } from '../chat/connections/link-store.mjs';
 import { createCoordination, idbBackend, memoryBackend, sha256Hex } from '../chat/encounters/coordination.mjs';
 import { createFakeIndexedDB } from './helpers/fake-indexeddb.mjs';
 import { backing, tab, lockOnly } from './helpers/lagging-storage.mjs';
+import { createFixtureIdentityLinkStore as createIdentityLinkStore, fixtureLinkProof, fixtureLinkTime } from './helpers/fixture-identity-links.mjs';
 
 const database = 'plc-connections-coord';
-const candidate = (subject, issuer = 'fixture') => ({ issuer, subject, linkedAt: 1796144040123, via: 'handoff' });
+const candidate = (subject, issuer = 'fixture') => ({ issuer, subject, linkedAt: fixtureLinkTime, via: 'handoff' });
 const record = (subject, issuer) => ({ id: 'link-' + subject, ...candidate(subject, issuer) });
 const absentVault = { readHeader: async () => null };
 const plain = () => ({ active: false, protected: false, epoch: 1 });
@@ -31,7 +32,7 @@ test('add and remove preserve unknown fields and unrelated keys and never accept
   assert.deepEqual(added, { ok: true, status: 'linked', link: record('new') });
   const withAddition = encode([one, record('new')], { future: { arbitrary: true } });
   assert.equal(storage.getItem(key), withAddition);
-  const duplicate = await store.add({ ...candidate('new'), linkedAt: 9 });
+  const duplicate = await store.add({ ...candidate('new'), linkedAt: fixtureLinkTime + 1 });
   assert.deepEqual(duplicate, { ok: true, status: 'already-linked', link: record('new') });
   assert.equal(storage.getItem(key), withAddition);
   assert.deepEqual(await store.remove('missing'), { ok: true, status: 'absent' });
@@ -218,4 +219,62 @@ test('a persistently stale tab never replaces another confirmed link', async () 
   assert.deepEqual(await stale.add(candidate('second')), { ok: false, code: 'stale-view' });
   assert.deepEqual(await stale.remove('link-first'), { ok: false, code: 'stale-view' });
   assert.equal(shared.map.get(key), encode([record('first')]));
+});
+
+test('only a genuine current proof enters the plain lock or coordination record', async () => {
+  const storage = createMemoryStorage();
+  const proof = await fixtureLinkProof(candidate('verified'));
+  let requests = 0;
+  const backend = memoryBackend();
+  const store = createRealIdentityLinkStore({
+    storage, vault: plain(), now: () => proof.validUntil, vaultAdapter: absentVault,
+    locks: { request() { requests++; } }, coordination: coordinate(storage, backend)
+  });
+  for (const forged of [candidate('verified'), structuredClone(proof), {...proof, validUntil: proof.validUntil + 10}]) {
+    assert.deepEqual(await store.add(forged), { ok: false, code: 'invalid-link' });
+  }
+  assert.deepEqual(await store.add(proof), { ok: false, code: 'handoff-expired' });
+  assert.equal(requests, 0);
+  assert.equal(backend.peek(), null);
+  assert.equal(storage.getItem(key), null);
+});
+
+test('plain expiry during coordination refuses the new value and closes the intent', async () => {
+  const storage = createMemoryStorage(), backend = memoryBackend();
+  const proof = await fixtureLinkProof(candidate('verified'));
+  let time = proof.link.linkedAt;
+  const coordination = coordinate(storage, backend);
+  const beforeWrite = coordination.beforeWrite;
+  coordination.beforeWrite = async phase => {
+    const result = await beforeWrite(phase);
+    time = proof.validUntil;
+    return result;
+  };
+  const store = createRealIdentityLinkStore({
+    storage, vault: plain(), now: () => time, locks: createMemoryLocks(), coordination,
+    newId: () => 'link-verified', vaultAdapter: absentVault
+  });
+  assert.deepEqual(await store.add(proof), { ok: false, code: 'handoff-expired' });
+  assert.equal(storage.getItem(key), null);
+  assert.equal(backend.peek().state, 'stable');
+  assert.equal(backend.peek().keys[key], '-');
+});
+
+test('plain expiry after setItem preserves the confirmed coordination receipt', async () => {
+  const storage = createMemoryStorage(), backend = memoryBackend();
+  const proof = await fixtureLinkProof(candidate('verified'));
+  let time = proof.link.linkedAt;
+  const setItem = storage.setItem.bind(storage);
+  storage.setItem = (name, value) => {
+    setItem(name, value);
+    time = proof.validUntil;
+  };
+  const store = createRealIdentityLinkStore({
+    storage, vault: plain(), now: () => time, locks: createMemoryLocks(), coordination: coordinate(storage, backend),
+    newId: () => 'link-verified', vaultAdapter: absentVault
+  });
+  assert.deepEqual(await store.add(proof), { ok: true, status: 'linked', link: record('verified') });
+  assert.equal(storage.getItem(key), encode([record('verified')]));
+  assert.equal(backend.peek().state, 'stable');
+  assert.deepEqual(await store.add(proof), { ok: false, code: 'handoff-expired' });
 });

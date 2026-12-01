@@ -95,8 +95,11 @@ async function saveFixtureIdentity(subject, encrypted) {
       provider: window.SITE_CONFIG.identityProviders[0], handoff, discovery, keySet, now
     });
     if (!proof.ok) return proof;
-    const store = createIdentityLinkStore({ storage: appLocal, vault: app, newId: () => 'link-' + proof.link.subject });
-    return store.add(proof.link);
+    const store = createIdentityLinkStore({
+      storage: appLocal, vault: app, now: () => now,
+      newId: () => 'link-' + proof.link.subject
+    });
+    return store.add(proof);
   }, {
     handoff: signHandoff({ sub: subject }), discovery: JSON.stringify(signDiscovery(keys)),
     keySet: JSON.stringify(keys), now, encrypted

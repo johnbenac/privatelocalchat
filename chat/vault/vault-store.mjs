@@ -394,12 +394,12 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
             }
             return stored;
           },
-          async putKV(key, expected, next) {
+          async putKV(key, expected, next, { beforeCommit } = {}) {
             if (key !== IDENTITY_LINKS || typeof next !== "string") {
               throw new VaultError("authority", "This write is limited to the saved identity link document.");
             }
             check();
-            const receipt = await mode.putKV(key, expected, next);
+            const receipt = await mode.putKV(key, expected, next, { beforeCommit });
             if (receipt.status === RECEIPT.COMMITTED && receipt.observed === next) {
               check();
               mirror.local.set(key, receipt.observed);
@@ -1041,7 +1041,7 @@ export function createWriteMode(store, { feature, guard, [IDENTITY_RECEIPT]: ide
    *   status: "committed" | "not-written" | "unknown"
    *   observed: the value read back from storage, or null
    */
-  async function putKV(key, expectedRaw, nextRaw, { operationId } = {}) {
+  async function putKV(key, expectedRaw, nextRaw, { operationId, beforeCommit } = {}) {
     key = String(key);
     checkSession();
     if (!checkGuard()) throw new VaultError("authority", "Guard rejected: not authorized to write.");
@@ -1110,15 +1110,31 @@ export function createWriteMode(store, { feature, guard, [IDENTITY_RECEIPT]: ide
     // This ensures a stale action (detached session, changed epoch) refuses at the actual append.
     const liveGuard = () => { try { return lostAuthority(key, true) === null; } catch { return false; } };
 
+    // Deadline loss is an authorization refusal only before an identity
+    // append. It must not invalidate a durable receipt or block the mirror.
+    let expired = false;
+    const beforeAppend = identityReceipt && beforeCommit ? () => {
+      if (!expired) {
+        try { expired = beforeCommit() !== true; } catch { expired = true; }
+      }
+      return !expired;
+    } : undefined;
+    if (beforeAppend && !beforeAppend()) {
+      return { status: RECEIPT.NOT_WRITTEN, key, operationId, seq: 0, observed: actualCurrent, reason: "handoff-expired" };
+    }
+
     // Perform the write
     let seq;
     try {
       if (nextRaw === null) {
         seq = await session.delKv(nsKey, { guard: liveGuard });
       } else {
-        seq = await session.setKv(nsKey, nextRaw, { guard: liveGuard });
+        seq = await session.setKv(nsKey, nextRaw, { guard: liveGuard, beforeAppend });
       }
     } catch (error) {
+      if (expired && error?.code === "session-changed") {
+        return { status: RECEIPT.NOT_WRITTEN, key, operationId, seq: 0, observed: actualCurrent, reason: "handoff-expired" };
+      }
       if (error?.code === "session-changed") {
         return { status: RECEIPT.UNKNOWN, key, operationId, seq: 0, observed: null, reason: "session-changed" };
       }

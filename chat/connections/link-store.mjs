@@ -71,7 +71,8 @@ export function createIdentityLinkStore({
   coordination = createIdentityLinkCoordination(storage),
   vaultAdapter = createIndexedDbAdapter(),
   newId = () => globalThis.crypto.randomUUID(),
-  waitMs = 10000
+  waitMs = 10000,
+  now = () => Date.now()
 } = {}) {
   const key = IDENTITY_LINKS_KEY;
   const runPlainWrite = createSingleKeyWriteScope({ storage, vault, key, feature: FEATURE_LOCK, coordination });
@@ -141,7 +142,8 @@ export function createIdentityLinkStore({
     }
   }
 
-  async function mutate(plan) {
+  async function mutate(plan, beforeCommit) {
+    if (beforeCommit && !beforeCommit()) return refuse('handoff-expired');
     if (!locks?.request) return refuse('unsupported');
     const controller = new AbortController();
     let attempted = false;
@@ -155,6 +157,7 @@ export function createIdentityLinkStore({
       const underFeatureLock = async mode => withIdentityLinkFeatureLock(locks, async () => {
         clearTimeout(timer);
         if (!guard()) return refuse(beforeWrite(encrypted) || 'authority');
+        if (beforeCommit && !beforeCommit()) return refuse('handoff-expired');
         if (!encrypted) {
           let header;
           try { header = await vaultAdapter.readHeader(); }
@@ -164,6 +167,7 @@ export function createIdentityLinkStore({
         }
         const raw = (await mode.readDurable([key]))[key];
         if (!guard()) return refuse(beforeWrite(encrypted) || 'authority');
+        if (beforeCommit && !beforeCommit()) return refuse('handoff-expired');
         const current = decodeIdentityLinks(raw);
         if (!current.ok) return current;
         const { outcome, links } = plan(current.document.links);
@@ -171,7 +175,7 @@ export function createIdentityLinkStore({
         const next = JSON.stringify({ ...current.document, links });
         if (exceedsLimit(next)) return refuse('too-large');
         attempted = true;
-        const receipt = await mode.putKV(key, raw, next);
+        const receipt = await mode.putKV(key, raw, next, { beforeCommit });
         if (receipt.status === 'not-written') return refuse(beforeWrite(encrypted) || receipt.reason || 'write-refused');
         if (receipt.status !== 'committed' || receipt.observed !== next || !guard()) return refuse('unconfirmed');
         return outcome;
@@ -189,11 +193,23 @@ export function createIdentityLinkStore({
     }
   }
 
-  function add(value) {
-    if (!isCandidate(value)) return Promise.resolve(refuse('invalid-link'));
-    // Project just the admitted fields. No handoff material or display data is
-    // accepted for storage, even if a caller passed extra fields.
-    const candidate = { issuer: value.issuer, subject: value.subject, linkedAt: value.linkedAt, via: 'handoff' };
+  async function add(proof) {
+    // The verifier ships only in a configured site. Neutral builds can still
+    // read and protect an existing document, but cannot verify or add a link.
+    if (!isObject(proof)) return refuse('invalid-link');
+    let verified;
+    try { verified = (await import('./identity-flow.mjs')).isVerifiedIdentityHandoff(proof); }
+    catch { return refuse('invalid-link'); }
+    if (!verified || !isCandidate(proof.link)) return refuse('invalid-link');
+    const { link: candidate, validUntil } = proof;
+    let expired = false;
+    const beforeCommit = () => {
+      if (expired) return false;
+      let time;
+      try { time = now(); } catch { /* refuse an unavailable clock */ }
+      expired = !Number.isSafeInteger(time) || time < candidate.linkedAt || time >= validUntil;
+      return !expired;
+    };
     return mutate(links => {
       const existing = links.find(link => keyFor(link) === keyFor(candidate));
       if (existing) return { outcome: { ok: true, status: 'already-linked', link: fieldsOf(existing) } };
@@ -204,7 +220,7 @@ export function createIdentityLinkStore({
       if (!isId(id) || links.some(link => link.id === id)) return { outcome: refuse('id-unavailable') };
       const link = { id, ...candidate };
       return { outcome: { ok: true, status: 'linked', link }, links: [...links, link] };
-    });
+    }, beforeCommit);
   }
 
   function remove(id) {

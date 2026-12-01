@@ -176,8 +176,14 @@ issuer and service configuration. The verification calls use zero clock skew.
 The recognition assertion must match the selected client, the exact
 recognition scope and the subject returned by the handoff. The result carries
 a minimal link candidate plus an in-memory deadline equal to the earliest
-exchange, signed assertion, signed key-set or signed discovery expiry. The candidate's store-assigned id and
-transaction belong to step 4.
+exchange, signed assertion, signed key-set or signed discovery expiry.
+The link store accepts the exact, memory-only verifier proof, and checks the
+deadline before waiting and at the write boundary. Plain storage checks it
+after coordination and directly before writing. Encrypted storage checks it
+after the vault queue and crypto, and while the storage transaction is active
+before placing its append request. Passing the deadline after a legitimate
+append does not suppress its receipt or visible mirror update. The deadline
+and proof are never persisted.
 The build and flow apply the same canonical HTTPS issuer origin rules, with
 a 256-character subject limit and DNS or IPv4 endpoints. An engine without
 `String.prototype.isWellFormed` receives a capability refusal before the

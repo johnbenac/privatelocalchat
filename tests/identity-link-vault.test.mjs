@@ -1,17 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryLocks } from '../chat/characters/character-store.mjs';
-import { createIdentityLinkCoordination, createIdentityLinkStore, IDENTITY_LINKS_KEY as key } from '../chat/connections/link-store.mjs';
+import { createIdentityLinkCoordination, createIdentityLinkStore as createRealIdentityLinkStore, IDENTITY_LINKS_KEY as key } from '../chat/connections/link-store.mjs';
 import { createMemoryAdapter } from '../chat/vault/vault-db.mjs';
 import { createVault } from '../chat/vault/vault.mjs';
 import { createAppStorage, memoryStorage, VAULT_MARKER, VAULT_WRITER_LOCK, withWriteMode } from '../chat/vault/vault-store.mjs';
 import { createVaultControl } from '../chat/vault/vault-control.mjs';
 import { createLockTable, providedLease } from './helpers/web-locks-fake.mjs';
 import { createFakeIndexedDB } from './helpers/fake-indexeddb.mjs';
+import { createFixtureIdentityLinkStore as createIdentityLinkStore, fixtureLinkProof, fixtureLinkTime } from './helpers/fixture-identity-links.mjs';
 
 const passphrase = 'synthetic link storage test';
 const unrelatedKey = 'plc.prefs.v1';
-const candidate = subject => ({ issuer: 'fixture', subject, linkedAt: 1796144040123, via: 'handoff' });
+const candidate = subject => ({ issuer: 'fixture', subject, linkedAt: fixtureLinkTime, via: 'handoff' });
 const record = subject => ({ id: 'link-' + subject, ...candidate(subject) });
 const encode = links => JSON.stringify({ format: 1, links });
 const unconfirmed = { ok: false, code: 'unconfirmed' };
@@ -517,4 +518,87 @@ test('a raw identity change while copying documents prevents the destructive cle
   assert.equal(r.realLocal.getItem(key), encode([record('outside')]));
   assert.deepEqual(await r.adapter.readLog(), before);
   assert.equal(await r.persisted(), encode([record('one')]));
+});
+
+async function timedEncryptedStore(r) {
+  const proof = await fixtureLinkProof(candidate('one'));
+  let time = proof.link.linkedAt;
+  const store = createRealIdentityLinkStore({
+    storage: r.app.local, vault: r.app, now: () => time, locks: createMemoryLocks(),
+    coordination: null, newId: () => 'link-one', vaultAdapter: r.adapter
+  });
+  return { store, proof, expire: () => { time = proof.validUntil; } };
+}
+
+test('encrypted expiry while queued refuses before the adapter can append', async () => {
+  const r = await rig();
+  const { store, proof, expire } = await timedEncryptedStore(r);
+  const reached = deferred(), unblock = deferred(), queued = deferred();
+  const setKv = r.session.setKv;
+  r.session.setKv = (name, ...options) => {
+    const pending = setKv(name, ...options);
+    if (name === 'l/' + key) queued.resolve();
+    return pending;
+  };
+  let attempts = 0;
+  r.adapter.append = async (...args) => {
+    if (++attempts === 1) {
+      reached.resolve();
+      await unblock.promise;
+    }
+    return r.append(...args);
+  };
+  const earlier = r.session.setKv('l/' + unrelatedKey, 'unrelated');
+  await reached.promise;
+  const pending = store.add(proof);
+  try {
+    await queued.promise;
+    expire();
+  } finally {
+    unblock.resolve();
+  }
+  await earlier;
+  assert.deepEqual(await pending, { ok: false, code: 'handoff-expired' });
+  assert.equal(attempts, 1);
+  assert.equal(await r.persisted(), null);
+  assert.equal(r.app.local.getItem(key), null);
+});
+
+test('encrypted expiry at adapter activity is known-not-written', async () => {
+  const r = await rig();
+  const { store, proof, expire } = await timedEncryptedStore(r);
+  const reached = deferred(), unblock = deferred();
+  const before = await r.adapter.readLog();
+  r.adapter.append = async (...args) => {
+    reached.resolve();
+    await unblock.promise;
+    return r.append(...args);
+  };
+  const pending = store.add(proof);
+  try {
+    await reached.promise;
+    expire();
+  } finally {
+    unblock.resolve();
+  }
+  assert.deepEqual(await pending, { ok: false, code: 'handoff-expired' });
+  assert.deepEqual(await r.adapter.readLog(), before);
+  assert.equal(await r.persisted(), null);
+  assert.equal(r.app.local.getItem(key), null);
+});
+
+test('encrypted expiry after append preserves receipt, memory and visible mirror', async () => {
+  const r = await rig();
+  const { store, proof, expire } = await timedEncryptedStore(r);
+  r.adapter.append = async (...args) => {
+    const result = await r.append(...args);
+    expire();
+    return result;
+  };
+  assert.deepEqual(await store.add(proof), { ok: true, status: 'linked', link: record('one') });
+  const expected = encode([record('one')]);
+  assert.equal(await r.persisted(), expected);
+  assert.equal(r.session.state.kv.get('l/' + key), expected);
+  assert.equal(r.app.local.getItem(key), expected);
+  assert.deepEqual(await store.add(proof), { ok: false, code: 'handoff-expired' });
 });

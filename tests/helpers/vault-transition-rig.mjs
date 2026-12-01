@@ -101,10 +101,10 @@ export function buildModules(dir, kind = 'new') {
       text = replaceOnce(text, 'await store().clear({ guard: stillOurs });', 'await store().clear();', 'no clear guard');
     }
     if (kind === 'new-no-append-guard' && file === 'vault.mjs') {
-      text = replaceOnce(text, 'if (!authorized(guard)) throw new VaultError("session-changed"', 'if (false) throw new VaultError("session-changed"', 'no append guard');
-      text = replaceOnce(text, 'await (guard === undefined || guard === null ? adapter.append(record) : adapter.append(record, { guard }));', 'await adapter.append(record);', 'no adapter guard');
+      text = replaceOnce(text, 'if (!authorized(appendGuard)) throw new VaultError("session-changed"', 'if (false) throw new VaultError("session-changed"', 'no append guard');
+      text = replaceOnce(text, 'await (appendGuard === undefined || appendGuard === null ? adapter.append(record) : adapter.append(record, { guard: appendGuard }));', 'await adapter.append(record);', 'no adapter guard');
     }
-    if (kind === 'new-no-locked-recheck' && file === 'vault.mjs') text = replaceOnce(text, 'if (locked) throw new VaultError("locked", "The vault is locked.");\n        await (guard', 'await (guard', 'no locked recheck');
+    if (kind === 'new-no-locked-recheck' && file === 'vault.mjs') text = replaceOnce(text, 'if (locked) throw new VaultError("locked", "The vault is locked.");\n        await (appendGuard', 'await (appendGuard', 'no locked recheck');
     if (kind === 'new-rehydrate-after-lock' && file === 'vault.mjs') text = replaceOnce(text, 'if (locked || !authorized(guard)) return at; // durable', 'if (false) return at; // durable', 'rehydrate after lock');
     if (kind === 'new-rehydrate-when-obsolete' && file === 'vault.mjs') text = replaceOnce(text, 'if (locked || !authorized(guard)) return at; // durable', 'if (locked) return at; // durable', 'rehydrate when obsolete');
     fs.writeFileSync(path.join(target, file), text);

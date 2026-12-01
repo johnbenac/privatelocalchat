@@ -346,7 +346,10 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
       api.header = next;
     };
     // writes are strictly ordered: the next seq is taken when the write starts, and applied to the state only once it is stored
-    async function write({ keyId, event }, guard) {
+    async function write({ keyId, event }, guard, beforeAppend) {
+      // A pre-append restriction (such as a signed handoff deadline) is not
+      // a lifecycle guard and is never consulted after a durable commit.
+      const appendGuard = beforeAppend ? () => authorized(guard) && authorized(beforeAppend) : guard;
       if (locked) throw new VaultError("locked", "The vault is locked.");
       requireAdmission();
       const at = ++seq;
@@ -355,9 +358,9 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
         record = await seal(keyId, event, at);
         // The crypto above is awaited: the page may have locked or swapped its session meanwhile. This is the actual append boundary, so check HERE (not only before the crypto, not only after
         // the append): a stale write is never handed to the adapter, and the adapter checks the same guard again after ITS own waits (chat/vault/vault-db.mjs).
-        appending = true; if (!authorized(guard)) throw new VaultError("session-changed", "The vault was locked or replaced while this was waiting, so it was not written.");
+        appending = true; if (!authorized(appendGuard)) throw new VaultError("session-changed", "The vault was locked or replaced while this was waiting, so it was not written.");
         if (locked) throw new VaultError("locked", "The vault is locked.");
-        await (guard === undefined || guard === null ? adapter.append(record) : adapter.append(record, { guard }));
+        await (appendGuard === undefined || appendGuard === null ? adapter.append(record) : adapter.append(record, { guard: appendGuard }));
       } catch (error) {
         // Only a failure that PROVES nothing was stored may give the seq back: a failure before the adapter was called, or an adapter refusal with a known abort code. An unknown completion (a lost
         // reply, a timeout) may have stored the record: the seq stays used and nothing more is written until reconcileChatProjection has replayed the stored state under a live guard.
@@ -626,8 +629,10 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
        * Append events (each { scope, event }); scope is "dek", or a key id that is created on first use. Resolves when stored.
        * options.guard (optional, () => true to proceed) is the lifecycle check of a multi-step action: it is asked when each record is actually about to be appended (after its crypto) and the
        * write fails with code "session-changed" without being stored when it does not return exactly true.
+       * options.beforeAppend adds a restriction only until the adapter places the
+       * request. Publication of an already durable record still uses only guard.
        */
-      append: (items, options) => { const guard = options?.guard; return enqueue(async () => { const list = [].concat(items); for (const item of list) checkGeneric(item.event); requireAdmission(); let last = seq; for (const item of list) { await ensureKey(item.scope, guard); last = await write({ keyId: item.scope, event: item.event }, guard); } return last; }); },
+      append: (items, options) => { const { guard, beforeAppend } = options ?? {}; return enqueue(async () => { const list = [].concat(items); for (const item of list) checkGeneric(item.event); requireAdmission(); let last = seq; for (const item of list) { await ensureKey(item.scope, guard); last = await write({ keyId: item.scope, event: item.event }, guard, beforeAppend); } return last; }); },
       setKv: (k, v, options) => api.append({ scope: KEY_DEK, event: { t: "kv.set", k, v } }, options),
       delKv: (k, options) => api.append({ scope: KEY_DEK, event: { t: "kv.del", k } }, options),
       putThread: (id, thread, options) => api.append({ scope: chatKeyId(id), event: { t: "thread.put", id, thread } }, options),
