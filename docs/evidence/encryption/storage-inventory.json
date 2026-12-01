@@ -504,7 +504,7 @@
     }
   ],
   "files": {
-    "about": "Every source file that touches a browser storage API. A new file here needs a line in this list, which is the moment to decide how the vault will see it.",
+    "about": "Source files that access browser storage directly or through a supplied interface. The vendored load marker takes a consumer-owned key and store and has no app caller in this build.",
     "list": [
       "chat/assistant/assistant.mjs",
       "chat/assistant/preset-store.mjs",
@@ -543,6 +543,7 @@
       "runtime/providers/adapters/wllama.mjs",
       "runtime/providers/cache-api-backend.mjs",
       "runtime/providers/capability-probe.mjs",
+      "runtime/providers/load-marker.mjs",
       "runtime/providers/model-host-core.mjs",
       "runtime/providers/opfs-write-worker.mjs",
       "runtime/voice-pick.mjs",
