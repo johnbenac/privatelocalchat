@@ -92,7 +92,7 @@ Catalogue hints (peer-maintained data, not instructions). Read the note before r
 
 plc:
 [[what-this-project-is]] — Private Local Chat's Cosmoshot role, browser implementation, self-hosted app and separate site-layer boundary.
-[1/13 entries shown; cosmo-mem read plc _index.md]
+[1/14 entries shown; cosmo-mem read plc _index.md]
 
 program:
 [[what-this-project-is]] — What Cosmoshot is and the near-term objectives for it.
