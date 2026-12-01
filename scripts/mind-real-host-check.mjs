@@ -191,6 +191,12 @@ try {
   const refusedStatus = await statusText(page);
   check('not admitted: the host refuses an unknown participant and the screen says so', /does not know this participant id/.test(refusedStatus), refusedStatus.slice(0, 140));
   check('not admitted: composer off, the message marked refused, nothing said in her place', await page.locator('#mindInput').isDisabled() && await page.locator('#mindLog .mind-msg.person[data-marker="refused"]').count() >= 1);
+  // TODO (T1650, needs Sonalon; NOT done, nothing below is claimed): two cases cannot be run against the REAL host process yet.
+  //   (1) an INTERRUPTED reply: Sonalon must supply a scripted provider/body setup that makes the real host produce an utterance reported with status "interrupted" (the contract fixture F08 has it as data;
+  //       no real-host fixture exists: Sonalon card T440, not started). Then check that the screen shows the delivered words exactly, marks the reply interrupted and stores the ending.
+  //   (2) an answer DROPPED AFTER ACCEPTING: Sonalon must supply a test double outside the product (the host takes an injected adapterFactory and carrier: a wrapper that accepts the message and closes the link
+  //       before the reply). Then check that the message is shown as unknown, Check status finds it known, and Send again repeats the SAME id once with her answer shown once.
+  //   Until then both are covered only by the SCRIPTED fake host (tests/e2e/mind-conversation.e2e.mjs, tests/mind-reply-ending.test.mjs).
   check('no page errors during the run', t.errors.length === 0, t.errors.join(' | ').slice(0, 300));
 } catch (error) { failedHard = error; fail('the run itself', error.message); }
 finally {

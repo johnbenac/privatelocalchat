@@ -12,7 +12,7 @@ const REACH = 'Reached on this computer only. Phones and other computers cannot 
 const S = {
   available: 'Connected to Ada on this computer.',
   unavailable: 'The host is not running, or its tab is closed. Nothing can be sent.',
-  unknown: 'Sent, but the host did not confirm. It may or may not have arrived. Send again only if you are happy to say it twice.',
+  unknown: 'Sent, but the host did not confirm. It may or may not have arrived, and an answer may be on its way. Check its status first. Sending it again repeats the same message, so it is never said twice.',
   notAdmitted: 'The host does not know this participant id. Nothing was sent. Check the id, or ask whoever runs the host to admit you.'
 };
 const t = await launch({ port: PORT });
@@ -240,14 +240,76 @@ try {
   await second.close();
   ok('two tabs: one stored word, one shown word each');
 
+  // ---- a reply that did not come through whole (T1650). SCRIPTED: the interrupted utterance of Sonalon's contract fixture F08 (units as delivered, delivered text "The river is wide and"), played by the fake host.
+  // No real host process produced it; scripts/mind-real-host-check.mjs has no interrupted case until Sonalon supplies one (T440).
+  const MARK_INTERRUPTED = 'Ada was interrupted. These are the words that came through before it stopped.';
+  await sendText('ZEBRA-tell me about the river');
+  await page.waitForFunction(() => document.querySelectorAll('#mindLog .mind-msg.person').length >= 4);
+  while (host.received.at(-1)?.words !== 'ZEBRA-tell me about the river') await sleep(100);
+  const midRiver = host.lastMessageId();
+  host.say(midRiver, 'A cup, I think.', { occId: 'occ-whole', status: 'completed', units: [{ text: 'A cup,' }, { text: 'I think.' }] });
+  await page.waitForFunction(() => [...document.querySelectorAll('#mindLog .mind-msg.mind .mind-text')].some((n) => n.textContent === 'A cup, I think.'));
+  host.say(midRiver, 'The river is wide and', { occId: 'occ-interrupted', status: 'interrupted', units: [{ text: 'The river is wide' }] });
+  await page.waitForFunction(() => [...document.querySelectorAll('#mindLog .mind-msg.mind .mind-text')].some((n) => n.textContent === 'The river is wide and'));
+  const interrupted = page.locator('#mindLog .mind-msg.mind[data-marker="interrupted"]');
+  assert(await interrupted.count() === 1, 'exactly one reply is marked interrupted');
+  assert(await interrupted.locator('.mind-text').innerText() === 'The river is wide and', 'the words are exactly the words delivered: no ellipsis, no units joined, nothing added: ' + await interrupted.locator('.mind-text').innerText());
+  const markEl = interrupted.locator('.mind-marker');
+  assert(await markEl.isVisible() && await markEl.innerText() === MARK_INTERRUPTED, 'and it says plainly that it stopped: ' + await markEl.innerText());
+  assert((await page.locator('#mindAnnounce').innerText()) === 'Ada replied, and was interrupted', 'announced as interrupted: ' + await page.locator('#mindAnnounce').innerText());
+  const whole = page.locator('#mindLog .mind-msg.mind', { has: page.locator('.mind-text', { hasText: 'A cup, I think.' }) });
+  assert(await whole.getAttribute('data-marker') === '' && !(await whole.locator('.mind-marker').isVisible()), 'a reply that came through whole carries no mark');
+  assert(!(await page.locator('#mindLog .mind-msg.mind', { has: page.locator('.mind-text', { hasText: 'ZEBRA-reply from the host' }) }).locator('.mind-marker').isVisible()), 'nor does the first reply of the chat');
+  const laneBefore = (await lane("mind")).length;
+  host.say(midRiver, '', { occId: 'occ-failed-empty', status: 'failed' });
+  await sleep(3500);
+  assert((await lane("mind")).length === laneBefore, 'a failed utterance with no delivered words shows nothing in her lane: nothing is made up for her');
+  let thr = (await threadsOf()).find((x) => x.mind);
+  const stInt = thr.messages.find((m) => m.mind?.occ?.id === 'occ-interrupted');
+  assert(stInt && stInt.content === 'The river is wide and' && stInt.mind.status === 'interrupted', 'the ending is stored with the words: ' + JSON.stringify(stInt?.mind));
+  assert(thr.messages.filter((m) => m.mind?.occ?.id === 'occ-interrupted').length === 1, 'stored once');
+  await page.reload();
+  await page.waitForSelector('#mindScreen:not([hidden])');
+  await waitStatus(S.available);
+  await sleep(3500);
+  assert(await page.locator('#mindLog .mind-msg.mind[data-marker="interrupted"] .mind-marker').innerText() === MARK_INTERRUPTED, 'after a reload the mark is still under the words');
+  assert((await lane('mind')).filter((x) => x === 'The river is wide and').length === 1, 'and shown once');
+  ok('SCRIPTED (fixture F08): an interrupted reply shows the delivered words exactly, says it was interrupted, is announced so, is stored and kept across a reload; a whole reply has no mark; a failed one with no words shows nothing');
+
+  // ---- an UNCERTAIN outcome where the host never recorded the message: Check status says so, Send again repeats the SAME message, her answer is shown once -------------------------------------------
+  host.setMode('silent');
+  await page.fill('#mindInput', 'ZEBRA-did you hear me');
+  await page.click('#mindSend');
+  await waitStatus(S.unknown, page, 60000);
+  const uncertain = page.locator('#mindLog .mind-msg.person[data-marker="unknown"]');
+  assert(await uncertain.count() === 1, 'the message is marked unknown');
+  assert(/may or may not have arrived/.test(await status()) && !/fail/i.test(await uncertain.innerText()), 'it is not called failed: ' + await uncertain.innerText());
+  host.setMode('ok');
+  await page.click('#mindStatus button:has-text("Check status")');
+  await uncertain.locator('button:has-text("Send again")').waitFor({ timeout: 15000 });
+  await uncertain.locator('button:has-text("Send again")').click();
+  await waitStatus(S.available);
+  while (!host.received.some((m) => m.words === 'ZEBRA-did you hear me')) await sleep(100);
+  const frames = host.log.filter((f) => f?.kind === 'message' && f.words === 'ZEBRA-did you hear me');
+  assert(frames.length >= 2, 'the host was asked at least twice (the held attempt and the repeat): ' + frames.length);
+  assert(new Set(frames.map((f) => f.id)).size === 1 && new Set(frames.map((f) => f.occ?.id)).size === 1, 'every attempt carried the SAME message id and the same occurrence: ' + JSON.stringify(frames.map((f) => [f.id, f.occ?.id])));
+  assert(host.received.filter((m) => m.words === 'ZEBRA-did you hear me').length === 1, 'the host recorded it once');
+  thr = (await threadsOf()).find((x) => x.mind);
+  assert(thr.messages.filter((m) => m.role === 'user' && m.content === 'ZEBRA-did you hear me').length === 1, 'the chat holds it once');
+  host.say(host.lastMessageId(), 'ZEBRA-I heard you', { occId: 'occ-heard' });
+  await page.waitForFunction(() => [...document.querySelectorAll('#mindLog .mind-msg.mind .mind-text')].some((n) => n.textContent === 'ZEBRA-I heard you'));
+  await sleep(4200);
+  assert((await lane('mind')).filter((x) => x === 'ZEBRA-I heard you').length === 1, 'her answer is shown once after the repeat');
+  ok('SCRIPTED UNCERTAIN OUTCOME: unknown is said as unknown, Check status finds no record, Send again repeats the same message id once, her answer is shown once');
+
   // ---- nothing in her lane that the host did not send --------------------------------------------------------------------------------------------------------------------------------
-  const sentByHost = new Set(['ZEBRA-reply from the host', 'ZEBRA-unasked word', 'ZEBRA-two tabs word']);
+  const sentByHost = new Set(['ZEBRA-reply from the host', 'ZEBRA-unasked word', 'ZEBRA-two tabs word', 'A cup, I think.', 'The river is wide and', 'ZEBRA-I heard you']);
   const shown = [...(await lane('mind')), ...(await lane('unasked'))];
-  assert(shown.every((x) => sentByHost.has(x)) && shown.length === 3, 'her lane holds only what the host sent: ' + JSON.stringify(shown));
+  assert(shown.every((x) => sentByHost.has(x)) && shown.length === 6, 'her lane holds only what the host sent: ' + JSON.stringify(shown));
   ok('nothing appears in her lane that the host did not send');
 
   // ---- deleting the chat leaves none of her words anywhere in storage -----------------------------------------------------------------------------------------------------------------
-  const wordsOf = ['ZEBRA-reply from the host', 'ZEBRA-unasked word', 'ZEBRA-two tabs word', 'ZEBRA-first question', 'ZEBRA-are you there', 'ZEBRA-let me in'];
+  const wordsOf = ['ZEBRA-reply from the host', 'ZEBRA-unasked word', 'ZEBRA-two tabs word', 'ZEBRA-first question', 'ZEBRA-are you there', 'ZEBRA-let me in', 'ZEBRA-tell me about the river', 'ZEBRA-did you hear me', 'A cup, I think.', 'The river is wide and', 'ZEBRA-I heard you'];
   const beforeStore = await stored();
   assert(wordsOf.filter((w) => beforeStore.includes(w)).length >= 3, 'control: the words are in storage while the chat exists');
   assert(/"plc\.mind\.v1"/.test(beforeStore), 'control: the bookkeeping key exists');

@@ -17,7 +17,7 @@ test('unavailable, unreachable, unknown, not admitted: exact sentences, assertiv
   const ur = st('unreachable');
   assert.equal(ur.sentence, 'No answer from the host at http://127.0.0.1:9. Nothing was sent. It may be slow, or the address may be wrong.'); assert.deepEqual(ur.actions, ['Try again', 'Change address']);
   const uk = st('unreachable', [{ id: 'a', state: 'unknown' }]);
-  assert.equal(uk.kind, 'unknown'); assert.equal(uk.sentence, 'Sent, but the host did not confirm. It may or may not have arrived. Send again only if you are happy to say it twice.'); assert.deepEqual(uk.actions, ['Check status']);
+  assert.equal(uk.kind, 'unknown'); assert.equal(uk.sentence, 'Sent, but the host did not confirm. It may or may not have arrived, and an answer may be on its way. Check its status first. Sending it again repeats the same message, so it is never said twice.'); assert.deepEqual(uk.actions, ['Check status']);
   const na = st('available', [{ id: 'a', state: 'refused', refusal: { class: 'not-admitted' }, at: 5 }]);
   assert.equal(na.kind, 'not-admitted'); assert.equal(na.sentence, 'The host does not know this participant id. Nothing was sent. Check the id, or ask whoever runs the host to admit you.');
   for (const s of [un, ur, uk, na]) { assert.equal(s.assertive, true); assert.equal(s.composerDisabled, true); assert.ok(s.reason && s.reason.length > 10); }

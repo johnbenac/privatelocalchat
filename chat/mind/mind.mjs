@@ -15,7 +15,7 @@ import { createRelayTokens } from './relay-token.mjs';
 import { createMindStore, pruneOrphans } from './mind-store.mjs';
 import { createMindScreen } from './mind-screen.mjs';
 import { discoverHost, openSetup } from './mind-setup.mjs';
-import { ACTIONS, COPY, ENTRY_DESCRIPTION, ENTRY_DESCRIPTION_RELAY, ENTRY_LABEL, REACH_ONLY, RELAY_REACH, addressLabel, nameOf, blockedByBrowser, canReachLoopback, classifyReply, handoffUrl, markerOf, occKey, receiptView, replyMessageId, replyToMessage, statusOf, threadOccKeys, waitingLine } from './mind-model.mjs';
+import { ACTIONS, COPY, replyAnnounceOf, replyMarkOf, ENTRY_DESCRIPTION, ENTRY_DESCRIPTION_RELAY, ENTRY_LABEL, REACH_ONLY, RELAY_REACH, addressLabel, nameOf, blockedByBrowser, canReachLoopback, classifyReply, handoffUrl, markerOf, occKey, receiptView, replyMessageId, replyToMessage, statusOf, threadOccKeys, waitingLine } from './mind-model.mjs';
 
 const MAX_TRACKED = 20;       // the latest messages of the person that are asked about (a reply names the message it answers)
 const WAIT_TICK_MS = 15000;   // how often the elapsed time is looked at
@@ -70,7 +70,8 @@ export function createMind({ app, events, doc = document, win = window, options 
         return { id: m.id, role: 'person', text: m.content, at: m.at, marker, markerText, actions, receipts: receiptView(c) };
       }
       const unasked = Boolean(m.mind?.unasked);
-      return { id: m.id, role: unasked ? 'unasked' : 'mind', text: m.content, at: m.at, speaker: m.mind?.speaker || name };
+      const ending = replyMarkOf(m.mind?.status, name);   // a reply that did not come through whole says so under the words that did
+      return { id: m.id, role: unasked ? 'unasked' : 'mind', text: m.content, at: m.at, speaker: m.mind?.speaker || name, marker: ending ? m.mind.status : null, markerText: ending };
     });
     const showWaiting = status.kind === 'available' && !active.notRecorded.size;
     return { name, reach: relay ? RELAY_REACH : REACH_ONLY, status, items, composer: { disabled: status.composerDisabled, reason: status.reason },
@@ -133,7 +134,7 @@ export function createMind({ app, events, doc = document, win = window, options 
     const unasked = classifyReply(reply, sent) === 'unasked';
     const msg = replyToMessage(reply, { speaker: nameOf(t.mind), at: Date.now(), unasked });
     t.messages.push(msg); t.updatedAt = msg.at;
-    announceN += 1; announceText = unasked ? COPY.said(msg.mind.speaker) : nameOf(t.mind) + ' replied';
+    announceN += 1; announceText = replyAnnounceOf(reply.status, unasked ? msg.mind.speaker : nameOf(t.mind), { unasked });
     render();
     await app.persistThreads(t.id, 'Her words were not saved');   // told by the save itself when it fails; the words stay shown in this tab and are received again if this tab closes first
     app.renderThreadList();

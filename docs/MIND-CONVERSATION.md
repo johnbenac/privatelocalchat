@@ -32,3 +32,19 @@ the sub-line is "Reached through a relay.", the status "Connected to Ada through
   retried; "Use it here"), no longer allowed (never retried; "Change connection"), no token. The table with the exact sentences is in docs/CHANNEL-CLIENT.md.
 * **Compatibility**: a build from before the relay opens such a chat as if the relay address were a loopback host and says unreachable; nothing is lost. The fields are additions to `thread.mind`; no stored format changed.
 * **Tests**: `tests/channel-relay-transport.test.mjs`, `tests/mind-relay-setup.test.mjs`, `tests/mind-relay-token.test.mjs`, `node scripts/e2e.mjs mind-relay`.
+
+## Replies that did not come through whole, and outcomes that are not known (T1650)
+
+* **The body says how each utterance ended** (message handoff contract, section 9): `completed`, `interrupted`, `failed` or `unavailable`. PLC shows the **delivered words exactly as delivered** (never the units joined, never an
+  `intended` text, never an ellipsis) and, for any ending but `completed`, one plain sentence **under** them, from `REPLY_MARK` in `chat/mind/mind-model.mjs` (the one place for the wording; review: Brand, ui_team):
+  *interrupted*: "<name> was interrupted. These are the words that came through before it stopped."; *failed*: "Something went wrong while this was being said. These are the words that came through.";
+  *unavailable*: "<name> could not finish saying this. These are the words that came through." A screen reader hears "<name> replied, and was interrupted" (or "...but it did not all come through").
+  The sentences are about the connection and what was delivered, never in her voice, and an interruption is never called a failure or a completion.
+* **Nothing delivered, nothing shown**: an utterance that reports no delivered words (a `failed` or `unavailable` one, or an interruption before the first word) shows nothing in her lane, as before: nothing is made up for her.
+* **No format change**: the ending is the `status` PLC already stored with her words (`mind.status`); the mark is derived from it on every draw, so a reload shows it. A status this build does not know says nothing (no claim).
+* **An unknown outcome** (the message was taken or not, the answer lost) is hatched and said as unknown ("Sent, but the host did not confirm. It may or may not have arrived, and an answer may be on its way. Check its
+  status first. Sending it again repeats the same message, so it is never said twice."): **Check status** asks the host about the id; **Send again** sends the SAME message id and occurrence unchanged, and the host
+  answers the original outcome if it had taken it (contract section 7), so her answer is shown once.
+* **Evidence and limits**: the unit tests (`tests/mind-reply-ending.test.mjs`) and the browser suite (`node scripts/e2e.mjs mind-conversation`) use a SCRIPTED fake host and the interrupted utterance of Sonalon's contract
+  fixture F08 (delivered "The river is wide and"); **no real host process has produced an interrupted utterance or dropped an answer after accepting yet**: those fixtures are Sonalon's (T440, not started) and
+  `scripts/mind-real-host-check.mjs` carries a marked TODO block saying exactly what is needed.

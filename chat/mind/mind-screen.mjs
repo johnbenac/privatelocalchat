@@ -77,6 +77,7 @@ export function createMindScreen({ doc = document, onSend, onAction, onConnectio
     const label = h(doc, 'p', 'mind-label'); const body = h(doc, 'p', 'mind-text');
     li.append(label, body);
     const parts = { li, label, body };
+    if (item.role !== 'person') { parts.marker = h(doc, 'p', 'mind-marker'); parts.marker.hidden = true; li.append(parts.marker); }   // under her words: how they ended, when they did not come through whole
     if (item.role === 'person') {
       parts.marker = h(doc, 'p', 'mind-marker'); parts.marker.hidden = true;
       parts.again = h(doc, 'div', 'mind-marker-actions'); parts.again.hidden = true;
@@ -101,7 +102,11 @@ export function createMindScreen({ doc = document, onSend, onAction, onConnectio
     const label = item.role === 'person' ? 'You' : item.role === 'unasked' ? `${UNPROMPTED_LABEL} · ${item.speaker || name} · ${clock(item.at)}` : name;
     if (parts.label.textContent !== label) parts.label.textContent = label;
     if (parts.body.textContent !== item.text) parts.body.textContent = item.text;
-    if (item.role !== 'person') return;
+    if (item.role !== 'person') {
+      const mt = item.markerText || '';
+      parts.marker.hidden = !mt; if (parts.marker.textContent !== mt) parts.marker.textContent = mt;
+      return;
+    }
     const r = item.receipts;
     const word = r.word;
     if (parts.word.textContent !== word) parts.word.textContent = word;

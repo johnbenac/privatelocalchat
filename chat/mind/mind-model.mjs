@@ -37,7 +37,7 @@ export const COPY = Object.freeze({
   available: (name) => (name === DEFAULT_NAME ? `Connected to ${DEFAULT_NAME}.` : `Connected to ${name} on this computer.`),
   unavailable: () => 'The host is not running, or its tab is closed. Nothing can be sent.',
   unreachable: (address) => `No answer from the host at ${address}. Nothing was sent. It may be slow, or the address may be wrong.`,
-  unknown: () => 'Sent, but the host did not confirm. It may or may not have arrived. Send again only if you are happy to say it twice.',
+  unknown: () => 'Sent, but the host did not confirm. It may or may not have arrived, and an answer may be on its way. Check its status first. Sending it again repeats the same message, so it is never said twice.',
   notAdmitted: () => 'The host does not know this participant id. Nothing was sent. Check the id, or ask whoever runs the host to admit you.',
   blocked: () => "This browser cannot reach a mind on this computer from this page. Open the same page from the host's own address instead.",
   blockedDetail: () => 'A page served over https is not allowed to call a plain http address on this computer. Nothing was sent.',
@@ -48,6 +48,33 @@ export const COPY = Object.freeze({
   stillUnknown: () => 'Still no answer from the host. The message may or may not have arrived.',
   said: (speaker) => `${speaker.charAt(0).toUpperCase()}${speaker.slice(1)} said something`
 });
+
+/**
+ * What is said under a reply of hers that did not come through whole. The body reports how each utterance ended (`completed`, `interrupted`, `failed`, `unavailable`: the message handoff contract,
+ * section 9); the words shown are only the words DELIVERED, exactly as delivered. These sentences are about the CONNECTION and about what was delivered, never in her voice, and nothing is
+ * added to fill the gap. ONE place, so the owner of wording can change them (review: Brand, ui_team).
+ */
+export const REPLY_MARK = Object.freeze({
+  interrupted: (name) => `${cap(name)} was interrupted. These are the words that came through before it stopped.`,
+  failed: () => 'Something went wrong while this was being said. These are the words that came through.',
+  unavailable: (name) => `${cap(name)} could not finish saying this. These are the words that came through.`
+});
+export const REPLY_ANNOUNCE = Object.freeze({
+  interrupted: (name) => `${cap(name)} replied, and was interrupted`,
+  failed: (name) => `${cap(name)} replied, but it did not all come through`,
+  unavailable: (name) => `${cap(name)} replied, but it did not all come through`
+});
+function cap(name) { const n = String(name || ''); return n.charAt(0).toUpperCase() + n.slice(1); }
+/** The ending of a reply that is not `completed`, or null (completed, no status, or a status this build does not know: nothing is claimed). */
+export function replyEnding(status) { return status === 'interrupted' || status === 'failed' || status === 'unavailable' ? status : null; }
+/** The sentence under a reply of hers, or null for a reply that came through whole. */
+export function replyMarkOf(status, name) { const e = replyEnding(status); return e ? REPLY_MARK[e](name) : null; }
+/** The sentence a screen reader hears when her reply arrives. */
+export function replyAnnounceOf(status, name, { unasked = false } = {}) {
+  const e = replyEnding(status);
+  if (e) return REPLY_ANNOUNCE[e](name);
+  return unasked ? COPY.said(name) : name + ' replied';   // as it always was: the name as it is configured
+}
 
 /** The same states as COPY, said for a mind reached through a relay (nothing here claims the mind is on this computer). */
 export const RELAY_COPY = Object.freeze({
