@@ -59,28 +59,32 @@ export function createCharacterWriteScope({ storage, vault, withWriteMode, key, 
   };
 
   function plainMode(guard) {
+    const epoch = vault?.epoch;
+    const allowed = () => !vault?.active && vault?.epoch === epoch && !forbidden() && askGuard(guard);
     const read = (k) => { const v = storage.getItem(k); return norm(v); };
     // A FRESH, proven view of the key: the durable freshness record agrees with what this tab reads (bounded wait for a landed write; otherwise nothing proceeds).
     async function proveFresh(k) {
       if (!coordination || k !== key) return { ok: false, code: 'no-coordination' };
       const held = await coordination.acquire();
       if (!held.ok) return { ok: false, code: held.code || 'stale-view' };
+      if (!allowed()) return { ok: false, code: 'authority' };
       if (held.pending) {
         // an earlier writer of this key stopped between recording and acknowledging: settle it from the exact text this tab reads (it is one of the two recorded values)
         let raw; try { raw = read(k); } catch { return { ok: false, code: 'unreadable' }; }
         const target = held.pending.viewIndex === 1 ? 'forward' : 'start';
-        const settled = await coordination.resolve({ target, texts: { [k]: raw }, order: [k], write: (kk, text) => { try { if (text === null) { if (typeof storage.removeItem !== 'function') return false; storage.removeItem(kk); } else storage.setItem(kk, text); return read(kk) === text; } catch { return false; } } });   // text null = the key was absent before the interrupted save: put it back by removing it (never the text "null")
+        const settled = await coordination.resolve({ target, texts: { [k]: raw }, order: [k], write: (kk, text) => { try { if (!allowed()) return false; if (text === null) { if (typeof storage.removeItem !== 'function') return false; storage.removeItem(kk); } else storage.setItem(kk, text); return read(kk) === text; } catch { return false; } } });   // text null = the key was absent before the interrupted save: put it back by removing it (never the text "null")
         if (!settled.ok) return { ok: false, code: settled.code || 'recovery-unproven' };
       }
       return { ok: true };
     }
     return {
       async readDurable(keys) {
-        if (!askGuard(guard)) throw new RefusedBeforeWrite('authority', 'Not authorized to read.');
+        if (!allowed()) throw new RefusedBeforeWrite('authority', 'Not authorized to read.');
         const out = {};
         for (const k of [].concat(keys)) {
           const fresh = await proveFresh(String(k));
           if (!fresh.ok) throw new RefusedBeforeWrite(fresh.code, 'This tab cannot yet see the latest saved characters (' + fresh.code + '). Nothing was saved; try again.');
+          if (!allowed()) throw new RefusedBeforeWrite('authority', 'Not authorized to read.');
           out[k] = read(String(k));
         }
         return out;
@@ -90,11 +94,11 @@ export function createCharacterWriteScope({ storage, vault, withWriteMode, key, 
         const base = { key: k, operationId };
         const why = forbidden();
         if (why) return { status: 'not-written', reason: why, ...base, observed: null };
-        if (!askGuard(guard)) return { status: 'not-written', reason: 'authority', ...base, observed: null };
+        if (!allowed()) return { status: 'not-written', reason: 'authority', ...base, observed: null };
         const fresh = await proveFresh(k);
         if (!fresh.ok) return { status: 'not-written', reason: fresh.code, ...base, observed: null };
         const expected = norm(expectedRaw);
-        if (!askGuard(guard)) return { status: 'not-written', reason: 'authority', ...base, observed: null };
+        if (!allowed()) return { status: 'not-written', reason: 'authority', ...base, observed: null };
         let before;
         try { before = read(k); } catch { return { status: 'not-written', reason: 'unreadable', ...base, observed: null }; }
         // Compare: a value that is not the one this change was computed from is another writer's and is never overwritten.
@@ -102,15 +106,21 @@ export function createCharacterWriteScope({ storage, vault, withWriteMode, key, 
         // 2. record the intention BEFORE the write, widen what the storage may hold, write, read back, acknowledge
         const begun = await coordination.begin([{ [k]: nextRaw }], { op: operationId || undefined });
         if (!begun.ok) return { status: 'not-written', reason: begun.code || 'coordination-unavailable', ...base, observed: before };
+        if (!allowed()) return { status: 'not-written', reason: 'authority', ...base, observed: null };
         const widened = await coordination.beforeWrite(1);
+        if (!allowed()) return { status: 'not-written', reason: 'authority', ...base, observed: null };
         if (!widened.ok) { await coordination.ack('rolled-back'); return { status: 'not-written', reason: widened.code || 'coordination-unavailable', ...base, observed: before }; }
+        let current;
+        try { current = read(k); } catch { return { status: 'not-written', reason: 'unreadable', ...base, observed: null }; }
+        if (current !== before) return { status: 'unknown', reason: 'target-mismatch', ...base, observed: current };
         try { storage.setItem(k, nextRaw); } catch { await coordination.ack('rolled-back'); return { status: 'not-written', reason: 'write-failed', ...base, observed: before }; }
         let observed;
         try { observed = read(k); } catch { return { status: 'unknown', reason: 'readback-failed', ...base, observed: undefined }; }
         if (observed === nextRaw) {
           const acknowledged = await coordination.ack('applied');
           // Until the freshness record confirms the write, another tab may settle the open operation from its own view.
-          return acknowledged.ok ? { status: 'committed', ...base, observed } : { status: 'unknown', reason: acknowledged.code || 'coordination-unavailable', ...base, observed };
+          if (!acknowledged.ok) return { status: 'unknown', reason: acknowledged.code || 'coordination-unavailable', ...base, observed };
+          return allowed() ? { status: 'committed', ...base, observed } : { status: 'unknown', reason: 'authority', ...base, observed };
         }
         // The storage itself proves nothing changed (refused, read-only, blocked): not written. Anything else is somebody else's value.
         if (observed === expected) { await coordination.ack('rolled-back'); return { status: 'not-written', reason: 'refused', ...base, observed }; }

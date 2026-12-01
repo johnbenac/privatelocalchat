@@ -234,3 +234,27 @@ test('control: 16 tabs with the lock alone (before the fix) lose saves in some r
   }
   assert.ok(lostRounds >= 1, 'without the freshness proof a lagging read loses saves (' + lostRounds + ' of 20 rounds)');
 });
+
+test('a completed vault round trip during write proof blocks the older character plan', async () => {
+  const shared = backing();
+  const storage = tab(shared, () => 0);
+  const vault = { ...idleVault(), epoch: 2 };
+  const real = createCoordination({ backend: memoryBackend(), keys: [KEY], read: read(storage) });
+  const coordination = {
+    ...real,
+    async beforeWrite(index) {
+      const result = await real.beforeWrite(index);
+      vault.active = true;
+      vault.epoch++;
+      storage.setItem(KEY, '{"restored":true}');
+      vault.active = false;
+      vault.epoch++;
+      return result;
+    },
+  };
+  const scope = createCharacterWriteScope({ storage, vault, key: KEY, coordination });
+  const outcome = await scope((mode) => mode.putKV(KEY, null, '{"oldPlan":true}'));
+  assert.equal(outcome.status, 'not-written');
+  assert.equal(outcome.reason, 'authority');
+  assert.equal(shared.map.get(KEY), '{"restored":true}');
+});

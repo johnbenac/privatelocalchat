@@ -15,6 +15,7 @@ import net from 'node:net';
 import fs from 'node:fs';
 import readline from 'node:readline';
 import { webcrypto } from 'node:crypto';
+import { createCoordination } from '../../chat/encounters/coordination.mjs';
 import { createCharacterStore } from '../../chat/characters/character-store.mjs';
 import { createCharacterWriteScope } from '../../chat/characters/write-scope.mjs'; // the SHIPPED scope (compare-and-swap with read-back), used when cfg.scope === 'shipped'
 import { plainWriteScope } from './character-write-scope.mjs'; // contract-only provided scope over the file storage; no compare-and-set, so the no-lock controls still lose updates
@@ -85,7 +86,35 @@ function brokerLocks(socketPath) {
 }
 const noLocks = { request: async (name, options, callback) => { held = true; readsInLock = 0; try { return await callback(); } finally { held = false; } } };
 
-const store = createCharacterStore({ storage: fileStorage, key: CHARACTER_STORE_KEY, runWriteScope: cfg.scope === 'shipped' ? createCharacterWriteScope({ storage: fileStorage, key: CHARACTER_STORE_KEY }) : plainWriteScope(fileStorage, { cas: false }), locks: cfg.locks === 'none' ? noLocks : brokerLocks(cfg.socket), crypto: webcrypto, waitMs: cfg.waitMs ?? 60000 });
+// IndexedDB stand-in for the shipped scope. The parent broker's feature lock
+// covers each compare-and-set, and a process death leaves a whole record.
+const coordinationFile = cfg.stateFile + '.coord';
+const readCoordination = () => {
+  try { return JSON.parse(fs.readFileSync(coordinationFile, 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+};
+const backend = {
+  get: async () => readCoordination(),
+  async cas(expected, record) {
+    if (!held) throw new Error('coordination update requires the broker lock');
+    if ((readCoordination()?.gen ?? null) !== expected) return false;
+    const staging = coordinationFile + '.stage-' + process.pid;
+    const fd = fs.openSync(staging, 'w');
+    try {
+      fs.writeFileSync(fd, JSON.stringify(record));
+      fs.fsyncSync(fd);
+    } finally { fs.closeSync(fd); }
+    fs.renameSync(staging, coordinationFile);
+    return true;
+  },
+};
+const coordination = cfg.scope === 'shipped'
+  ? createCoordination({ backend, keys: [CHARACTER_STORE_KEY], read: (key) => fileStorage.getItem(key) })
+  : null;
+const runWriteScope = coordination
+  ? createCharacterWriteScope({ storage: fileStorage, key: CHARACTER_STORE_KEY, coordination })
+  : plainWriteScope(fileStorage, { cas: false });
+const store = createCharacterStore({ storage: fileStorage, key: CHARACTER_STORE_KEY, runWriteScope, locks: cfg.locks === 'none' ? noLocks : brokerLocks(cfg.socket), crypto: webcrypto, waitMs: cfg.waitMs ?? 60000 });
 const op = cfg.op;
 let prepared = null;
 

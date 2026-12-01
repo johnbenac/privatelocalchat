@@ -158,6 +158,7 @@ async function run({ repeat, total, killAt = null, staged = false, storage = 'at
   }
   record.reads = reads; record.tornReads = torn; record.storeReadFailures = storeReadFailures;
   record.finalText = fs.readFileSync(stateFile, 'utf8');
+  if (scope === 'shipped') record.finalCoordination = JSON.parse(fs.readFileSync(stateFile + '.coord', 'utf8'));
   record.leftoverTempFiles = fs.readdirSync(dir).filter((f) => f.includes('.tmp-')).length;
   record.actors = actors.map((a) => ({ role: a.role, kind: a.kind, pid: a.pid, exited: a.exited, ready: a.messages.find((m) => m.t === 'ready') || null, result: a.messages.find((m) => m.t === 'result') || null }));
   record.victimAdmissionId = victim ? (victim.messages.find((m) => m.t === 'ready') || {}).admissionId ?? null : null;
@@ -267,6 +268,7 @@ test(`the SHIPPED write scope (compare-and-swap with read-back, chat/characters/
     const r = await run({ repeat, total, killAt, staged, scope: 'shipped' }); r.__v = violations(r); evidence.runs.shippedScope.push(summary(r));
     assert.deepEqual(r.__v, [], `shipped scope, repeat ${repeat} (${killAt}, ${staged ? 'staged' : 'simultaneous'}, ${total} actors): ` + r.stderr);
     assert.equal(r.victimPhase, killAt); assert.equal(r.holderAtKill, r.victimPid, 'victim held the lock at death');
+    assert.equal(r.finalCoordination.state, 'stable', 'the surviving writers resolved the interrupted coordination record');
     seen[killAt]++;
   }
   for (const p of PHASES) assert.equal(seen[p], REPEATS, 'every kill point was exercised with the shipped scope: ' + p);
