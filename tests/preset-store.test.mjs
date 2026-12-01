@@ -1,11 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPresetStore, editPresetChange } from '../chat/assistant/preset-store.mjs';
+import { createPresetStore as createStore, editPresetChange } from '../chat/assistant/preset-store.mjs';
 import { createPresetImport } from '../chat/assistant/preset-import.mjs';
 import { admitPreset, mergeBackupPresets } from '../chat/assistant/preset-candidate.mjs';
 import { memoryStorage } from '../chat/vault/vault-store.mjs';
+import { standInFor } from '../chat/encounters/coordination.mjs';
+import { createSingleKeyWriteScope } from '../chat/vault/single-key-write-scope.mjs';
 
 const KEY = 'plc.presets.v1';
+function createPresetStore({ storage, key, ...options }) {
+  const coordination = standInFor(storage, { keys: [key], read: (k) => storage.getItem(k) });
+  return createStore({ storage, key, ...options,
+    runWriteScope: createSingleKeyWriteScope({ storage, key, coordination, feature: 'plc-presets' }),
+  });
+}
 const tick = () => new Promise((r) => setImmediate(r));
 
 /** A Web Locks stand-in: one holder at a time, others wait in order, an aborted wait rejects with AbortError (as the browser does). */
@@ -30,7 +38,8 @@ const append = (id) => (l) => ({ list: [...l, { id, name: id.toUpperCase(), prom
 test('a change reads what is stored now, writes, and checks it by reading back', async () => {
   const storage = memoryStorage(); const store = createPresetStore({ storage, key: KEY, locks: fakeLocks() });
   assert.deepEqual((await store.mutate((l) => ({ list: [...l, { id: 'a', name: 'A', prompt: 'p' }] }))).list.map((p) => p.id), ['a']);
-  storage.setItem(KEY, JSON.stringify([{ id: 'x', name: 'X', prompt: 'other tab wrote this' }]));
+  const other = createPresetStore({ storage, key: KEY, locks: fakeLocks() });
+  assert.equal((await other.mutate(() => ({ list: [{ id: 'x', name: 'X', prompt: 'other tab wrote this' }] }))).ok, true);
   const r = await store.mutate((l) => ({ list: [...l, { id: 'b', name: 'B', prompt: 'q' }] }));
   assert.deepEqual(stored(storage).map((p) => p.id), ['x', 'b'], 'the other tab\'s change was not lost');
   assert.equal(r.ok, true);

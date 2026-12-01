@@ -64,7 +64,7 @@ export function createPresetImport(host) {
             outcome = await store.mutate((list) => {
               const admitted = admitPreset([...builtins(), ...list], { name: checked.name, prompt: candidate.prompt }, { makeId: generateId, keepSeparate });
               return admitted.ok ? { list: [...list, admitted.preset], result: admitted } : { result: admitted };
-            });
+            }, { action: 'import', retry: true });
           } finally { adding = false; button.removeAttribute('aria-busy'); }
           if (!outcome.ok) { refresh(); status.textContent = outcome.message; return; }
           if (!outcome.result.ok) { refresh(); if (!status.textContent) status.textContent = outcome.result.message || 'The preset was not added.'; return; } // refresh() words the collision from the list read just now

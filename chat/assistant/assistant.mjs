@@ -29,7 +29,7 @@ export function createAssistant(host) {
   if (!Array.isArray(customPresets)) customPresets = [];
   // Every change to the saved presets (save, edit, delete, import, backup restore) goes through `presetStore` (chat/assistant/preset-store.mjs): a lock shared by every tab, a fresh read
   // of what is stored, one change, a write checked by reading it back. There is no whole-list writer any more: `customPresets` is only this tab's copy of what was last read or written.
-  const presetStore = createPresetStore({ storage: appLocal, key: PRESETS_KEY, isReadOnly: () => app.readOnly });
+  const presetStore = createPresetStore({ storage: appLocal, key: PRESETS_KEY, isReadOnly: () => app.readOnly, vault: app });
   const adoptPresets = list => { customPresets = list; };
   let look = null; // the kept-look view (chat/presentation/look-ui.mjs), created below once the keeper exists
   // text of an edit that was refused (a newer version of the preset was stored first, or the save failed), kept in memory so the next Edit of that preset starts from it
@@ -79,7 +79,7 @@ export function createAssistant(host) {
     const name = await promptDialog('Save as preset', 'Preset name', thread.title && thread.title !== 'New chat' ? thread.title : '', { confirmLabel: 'Save preset' });
     if (!name || !name.trim()) return;
     const preset = { id: 'preset-' + generateThreadId(), name: name.trim(), prompt };
-    const saved = await presetStore.mutate(list => ({ list: [...list, preset] }));
+    const saved = await presetStore.mutate(list => ({ list: [...list, preset] }), { action: 'save' });
     if (!saved.ok) { presetFailure(saved); return; }
     adoptPresets(saved.list); thread.presetId = preset.id; await saveThreads(); renderPresetOptions(thread); showToast('Preset saved');
   });
@@ -97,7 +97,7 @@ export function createAssistant(host) {
       const merged = mergeBackupPresets(list, items, () => 'preset-' + generateThreadId());
       // which backup preset became which new preset, so its kept look can follow it (restoreLooks); a preset whose name the person already has is skipped and gets nothing
       return merged.added ? { list: merged.list, result: { added: merged.added, idMap: idMapForRestore(list, merged.list, items) } } : { result: { added: 0, idMap: new Map() } };
-    });
+    }, { action: 'restore' });
     if (!done.ok) { presetFailure(done); return { ok: false, added: 0, idMap: new Map() }; }
     adoptPresets(done.list); renderPresetOptions(currentThread());
     return { ok: true, added: done.result.added, idMap: done.result.idMap };
@@ -210,7 +210,7 @@ export function createAssistant(host) {
             const prompt = await promptDialog('Edit preset “' + p.name + '”', 'Instructions', rejectedEdits.get(p.id) ?? p.prompt, { multiline: true });
             if (!prompt || !prompt.trim()) return;
             rejectedEdits.delete(p.id);
-            const done = await presetStore.mutate(editPresetChange(p, prompt.trim()));
+            const done = await presetStore.mutate(editPresetChange(p, prompt.trim()), { action: 'edit', retry: true });
             if (!done.ok) { rejectedEdits.set(p.id, prompt.trim()); presetFailure(done); return; }
             adoptPresets(done.list);
             if (done.result.status === 'gone') showToast('That preset was already removed. Your edit was not saved.');
@@ -219,7 +219,7 @@ export function createAssistant(host) {
           });
           const del = el('button', 'secondary', 'Delete'); del.type = 'button';
           del.addEventListener('click', async () => {
-            const done = await presetStore.mutate(list => ({ list: list.filter(x => x.id !== p.id) }));
+            const done = await presetStore.mutate(list => ({ list: list.filter(x => x.id !== p.id) }), { action: 'remove' });
             if (!done.ok) { presetFailure(done); return; }
             adoptPresets(done.list); renderPresets(); renderPresetOptions(currentThread());
             keeper.remove(p.id); // the look goes with its preset (a newer version's entry is left alone)

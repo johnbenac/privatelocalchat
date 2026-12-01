@@ -12,6 +12,9 @@
 import net from 'node:net';
 import fs from 'node:fs';
 import readline from 'node:readline';
+import { createCoordination } from '../../chat/encounters/coordination.mjs';
+import { createSingleKeyWriteScope } from '../../chat/vault/single-key-write-scope.mjs';
+import { lockOnly } from './lagging-storage.mjs';
 import { createPresetStore, editPresetChange } from '../../chat/assistant/preset-store.mjs';
 
 const cfg = JSON.parse(process.argv[2]);
@@ -70,7 +73,29 @@ function brokerLocks(socketPath) {
 }
 
 const noLocks = { request: (name, options, callback) => Promise.resolve().then(callback) };
-const store = createPresetStore({ storage: fileStorage, key: KEY, locks: cfg.locks === 'none' ? noLocks : brokerLocks(cfg.socket), waitMs: cfg.waitMs ?? 10000 });
+// Every real-lock actor sees the same coordination record. Its atomic replacement occurs
+// inside the same broker lock that orders preset writes. The intentionally unlocked control bypasses it.
+const coordinationFile = cfg.stateFile + '.coord';
+function readCoordination() {
+  try { return JSON.parse(fs.readFileSync(coordinationFile, 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+}
+const fileBackend = {
+  async get() { return readCoordination(); },
+  async cas(expected, next) {
+    if ((readCoordination()?.gen ?? null) !== expected) return false;
+    const tmp = coordinationFile + '.tmp-' + process.pid;
+    fs.writeFileSync(tmp, JSON.stringify(next));
+    fs.renameSync(tmp, coordinationFile);
+    return true;
+  },
+};
+const coordination = cfg.locks === 'none' ? lockOnly() : createCoordination({
+  backend: fileBackend, keys: [KEY], read: (key) => fileStorage.getItem(key),
+  freshMs: 0, // reads of the shared file observe a rename immediately, with no browser cache
+});
+const runWriteScope = createSingleKeyWriteScope({ storage: fileStorage, key: KEY, coordination, feature: 'plc-presets' });
+const store = createPresetStore({ storage: fileStorage, key: KEY, runWriteScope, locks: cfg.locks === 'none' ? noLocks : brokerLocks(cfg.socket), waitMs: cfg.waitMs ?? 10000 });
 
 /** The operation, as the app writes it: a synchronous change to the fresh list. */
 function change() {

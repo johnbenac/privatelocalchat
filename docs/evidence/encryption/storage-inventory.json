@@ -464,6 +464,15 @@
       "note": "one record: the generation and SHA-256 digest of the last complete state of plc.characters.v1 (no payload), the proof that a tab's view of the saved characters is fresh before it writes (chat/characters/write-scope.mjs, chat/encounters/coordination.mjs); derived and rebuildable (a missing record is rebuilt from the exact stored text at the next save), so an older build ignores it and dropping it is always safe; removed while the vault is on and by the erase in chat/lock/lock.mjs",
       "format": 1,
       "since": "unreleased"
+    },
+    {
+      "name": "plc-presets-coord",
+      "store": "indexedDB",
+      "class": "plain",
+      "owner": "chat/assistant/preset-store.mjs",
+      "note": "one record: the generation and SHA-256 digest of the exact saved preset list, with no preset contents; used to confirm freshness across tabs. The record is cleared before encrypted preset changes and when erasing saved data.",
+      "format": 1,
+      "since": "unreleased"
     }
   ],
   "vaultInternalKeys": [
@@ -498,6 +507,7 @@
     "about": "Every source file that touches a browser storage API. A new file here needs a line in this list, which is the moment to decide how the vault will see it.",
     "list": [
       "chat/assistant/assistant.mjs",
+      "chat/assistant/preset-store.mjs",
       "chat/connection/connection-glue.mjs",
       "chat/connection/private-mode.mjs",
       "chat/core/page-chrome.mjs",

@@ -70,7 +70,12 @@ with "open in another tab" instead of silently not saving.
 **One writer path.** Every change to the list goes through `chat/assistant/preset-store.mjs`: import, **Save as preset**, edit, delete, and the presets of a restored
 full backup (`restorePresets` in `chat/assistant/assistant.mjs`, using `mergeBackupPresets`: the legacy rule is unchanged, a preset whose exact name is already one of
 yours is skipped and each added one gets a new id). A change is: take the Web Lock `plc-presets` (shared by every tab of the browser profile; a dialog open in one tab
-excludes nothing in another), read the stored list afresh, apply one synchronous change, write, read back, release. The browser frees the lock if a tab dies.
+excludes nothing in another), prove the current list, apply one synchronous change, write, acknowledge the exact result, and release. The browser frees the lock if a tab dies.
+With encryption off, WebKit can return an earlier localStorage value even after the tab takes the lock. The shared single-key write scope checks the exact text against the
+IndexedDB coordination record `plc-presets-coord` before deciding a change. It records the intended digest before writing and confirms after exact read-back. An interrupted
+write is settled from the recorded values. A view that remains stale is refused and leaves the saved list untouched. The record contains digests and counters. The preset array
+format and key stay the same. The encrypted path keeps the app's vault-aware storage and exclusive writer lease. The encrypted appLocal read-back checks the in-memory mirror. Its queued append settles through `flush()` and can still fail asynchronously. Before an encrypted mutation the plain
+coordination record is cleared if accessible so a later plain save can initialise it from the restored data.
 There is no whole-list writer left. Nothing rolls back: a write that cannot be confirmed is reported (`changed`, `write-failed`) and whatever is stored stays, so a
 newer successful write by someone else is never overwritten by an old copy.
 
@@ -107,6 +112,8 @@ or discard. Removed meanwhile: told, nothing written. Whoever commits first wins
   actors x 20 repeats including backup restores; 8 editors of one record x 20 repeats (one saved, the rest stale and writing nothing); the review box against an unreadable store.
 * `tests/e2e/preset-import.e2e.mjs`: the visible flow with the real outputs, refusals, oversized fragment, unreadable/malformed/read-error stores, a tab without Web Locks,
   vault lock/unlock/reload, a read-only vault tab, no network or model request.
+* `tests/preset-freshness.test.mjs`: 4, 8 and 16 simulated tabs, 20 races per size, with a shared lock and delayed visibility of another tab's write. Every confirmed save is present
+  once, and the stable record matches the exact final text. The same lock with proof removed loses saves. Refusal, interrupted acknowledgement and vault transitions are exercised.
 * `tests/e2e/preset-concurrency.e2e.mjs`: real tabs on one profile, 20 repeats each: 4 writing tabs and a reading tab (imports, manual changes, a restore), two tabs
   pressing Add together, two real Edit dialogs on one preset (one edit kept, the stale one told and its text kept for retry), an import against a manual save, an import against a real backup import, the lock as the actual path, a tab closed without unload handlers while holding the lock, a tab closed
   mid-write. Those two are tab **teardown** in a real browser (`page.close({ runBeforeUnload: false })`); they show the browser frees the lock and the others carry on, and are **not** a process kill.

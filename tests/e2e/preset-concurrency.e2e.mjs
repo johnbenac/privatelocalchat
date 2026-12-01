@@ -26,7 +26,18 @@ const newTab=async()=>{const p=await context.newPage();p.on('pageerror',e=>h.err
 const base=page=>page.evaluate(()=>'/releases/'+window.APP_BUILD.commit+'/chat/assistant/');
 const storedList=async page=>JSON.parse(await page.evaluate(k=>localStorage.getItem(k)||'[]',KEY));
 const seed=[{id:'seed-edit',name:'Edit me',prompt:'v0'},{id:'seed-del',name:'Delete me',prompt:'gone'},{id:'seed-keep',name:'Keep me',prompt:'k'}];
-const reset=async(pages,list)=>{for(const p of pages)await p.evaluate(()=>{window.__listening=false;window.__stop=false;});await pages[0].evaluate(([k,l])=>localStorage.setItem(k,JSON.stringify(l)),[KEY,list]);};
+const seedPresets=async(page,list)=>{
+  const result=await page.evaluate(async({b,KEY,list})=>{
+    const {createPresetStore}=await import(b+'preset-store.mjs');
+    return createPresetStore({storage:localStorage,key:KEY}).mutate(()=>({list}));
+  },{b:await base(page),KEY,list});
+  assert(result.ok,'preset fixture seed was refused: '+JSON.stringify(result));
+};
+const reset=async(pages,list,{control=false}={})=>{
+  for(const p of pages)await p.evaluate(()=>{window.__listening=false;window.__stop=false;});
+  if(control)await pages[0].evaluate(([k,l])=>localStorage.setItem(k,JSON.stringify(l)),[KEY,list]);
+  else await seedPresets(pages[0],list);
+};
 // an actor runs its operations through the app's real store module as soon as the channel fires
 const actor=(page,b,ops)=>page.evaluate(async({ops,b,KEY})=>{
   const {createPresetStore,editPresetChange}=await import(b+'preset-store.mjs'),{admitPreset,mergeBackupPresets}=await import(b+'preset-candidate.mjs');
@@ -68,7 +79,7 @@ try{
  // 0. control: the earlier way (each tab keeps the list it read at start and writes it whole) loses updates under the same release, so the checks below can fail
  let lossy=0;
  for(let repeat=0;repeat<REPEATS;repeat++){
-  await reset(all,[]);
+  await reset(all,[],{control:true});
   const olds=writers.map((p,i)=>p.evaluate(async({i,KEY})=>{const mine=JSON.parse(localStorage.getItem(KEY)||'[]');await new Promise(r=>{const c=new BroadcastChannel('t465-go');c.onmessage=()=>r();window.__listening=true;});
     await new Promise(r=>setTimeout(r,Math.random()*5));mine.push({id:'old-'+i,name:'Old '+i,prompt:'x'});localStorage.setItem(KEY,JSON.stringify(mine));},{i,KEY}));
   await release([...writers]);await within(Promise.all(olds),10000,'the control tabs');
@@ -117,7 +128,7 @@ try{
  const candidate=JSON.stringify({id:'cosmogenitor:subject:emma',name:'Emma',prompt:'Portray Emma.'});
  const openReview=async(p,json)=>{const [c]=await Promise.all([p.waitForEvent('filechooser'),p.click('#importPresetBtn')]);await c.setFiles({name:'c.json',mimeType:'application/json',buffer:Buffer.from(json)});await p.locator('.app-dialog:has-text("Review preset")').waitFor();};
  for(let repeat=0;repeat<REPEATS;repeat++){
-  await p0.evaluate(k=>localStorage.removeItem(k),KEY);
+  await seedPresets(p0,[]);
   await Promise.all([openReview(p0,candidate),openReview(p1,candidate)]);
   await Promise.all([p0.click('.app-dialog button:has-text("Add preset")'),p1.click('.app-dialog button:has-text("Add preset")')]);
   await within(Promise.all([p0,p1].map(p=>p.waitForFunction(()=>!document.querySelector('.app-dialog')||/already have a preset/.test(document.querySelector('.preset-review-status')?.textContent||''),null,{timeout:10000}))),15000,'both Add buttons');
@@ -135,7 +146,7 @@ try{
 
  // 3. an import in one tab against a manual "Save as preset" in another
  for(let repeat=0;repeat<REPEATS;repeat++){
-  await p0.evaluate(k=>localStorage.removeItem(k),KEY);
+  await seedPresets(p0,[]);
   await p1.fill('#systemPromptInput','Talk like a pirate.');await p1.click('#savePresetBtn');await p1.fill('.app-dialog input','Pirate');
   await openReview(p0,JSON.stringify({name:'Imported '+repeat,prompt:'Imported text.'}));
   await Promise.all([p0.click('.app-dialog button:has-text("Add preset")'),p1.click('.app-dialog button:has-text("Save preset")')]);
@@ -152,7 +163,7 @@ try{
  const backupFile=(n)=>JSON.stringify({format:'plc-backup/1',exportedAt:1,threads:[{id:'bk-'+n,title:'Backup chat '+n,created:1,updated:1,messages:[{role:'user',content:'hello'}]}],
    presets:[{name:'Restored '+n,prompt:'from the backup'},{name:'Emma',prompt:'a backup never replaces this name'}]});
  for(let repeat=0;repeat<REPEATS;repeat++){
-  await p0.evaluate(([k,l])=>localStorage.setItem(k,JSON.stringify(l)),[KEY,[{id:'emma-own',name:'Emma',prompt:'mine'}]]);
+  await seedPresets(p0,[{id:'emma-own',name:'Emma',prompt:'mine'}]);
   await p0.reload();await ready(p0);await p0.waitForFunction(()=>!document.querySelector('#messageInput').disabled);await p0.click('#shellPlus');await p0.click('.shell-pop .shell-pop-row:has-text("Instructions for this chat")');
   await p1.setInputFiles('#importInput',{name:'backup.json',mimeType:'application/json',buffer:Buffer.from(backupFile(repeat))});
   await p1.locator('.app-dialog:has-text("Import")').waitFor();
@@ -175,7 +186,7 @@ try{
  const editBox=p=>p.locator('.app-dialog:has-text("Edit preset") textarea');
  for(let repeat=0;repeat<REPEATS;repeat++){
   const rec={id:'seed-contested',name:'Contested',prompt:'v0'};
-  await p0.evaluate(([k,l])=>localStorage.setItem(k,JSON.stringify(l)),[KEY,[{id:'other',name:'Other',prompt:'o'},rec]]);
+  await seedPresets(p0,[{id:'other',name:'Other',prompt:'o'},rec]);
   for(const p of [p0,p1]){await p.reload();await ready(p);await p.waitForFunction(()=>!document.querySelector('#messageInput').disabled);}
   await Promise.all([openEdit(p0),openEdit(p1)]);
   await editBox(p0).fill('A '+repeat);await editBox(p1).fill('B '+repeat);
@@ -208,7 +219,7 @@ try{
    const r=await store.mutate(list=>({list:[...list,{id:'now-'+crypto.randomUUID().slice(0,8),name,prompt:'x'}]}));return {ok:r.ok,code:r.code};},{b,KEY,name});
  // 4.0 the selected path: while another tab holds the lock, a change waits and writes nothing, and it goes through once the holder is gone
  for(let repeat=0;repeat<REPEATS;repeat++){
-  await main.evaluate(k=>localStorage.removeItem(k),KEY);
+  await seedPresets(main,[]);
   const holder=await newTab();
   await holder.evaluate(()=>new Promise(res=>{navigator.locks.request('plc-presets',()=>{res();return new Promise(()=>{});});}));
   const waiting=mutateNow(main,'Waited '+repeat);
@@ -221,7 +232,7 @@ try{
  ok('the Web Lock is the path: a change waits for another tab\'s hold, writes nothing meanwhile, then completes, '+REPEATS+' repeats');
  // 4a. a tab closed (no unload handlers; teardown, not a process kill) while it holds the lock
  for(let repeat=0;repeat<REPEATS;repeat++){
-  await main.evaluate(k=>localStorage.removeItem(k),KEY);
+  await seedPresets(main,[]);
   const victim=await newTab();
   await victim.evaluate(()=>new Promise(res=>{navigator.locks.request('plc-presets',()=>{res();return new Promise(()=>{});});}));
   const held=await main.evaluate(()=>navigator.locks.query().then(q=>q.held.some(l=>l.name==='plc-presets')));
@@ -234,7 +245,7 @@ try{
  ok('a tab closed without unload handlers while holding the lock does not block the next change (tab teardown, not a process kill), '+REPEATS+' repeats');
  // 4b. a tab closed (teardown, not a process kill) in the middle of a stream of acknowledged writes, while another tab keeps importing
  for(let repeat=0;repeat<REPEATS;repeat++){
-  await main.evaluate(k=>localStorage.removeItem(k),KEY);
+  await seedPresets(main,[]);
   const killed=await newTab(),acked=[];
   await killed.exposeFunction('ack',id=>{acked.push(id);});
   const stream=killed.evaluate(async({b,KEY})=>{const {createPresetStore}=await import(b+'preset-store.mjs');const store=createPresetStore({storage:localStorage,key:KEY});

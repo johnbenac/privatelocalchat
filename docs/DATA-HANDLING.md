@@ -116,13 +116,14 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.voice.v2` | local storage | `setting` | chosen voice and its settings | 2 | v0.23.0 |
 | `promoDismissed` | session storage | `plain` | the banner was closed | 1 | v0.3.1 |
 
-**Databases (4)**
+**Databases (5)**
 
 | Name | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
 | `plc-characters-coord` | indexedDB | `plain` | one record: the generation and SHA-256 digest of the last complete state of plc.characters.v1 (no payload), the proof that a tab's view of the saved characters is fresh before it writes (chat/characters/write-scope.mjs, chat/encounters/coordination.mjs); derived and rebuildable (a missing record is rebuilt from the exact stored text at the next save), so an older build ignores it and dropping it is always safe; removed while the vault is on and by the erase in chat/lock/lock.mjs | 1 | unreleased |
 | `plc-docs` | indexedDB | `user` | attached and library documents | 1 | v0.8.0 |
 | `plc-encounters-coord` | indexedDB | `plain` | one record: the generation and SHA-256 digests of the last complete state of chatThreads and plc.encounters.v1 (no payload), the proof that a tab's view of them is fresh before it writes; removed while the vault is on | 1 | unreleased |
+| `plc-presets-coord` | indexedDB | `plain` | one record: the generation and SHA-256 digest of the exact saved preset list, with no preset contents; used to confirm freshness across tabs. The record is cleared before encrypted preset changes and when erasing saved data. | 1 | unreleased |
 | `plc-vault` | indexedDB | `vault` | the encrypted header and log | 1 | v0.47.0 |
 
 **Device stores (3)**
@@ -133,7 +134,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | OPFS model and voice files | `device` | runtime/providers/, chat/voice/voice-engine.mjs |
 | throw-away IndexedDB probe databases | `plain` | chat/connection/connection-glue.mjs, chat/connection/private-mode.mjs |
 
-40 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
+41 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
 <!-- data-handling:storage:end -->
 
 ## 2. What the app sends over the network
