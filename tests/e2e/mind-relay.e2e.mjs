@@ -169,10 +169,10 @@ try {
 async function realRelay() {
   const address = process.env.PLC_RELAY_TEST_ADDRESS || 'https://relay-test.benac.dev';
   const channel = process.env.PLC_RELAY_TEST_CHANNEL || 'chan-plc-test-0001';
-  const tokenFile = process.env.PLC_RELAY_TEST_TOKEN_FILE || '/var/lib/cosmoshot/platform-relay-test/plc-tester-1.token';
+  const tokenFile = process.env.PLC_RELAY_TEST_TOKEN_FILE || '/var/lib/cosmoshot/platform-relay-test/plc-tester-2.token';
   const resident = process.env.PLC_RELAY_TEST_RESIDENT || 'individual:room-1-resident';
   const encounter = process.env.PLC_RELAY_TEST_ENCOUNTER || 'enc:plc:relay-1';
-  const participant = process.env.PLC_RELAY_TEST_PARTICIPANT || 'p:plc:tester-1';
+  const participant = process.env.PLC_RELAY_TEST_PARTICIPANT || 'p:plc:tester-2';
   const replyMs = Number(process.env.PLC_RELAY_TEST_REPLY_MS || 420000);
   const skip = (why) => console.log('SKIP real relay: ' + why);
   let token;
