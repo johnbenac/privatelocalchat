@@ -447,7 +447,7 @@ body:has(.app-dialog) #toast, body:has(.app-dialog) .toast { pointer-events: non
 .mind-msg[data-marker="unknown"] { position: relative; padding-left: 24px; border: 2px solid var(--plc-warning, #8a5300); }
 .mind-msg[data-marker="unknown"]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 14px; border-radius: 12px 0 0 12px; border-right: 2px solid var(--plc-warning, #8a5300); background: repeating-linear-gradient(135deg, var(--plc-warning, #8a5300) 0 2px, transparent 2px 6px); }
 .mind-msg[data-marker="refused"], .mind-msg[data-marker="not-sent"] { border: 2px solid var(--plc-danger, #b3261e); }
-.mind-marker { margin: 6px 0 0; font-size: .88rem; font-weight: 600; background: var(--color-surface, #fff); padding: 2px 4px; border-radius: 6px; }
+.mind-marker { margin: 6px 0 0; font-size: 1rem; font-weight: 600; background: var(--color-surface, #fff); padding: 2px 4px; border-radius: 6px; }
 .mind-marker-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .mind-receipt { margin: 4px 0 0; display: flex; align-items: center; gap: 8px; font-size: .8rem; color: var(--color-muted-text); }
 .mind-receipt[data-loud="1"] { color: var(--plc-warning, #8a5300); font-weight: 600; }

@@ -37,7 +37,7 @@ export const COPY = Object.freeze({
   available: (name) => (name === DEFAULT_NAME ? `Connected to ${DEFAULT_NAME}.` : `Connected to ${name} on this computer.`),
   unavailable: () => 'The host is not running, or its tab is closed. Nothing can be sent.',
   unreachable: (address) => `No answer from the host at ${address}. Nothing was sent. It may be slow, or the address may be wrong.`,
-  unknown: () => 'Sent, but the host did not confirm. It may or may not have arrived, and an answer may be on its way. Check its status first. Sending it again repeats the same message, so it is never said twice.',
+  unknown: () => 'Sent, but the host did not confirm. It may or may not have arrived, and an answer may be on its way. Check the status first. If you send it again, the host gets the same message, so it can tell it is the same one.',
   notAdmitted: () => 'The host does not know this participant id. Nothing was sent. Check the id, or ask whoever runs the host to admit you.',
   blocked: () => "This browser cannot reach a mind on this computer from this page. Open the same page from the host's own address instead.",
   blockedDetail: () => 'A page served over https is not allowed to call a plain http address on this computer. Nothing was sent.',
@@ -56,8 +56,8 @@ export const COPY = Object.freeze({
  */
 export const REPLY_MARK = Object.freeze({
   interrupted: (name) => `${cap(name)} was interrupted. These are the words that came through before it stopped.`,
-  failed: () => 'Something went wrong while this was being said. These are the words that came through.',
-  unavailable: (name) => `${cap(name)} could not finish saying this. These are the words that came through.`
+  failed: (name) => `Something went wrong while ${name} was replying. These are the words that came through.`,
+  unavailable: (name) => `${cap(name)} could not finish replying. These are the words that came through.`
 });
 export const REPLY_ANNOUNCE = Object.freeze({
   interrupted: (name) => `${cap(name)} replied, and was interrupted`,

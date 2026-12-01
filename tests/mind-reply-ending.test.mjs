@@ -12,15 +12,18 @@ const F08_INTERRUPTED = { occ: { source: 'individual:room-1-resident', id: 'repl
 
 test('the three endings that are not "completed" each have one plain sentence; anything else says nothing', () => {
   assert.equal(replyMarkOf('interrupted', 'Ada'), 'Ada was interrupted. These are the words that came through before it stopped.');
-  assert.equal(replyMarkOf('failed', 'Ada'), 'Something went wrong while this was being said. These are the words that came through.');
-  assert.equal(replyMarkOf('unavailable', 'Ada'), 'Ada could not finish saying this. These are the words that came through.');
+  assert.equal(replyMarkOf('failed', 'Ada'), 'Something went wrong while Ada was replying. These are the words that came through.');
+  assert.equal(replyMarkOf('unavailable', 'Ada'), 'Ada could not finish replying. These are the words that came through.');
   for (const s of ['completed', undefined, null, '', 'weird', 'INTERRUPTED', 'interrupted ']) assert.equal(replyMarkOf(s, 'Ada'), null, 'no claim for ' + JSON.stringify(s));
   assert.deepEqual(['completed', 'interrupted', 'failed', 'unavailable', 'x'].map(replyEnding), [null, 'interrupted', 'failed', 'unavailable', null]);
   assert.equal(replyMarkOf('interrupted', DEFAULT_NAME), 'A mind on this computer was interrupted. These are the words that came through before it stopped.', 'the neutral default name is a sentence start');
+  assert.equal(replyMarkOf('unavailable', DEFAULT_NAME), 'A mind on this computer could not finish replying. These are the words that came through.', 'a sentence start: capitalised');
+  assert.equal(replyMarkOf('failed', DEFAULT_NAME), 'Something went wrong while a mind on this computer was replying. These are the words that came through.', 'mid-sentence: the name exactly as configured');
 });
 
 test('the sentences are about the connection and what was delivered: never in her voice, never filling the gap, never "failed" for an interruption', () => {
   const all = [REPLY_MARK.interrupted('Ada'), REPLY_MARK.failed('Ada'), REPLY_MARK.unavailable('Ada')];
+  assert.equal(REPLY_MARK.failed('a mind on this computer'), 'Something went wrong while a mind on this computer was replying. These are the words that came through.', 'failed takes the name as configured');
   for (const s of all) {
     assert.ok(!/\b(I|my|me|we)\b/.test(s), 'not in her voice: ' + s);
     assert.ok(!/…|\.\.\.|intended|meant to say|would have|probably/i.test(s), 'nothing invented: ' + s);
@@ -53,16 +56,17 @@ test('what a screen reader hears: an ending is announced, a whole reply is annou
   assert.deepEqual(Object.keys(REPLY_ANNOUNCE).sort(), ['failed', 'interrupted', 'unavailable']);
 });
 
-test('an unknown outcome says it may or may not have arrived, that an answer may be on its way, to check first, and that sending again is not saying it twice', () => {
+test('an unknown outcome says it may or may not have arrived, that an answer may be on its way, to check first, and that sending again gives the host the SAME message: no promise about delivery', () => {
   const s = COPY.unknown();
-  assert.equal(s, 'Sent, but the host did not confirm. It may or may not have arrived, and an answer may be on its way. Check its status first. Sending it again repeats the same message, so it is never said twice.');
-  assert.ok(!/fail|delivered|saved|sent it/i.test(s.replace('Sent, but', '')), 'never called failed, never claims a receipt');
-  assert.ok(!/happy to say it twice/.test(s), 'the old sentence implied a duplicate; the contract answers a repeated id with the original outcome');
+  assert.equal(s, 'Sent, but the host did not confirm. It may or may not have arrived, and an answer may be on its way. Check the status first. If you send it again, the host gets the same message, so it can tell it is the same one.');
+  assert.ok(!/fail|delivered|saved|never|twice|once|guarantee/i.test(s.replace('Sent, but', '')), 'never called failed, no receipt claimed, and no promise about how often it is said or delivered');
+  assert.ok(/the same message/.test(s) && /same one/.test(s), 'what is true as built: the same message id is sent');
+  assert.ok(!/happy to say it twice/.test(s), 'the old sentence implied a duplicate');
 });
 
 test('the sentences live in ONE file: no other file of the mind screen says them', () => {
   for (const f of ['../chat/mind/mind.mjs', '../chat/mind/mind-screen.mjs', '../chat/mind/mind-store.mjs']) {
     const src = readFileSync(new URL(f, import.meta.url), 'utf8');
-    assert.ok(!/was interrupted|came through|could not finish saying/.test(src), f + ' must take its sentences from mind-model.mjs');
+    assert.ok(!/was interrupted|came through|could not finish replying|was replying/.test(src), f + ' must take its sentences from mind-model.mjs');
   }
 });

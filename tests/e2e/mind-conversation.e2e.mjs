@@ -12,7 +12,7 @@ const REACH = 'Reached on this computer only. Phones and other computers cannot 
 const S = {
   available: 'Connected to Ada on this computer.',
   unavailable: 'The host is not running, or its tab is closed. Nothing can be sent.',
-  unknown: 'Sent, but the host did not confirm. It may or may not have arrived, and an answer may be on its way. Check its status first. Sending it again repeats the same message, so it is never said twice.',
+  unknown: 'Sent, but the host did not confirm. It may or may not have arrived, and an answer may be on its way. Check the status first. If you send it again, the host gets the same message, so it can tell it is the same one.',
   notAdmitted: 'The host does not know this participant id. Nothing was sent. Check the id, or ask whoever runs the host to admit you.'
 };
 const t = await launch({ port: PORT });
@@ -257,6 +257,44 @@ try {
   const markEl = interrupted.locator('.mind-marker');
   assert(await markEl.isVisible() && await markEl.innerText() === MARK_INTERRUPTED, 'and it says plainly that it stopped: ' + await markEl.innerText());
   assert((await page.locator('#mindAnnounce').innerText()) === 'Ada replied, and was interrupted', 'announced as interrupted: ' + await page.locator('#mindAnnounce').innerText());
+  // the mark is the one sentence that tells the person her words stopped: it must be readable in EVERY theme the app has (light and dark, set by data-theme) from the REAL computed colours, at a readable size,
+  // and it must wrap, not overflow, at 200 percent text on a narrow screen (WCAG 1.4.3 contrast 4.5:1, 1.4.4 resize text)
+  const measured = {};
+  for (const theme of ['light', 'dark']) {
+    measured[theme] = await page.evaluate((th) => {
+      const root = document.documentElement; const was = root.dataset.theme; root.dataset.theme = th;
+      const el = document.querySelector('#mindLog .mind-msg.mind[data-marker="interrupted"] .mind-marker');
+      const cv = document.createElement('canvas'); cv.width = cv.height = 1; const g = cv.getContext('2d', { willReadFrequently: true });
+      const rgba = (css, over = [255, 255, 255]) => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 1, 1); g.fillStyle = css; g.fillRect(0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2]]; };
+      const lum = ([r, b2, c]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(b2) + 0.0722 * f(c); };
+      const cs = getComputedStyle(el);
+      let bgEl = el, bg = 'rgba(0, 0, 0, 0)';
+      while (bgEl && /rgba\(.*, 0\)$|transparent/.test(bg)) { bg = getComputedStyle(bgEl).backgroundColor; bgEl = bgEl.parentElement; }
+      const fg = rgba(cs.color), back = rgba(bg);
+      const hi = Math.max(lum(fg), lum(back)), lo = Math.min(lum(fg), lum(back));
+      const out = { theme: th, ratio: Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100, fontPx: parseFloat(cs.fontSize), weight: cs.fontWeight, color: cs.color, background: bg, pageBackground: getComputedStyle(document.body).backgroundColor };
+      if (was === undefined) delete root.dataset.theme; else root.dataset.theme = was;
+      return out;
+    }, theme);
+  }
+  console.log('MARK CONTRAST (measured from computed colours): ' + JSON.stringify(measured));
+  for (const th of ['light', 'dark']) assert(measured[th].ratio >= 4.5, `the mark has contrast ${measured[th].ratio}:1 in the ${th} theme (needs 4.5:1): ${JSON.stringify(measured[th])}`);
+  assert(measured.light.color !== measured.dark.color && measured.light.background !== measured.dark.background, 'the two themes really differ for the mark itself, so both were measured: ' + JSON.stringify([measured.light.color, measured.dark.color]));
+  assert(measured.light.fontPx >= 16, 'the mark is 1rem or larger: ' + measured.light.fontPx);
+  const vp = page.viewportSize() || { width: 1280, height: 800 };
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await sleep(300);
+  const wrap = await page.evaluate(() => {
+    const el = document.querySelector('#mindLog .mind-msg.mind[data-marker="interrupted"] .mind-marker'); const li = el.closest('.mind-msg'); const log = document.getElementById('mindLog');
+    const r = el.getBoundingClientRect(), lr = li.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.3;
+    return { markerRight: r.right, boxRight: lr.right, viewport: innerWidth, lines: Math.round(r.height / lh), scrollW: el.scrollWidth, clientW: el.clientWidth, logOverflow: log.scrollWidth - log.clientWidth, docOverflow: document.documentElement.scrollWidth - innerWidth };
+  });
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+  await page.setViewportSize(vp);
+  console.log('MARK AT 200 PERCENT TEXT, 390 px wide: ' + JSON.stringify(wrap));
+  assert(wrap.markerRight <= wrap.boxRight + 1 && wrap.scrollW <= wrap.clientW + 1 && wrap.logOverflow <= 1 && wrap.docOverflow <= 1, 'at 200 percent text the mark wraps inside its message and nothing scrolls sideways: ' + JSON.stringify(wrap));
+  assert(wrap.lines >= 2, 'it really wrapped onto more than one line: ' + JSON.stringify(wrap));
   const whole = page.locator('#mindLog .mind-msg.mind', { has: page.locator('.mind-text', { hasText: 'A cup, I think.' }) });
   assert(await whole.getAttribute('data-marker') === '' && !(await whole.locator('.mind-marker').isVisible()), 'a reply that came through whole carries no mark');
   assert(!(await page.locator('#mindLog .mind-msg.mind', { has: page.locator('.mind-text', { hasText: 'ZEBRA-reply from the host' }) }).locator('.mind-marker').isVisible()), 'nor does the first reply of the chat');
