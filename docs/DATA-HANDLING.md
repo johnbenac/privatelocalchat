@@ -333,32 +333,54 @@ A host named in the source is not a host the app contacts: the provider list and
 | `www.w3.org` | `brand/favicon.svg`, `brand/mark-dark.svg`, `brand/mark-light.svg`, `brand/wordmark-dark.svg`, `brand/wordmark-light.svg`, `chat/call/call.mjs`, `chat/icons.mjs`, `chat/lock/lock.mjs`, `chat/lock/padlock.mjs`, `index.html` |
 | `z.ai` | `chat/provider/endpoint-options.mjs` |
 
-**Hosts named only inside vendored libraries (23)**
+**Hosts named only inside vendored libraries (45)**
 
 | Host | Files that name it |
 | --- | --- |
-| `bugzil.la` | `runtime/providers/vendor/noble-hashes/2.4.0/utils.js` |
-| `caniuse.com` | `runtime/providers/vendor/noble-hashes/2.4.0/utils.js` |
+| `blog.cr.yp.to` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-kem.js` |
+| `brilliant.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/modular.js` |
+| `bugzil.la` | `runtime/providers/vendor/noble-hashes/2.4.0/utils.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/utils.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/utils.js` |
+| `caniuse.com` | `runtime/providers/vendor/noble-hashes/2.4.0/utils.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/utils.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/utils.js` |
 | `cdn.jsdelivr.net` | `chat/vendor/embedding/worker.js`, `runtime/providers/vendor/wllama/v1q/wllama.js` |
+| `cr.yp.to` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/montgomery.js` |
+| `crypto.stackexchange.com` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/der.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha3.js` |
+| `csrc.nist.gov` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/modular.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-dsa.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-kem.js` |
+| `datatracker.ietf.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/frost.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-kem.js` |
 | `developer.chrome.com` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
 | `developer.mozilla.org` | `chat/vendor/embedding/worker.js` |
-| `eprint.iacr.org` | `runtime/providers/vendor/noble-hashes/2.4.0/sha2.js` |
+| `electricdusk.com` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/_crystals.js` |
+| `en.wikipedia.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/edwards.js` |
+| `eprint.iacr.org` | `runtime/providers/vendor/noble-hashes/2.4.0/sha2.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/modular.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/weierstrass.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha2.js` |
+| `frost.zfnd.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/frost.js` |
 | `gist.github.com` | `chat/vendor/embedding/worker.js` |
-| `github.com` | `chat/vendor/embedding/worker.js`, `chat/vendor/voice/worker-kokoro.js`, `chat/vendor/voice/worker.js`, `runtime/providers/vendor/noble-hashes/2.4.0/provenance.json`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js`, `runtime/providers/vendor/wllama/v1q/wllama.js` |
+| `github.com` | `chat/vendor/embedding/worker.js`, `chat/vendor/voice/worker-kokoro.js`, `chat/vendor/voice/worker.js`, `runtime/providers/vendor/noble-hashes/2.4.0/provenance.json`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js`, `runtime/providers/vendor/wllama/v1q/wllama.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/hkdf.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-dsa.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-kem.js` |
+| `groups.google.com` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-kem.js` |
 | `huggingface.co` | `chat/vendor/embedding/worker.js`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js`, `runtime/providers/vendor/wllama/v1q/wllama.js` |
+| `hyperelliptic.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/edwards.js` |
 | `invalid.invalid` | `vendor/resource-profiles-validator/contracts/resource-profiles/0.1.0-draft.7/validate.mjs` |
 | `jackpordi.com` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
+| `keccak.team` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha3.js` |
+| `letsencrypt.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/der.js` |
 | `localhost` | `runtime/providers/vendor/wllama/v1q/wllama.js` |
+| `luca.ntop.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/der.js` |
+| `neuromancer.sk` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/nist.js` |
 | `ns.adobe.com` | `chat/vendor/pdfjs/pdf.worker.min.mjs` |
-| `nvlpubs.nist.gov` | `runtime/providers/vendor/noble-hashes/2.4.0/sha2.js` |
+| `nvlpubs.nist.gov` | `runtime/providers/vendor/noble-hashes/2.4.0/sha2.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/_polyval.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha2.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha3.js` |
 | `raw.githubusercontent.com` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
 | `registry.npmjs.org` | `runtime/providers/vendor/noble-hashes/2.4.0/provenance.json` |
+| `research.kudelskisecurity.com` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/modular.js` |
+| `soatok.blog` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/hkdf.js` |
+| `tches.iacr.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/weierstrass.js` |
 | `web.dev` | `chat/vendor/embedding/worker.js`, `chat/vendor/voice/worker-kokoro.js`, `chat/vendor/voice/worker.js` |
 | `webgpureport.org` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
+| `words.filippo.io` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js` |
 | `www.apache.org` | `chat/vendor/pdfjs/pdf.min.mjs`, `chat/vendor/pdfjs/pdf.worker.min.mjs`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
 | `www.linkedin.com` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
-| `www.rfc-editor.org` | `runtime/providers/vendor/noble-hashes/2.4.0/sha2.js` |
-| `www.w3.org` | `chat/vendor/pdfjs/pdf.min.mjs`, `chat/vendor/pdfjs/pdf.worker.min.mjs`, `chat/vendor/qrcode.js`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
+| `www.pq-crystals.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-dsa.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-kem.js` |
+| `www.rfc-editor.org` | `runtime/providers/vendor/noble-hashes/2.4.0/sha2.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/_polyval.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/hash-to-curve.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/modular.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/montgomery.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/oprf.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/ed25519.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha2.js` |
+| `www.secg.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/weierstrass.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/nist.js` |
+| `www.typescriptlang.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/weierstrass.js` |
+| `www.w3.org` | `chat/vendor/pdfjs/pdf.min.mjs`, `chat/vendor/pdfjs/pdf.worker.min.mjs`, `chat/vendor/qrcode.js`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js` |
 | `www.xfa.org` | `chat/vendor/pdfjs/pdf.worker.min.mjs` |
 
 **Paths the app fetches from its own origin (1)**

@@ -2,18 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkSiteConfig, clientConfig, siteConfigScript } from '../scripts/public-site.mjs';
 
-const provider = {
-  id: 'fixture',
-  label: 'Identity fixture',
-  issuer: 'https://issuer.example.test',
-  clientId: 'fixture-client',
-  rootKeys: [{
-    kid: 'fixture-root',
-    ed25519: Buffer.alloc(32, 1).toString('base64url'),
-    mldsa65: Buffer.alloc(1952, 2).toString('base64url')
-  }],
-  endpoints: { serviceOrigin: 'https://service.example.test' }
-};
+import { identityFixture as provider } from './helpers/identity-site.mjs';
 
 test('identity provider configuration is omitted without an explicit list', () => {
   for (const config of [{}, { identityProviders: null }, { identityProviders: [] }]) {

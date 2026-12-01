@@ -9,6 +9,7 @@ import {buildAppConfig} from '../runtime/providers/app-config.mjs';
 import {CATALOG_DATA} from '../runtime/providers/catalog-data.mjs';
 import {resolveTarget} from './targets.mjs';
 import {toPagesHeaders} from './headers.mjs';
+import {buildIdentityAssets} from './identity-assets.mjs';
 const LICENCE_FILES=['LICENSE','THIRD-PARTY-NOTICES.md'];
 // Where the source of a build is offered: the project's repository on the programme forge (the per-release archive URL is used by a release; the repository root is valid for every commit).
 const SOURCE_URL='https://forge.aiofourown.com/programme/privatelocalchat';
@@ -91,7 +92,8 @@ for(const variant of Object.values(CATALOG_DATA.webllmQwen35_9b)){
 }
 let html=await readFile(path.join(out,'index.html'),'utf8');
 const appBuildScript='<script>window.APP_BUILD='+JSON.stringify(build)+';</script>';
-html=html.replace('<script src="/build-info.js"></script>',appBuildScript+siteConfigScript(appSiteConfig)+'<script>window.SITE_LINKS='+JSON.stringify(siteJson).replace(/</g,'\\u003c')+';</script><script>window.APP_CONFIG='+JSON.stringify(appConfigData).replace(/</g,'\\u003c')+';</script>');
+const identityImportMap=appSiteConfig.identityProviders?.length?await buildIdentityAssets(path.join(out,releasePath),'/'+releasePath):'';
+html=html.replace('<script src="/build-info.js"></script>',identityImportMap+appBuildScript+siteConfigScript(appSiteConfig)+'<script>window.SITE_LINKS='+JSON.stringify(siteJson).replace(/</g,'\\u003c')+';</script><script>window.APP_CONFIG='+JSON.stringify(appConfigData).replace(/</g,'\\u003c')+';</script>');
 html=html.replace('href="/chat/page.css"','href="/'+releasePath+'/chat/page.css"').replace('href="/chat/chat.css"','href="/'+releasePath+'/chat/chat.css"').replace('href="/chat/brand.css"','href="/'+releasePath+'/chat/brand.css"').replace('href="/chat/shell.css"','href="/'+releasePath+'/chat/shell.css"').replace('href="/local-models.css"','href="/'+releasePath+'/local-models.css"').replace('src="/local-models.js"','src="/'+releasePath+'/local-models.js"');
 if(targetInfo.devTooling) {
  const debugRuntime=path.join('dev-tools','native-runtime');
