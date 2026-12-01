@@ -66,3 +66,12 @@ Checked on 2026-11-02 from the model cards and repositories. The cards are the m
 The Platform resource-profile validator is pinned at 0.1.0-draft.7 in
 `vendor.lock.json`. The unchanged browser module validates model descriptors
 locally. Its AGPL-3.0 licence accompanies the vendored source and release copy.
+
+## Identity provider packages
+
+This source tree includes `issuer-client` and `issuer-verifier` 0.1.0-draft.1,
+pinned in `vendor.lock.json`. Both packages carry their AGPL-3.0-only licence
+and notices under `vendor/identity/`. The verifier includes Noble Ciphers,
+Curves and Hashes 2.4.0 and Noble Post-Quantum 0.7.1 under the MIT licence.
+The original licence and package metadata for each is in the verifier's
+`profile/vendor/node_modules/@noble/` tree.

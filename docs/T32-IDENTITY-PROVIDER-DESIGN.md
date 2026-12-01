@@ -4,6 +4,19 @@ Status: design only (T32 step 0, 2026-12-01). No code was written for this docum
 inputs, says what PLC can vendor today, fixes the flow, the storage, the tests and the order of work, and lists what only John can decide.
 Every claim carries a file or card reference; a claim without one is marked *(inference)*.
 
+**Publication update, 2026-12-01.** Platform published both packages as
+`0.1.0-draft.1` and supplied the pinned issuer roots (T32, mail
+`1796150093546-f97fea`). PLC verified the two forge archives against the
+board pins, checked every file against its forge manifest, and took the
+exact copies under `vendor/identity/`. See `vendor.lock.json` for both
+archive and tree digests. The publication findings below record step 0.
+
+Both package entries load in Node from the pinned source. For browser
+integration, the verifier's Noble dependencies use bare `@noble/*` imports
+between packages. The browser entry will need those specifiers resolved to
+the verified release-local files. Choose that wiring in step 3 while
+preserving the published bytes.
+
 Inputs read: board cards T32, T1605, T1607, T1621 (all three predecessors are `done`); `/cosmoshot/store/platform/t7-proposal/PROPOSAL.md`
 (lines 103, 161, 241, 253, 275, 340-351, 405-424 for PLC); Platform's `contracts/issuer/0.1.0-draft.1` (origin/main `e338e8e`:
 `CONTRACT.md`, `DECISIONS.md`, `PIN.md`, `issuer.mjs`, `vendor.mjs`, `profile/`), `contracts/identity-client/0.1.0-draft.1`,
