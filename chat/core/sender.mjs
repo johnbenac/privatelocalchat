@@ -32,14 +32,24 @@ export function createSender(host) {
    *  retry       the same request again, in place (nothing was produced the first time)
    *  continue    append to a stopped, cut-off or failed answer
    */
-  async function runReply(threadId, { mode = 'new', message = null, receiver = null, feedId = null } = {}) {
+  async function runReply(threadId, { mode = 'new', message = null, receiver = null, feedId = null, prompt = null } = {}) {
     const thread = getThread(threadId);
     if (!thread || g.gen) return { ok: false, code: 'busy' };
     if (feedId !== null) {
       if (typeof host.scopedReceiverReply !== 'function') {
         return { ok: false, code: 'feed-reply-scope-unavailable' };
       }
-      return host.scopedReceiverReply({ thread, receiver, feedId, mode, message });
+      const controller = new AbortController();
+      g.gen = { threadId, messageId: prompt?.id, controller };
+      g.controller = controller;
+      setGenerating(true);
+      try {
+        return await host.scopedReceiverReply({ thread, receiver, feedId, mode, message: prompt, signal: controller.signal });
+      } finally {
+        g.gen = null;
+        g.controller = null;
+        setGenerating(false);
+      }
     }
     const S = STATUS();
     contextSources = [];
@@ -272,7 +282,10 @@ export function createSender(host) {
       }
       renderThreadList();
       messagesView.renderMessages(thread);
-      await runReply(thread.id, receiverChoice);
+      const result = await runReply(thread.id, { ...receiverChoice, prompt: userMessage });
+      if (receiverChoice.feedId != null && !result?.ok) {
+        showToast('The private feed reply was not saved.');
+      }
     } finally { sending = false; }
   }
 
