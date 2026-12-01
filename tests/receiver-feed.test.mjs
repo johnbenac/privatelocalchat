@@ -25,7 +25,7 @@ function fixture(poll) {
     encounters: { participants: () => [], receive: () => assert.fail('no report should be stored') }
   });
   const prepare = (overrides = {}) => adapter.prepare({ feedId: 'private-feed', receiver, thread, ...overrides });
-  return { prepare, count: () => polls, revoke() { revoked = true; revision += 1; } };
+  return { prepare, count: () => polls, changeUnrelatedFeed() { revision += 1; }, revoke() { revoked = true; revision += 1; } };
 }
 
 test('excluded receiver and temporary chat never read the feed', async () => {
@@ -61,6 +61,18 @@ test('revocation after admission invalidates dispatch confirmation', async () =>
 test('a retention gap stops subsequent polls until a separate selection is made', async () => {
   const driver = fixture(() => ({ ok: false, status: { phase: 'resyncing' } }));
   await assert.rejects(driver.prepare(), /missed updates/);
+  driver.changeUnrelatedFeed();
   await assert.rejects(driver.prepare(), /missed updates/);
+  assert.equal(driver.count(), 1);
+});
+
+test('cancellation after the transport advances the cursor leaves a batch for retry', async () => {
+  const controller = new AbortController();
+  const driver = fixture(() => {
+    controller.abort();
+    return { ok:true, observations:[] };
+  });
+  await assert.rejects(driver.prepare({ signal:controller.signal }), { name:'AbortError' });
+  assert.equal(await (await driver.prepare()).confirm(), true);
   assert.equal(driver.count(), 1);
 });
