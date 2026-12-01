@@ -11,7 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { memStorage, fakeLocks, openTab, thread, msg } from './helpers/encounters-env.mjs';
-import { personId, mindId, resolveHolder, eventsOfMessage, encounterId } from '../chat/encounters/records.mjs';
+import { personId, mindId, assistantId, resolveHolder, eventsOfMessage, encounterId } from '../chat/encounters/records.mjs';
 
 const LK = 'plc.encounters.v1', CK = 'chatThreads';
 const MIND = { name: 'Ada', address: 'http://127.0.0.1:8123', resident: 'resident:ada', encounter: 'encounter:ada-1', participant: 'party:chris', timeoutSeconds: 60 };
@@ -243,4 +243,47 @@ test('F6: an assistant message with NO mind occurrence in a mind chat is the loc
   assert.equal((await a.save()).ok, true);
   const e = eventsOfMessage(ledgerOf(storage), 'tm1', 'old')[0];
   assert.equal(e.expression, 'model'); assert.notEqual(e.speaker, mindId('tm1', MIND)); assert.notEqual(e.expression, 'external');
+});
+
+// ---- the six survivors of the first mutation run (R12, R19, R24, N02, N09, N13), each killed or shown equivalent ----
+
+test('G1 (R19, N02): her participant id is in the mind namespace and depends on BOTH the resident id and the encounter id', () => {
+  const T = 'tm1', base = { resident: 'resident:ada', encounter: 'encounter:ada-1' };
+  assert.match(mindId(T, base), /^p:tm1:mind:[0-9a-f]{16}$/, 'the mind namespace, never the assistant projection\'s');
+  assert.notEqual(mindId(T, base), assistantId(T), 'her id never collides with the local assistant projection');
+  assert.notEqual(mindId(T, base), mindId(T, { ...base, resident: 'resident:bea' }), 'another resident is another participant');
+  assert.notEqual(mindId(T, base), mindId(T, { ...base, encounter: 'encounter:ada-2' }), 'another encounter is another participant');
+  assert.equal(mindId(T, base), mindId(T, { ...base, name: 'A rename', participant: 'party:other', address: 'http://x' }), 'a rename or another party label alone is the same participant');
+});
+
+test('G1: in a real conversation she and the local assistant projection are two participants (the assistant has no individual id, she has hers)', async () => {
+  const storage = memStorage(), locks = fakeLocks();
+  const a = openTab({ storage, locks }); a.threads.push(mindThread());
+  a.thread('tm1').messages.push(hers('mind-1', 'hello', 'occ-1')); assert.equal((await a.save()).ok, true);
+  const l = ledgerOf(storage), her = l.participants[mindId('tm1', MIND)], asst = l.participants[assistantId('tm1')];
+  assert.ok(her && asst && her.id !== asst.id);
+  assert.equal(her.individualId, 'resident:ada'); assert.equal(asst.individualId ?? null, null);
+});
+
+test('G2 (N09, N13): a party label that already stands for ANOTHER participant is a real conflict and is REPORTED (the earlier mapping stays; the chat still saves)', async () => {
+  const storage = memStorage(), locks = fakeLocks();
+  const a = openTab({ storage, locks }); a.threads.push(mindThread());
+  a.thread('tm1').messages.push(person('u1', 'hi')); a.thread('tm1').messages.push(hers('mind-1', 'hello', 'occ-1', { causes: ['u1'] }));
+  assert.equal((await a.save()).ok, true);
+  // reconfigure to ANOTHER resident whose person label is the FIRST resident's id: that label already stands for her first participant
+  const BEA = { ...MIND, name: 'Bea', resident: 'resident:bea', encounter: 'encounter:bea-9', participant: 'resident:ada' };
+  a.thread('tm1').mind = { ...BEA };
+  a.thread('tm1').messages.push(hers('mind-2', 'hello too', 'occ-2'));
+  const r = await a.save(); assert.equal(r.ok, true, 'the chat still saves');
+  assert.ok((r.refused || []).some((x) => x.code === 'holder-mapped' && x.message === null), 'the clash is reported on the setup, not hidden: ' + JSON.stringify(r.refused));
+  const l = ledgerOf(storage);
+  assert.equal(resolveHolder(l, { thread: 'tm1' }, 'resident:ada'), mindId('tm1', MIND), 'the earlier mapping of that label stays with her first participant');
+});
+
+test('G3 (R12): her event is addressed to the whole encounter (the audience the handoff means), explicitly', async () => {
+  const storage = memStorage(), locks = fakeLocks();
+  const a = openTab({ storage, locks }); a.threads.push(mindThread());
+  a.thread('tm1').messages.push(hers('mind-1', 'hello', 'occ-1')); assert.equal((await a.save()).ok, true);
+  assert.deepEqual(eventsOfMessage(ledgerOf(storage), 'tm1', 'mind-1')[0].audience, { scope: 'encounter' });
+  // NOTE (R12, shown equivalent): audience is omitted-or-explicit 'encounter' by records.mjs audienceOf(null) -> { scope: 'encounter' }, so dropping the explicit field cannot change a stored event.
 });
