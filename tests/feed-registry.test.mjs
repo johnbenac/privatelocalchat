@@ -168,3 +168,47 @@ test('four concurrent writers across 20 runs retain each approval and revoke in 
     assert.deepEqual(table.heldNames(), []);
   }
 });
+
+test('saved approval drives a real read-only HTTP feed and revocation stops subsequent requests', async (t) => {
+  const [{ createServer }, { once }, { createRegisteredReportFeed }, { createRegistry, apply }, { registeredHttpFeed }] =
+    await Promise.all([
+      import('node:http'), import('node:events'), import('../chat/encounters/registered-report-feed.mjs'),
+      import('../vendor/connector-browser-esm/contracts/connections/0.1.0-draft.4/registry.mjs'),
+      import('../vendor/connector-browser-esm/foundation/connectors/http-feed.mjs')
+    ]);
+  const requests = [];
+  const server = createServer((request, response) => {
+    requests.push({ method: request.method, url: request.url, authorized: request.headers.authorization === 'Bearer test-feed-token' });
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({ type: 'snapshot', frontier: 'c1', head: 'c1', kinds: ['report'],
+      records: [{ kind: 'report', id: 'beacon', revision: 1, data: { text: 'The beacon is violet.' } }] }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const registry = make();
+  const feed = { ...fixture(), baseUrl: 'http://127.0.0.1:' + server.address().port + '/feed/' };
+  let secretReads = 0;
+  const open = createRegisteredReportFeed({ registry, createRegistry, apply, registeredHttpFeed,
+    resolveSecret(ref) {
+      assert.equal(ref, feed.secretRef);
+      secretReads += 1;
+      return 'test-feed-token';
+    } });
+  assert.equal((await open({ feed, revision: 0 }).poll()).code, 'source_grant_required');
+  assert.equal(secretReads, 0);
+  assert.equal(requests.length, 0);
+
+  const approved = await registry.approve(feed);
+  assert.equal(approved.ok, true);
+  const transport = open({ feed, revision: approved.revision });
+  const selected = await transport.poll();
+  assert.equal(selected.ok, true);
+  assert.deepEqual(selected.observations.map(item => item.data), [{ text: 'The beacon is violet.' }]);
+  assert.deepEqual(requests, [{ method: 'GET', url: '/feed/snapshot?kind=report&field=%5B%22report%22%2C%22text%22%5D', authorized: true }]);
+
+  assert.equal((await registry.revoke(feed.id)).ok, true);
+  assert.equal((await transport.poll()).code, 'source_grant_required');
+  assert.equal(requests.length, 1);
+  assert.equal(secretReads, 1);
+});
