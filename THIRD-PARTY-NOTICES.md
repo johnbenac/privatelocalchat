@@ -66,3 +66,9 @@ Checked on 2026-11-02 from the model cards and repositories. The cards are the m
 The Platform resource-profile validator is pinned at 0.1.0-draft.7 in
 `vendor.lock.json`. The unchanged browser module validates model descriptors
 locally. Its AGPL-3.0 licence accompanies the vendored source and release copy.
+
+### Platform browser feed modules
+
+The browser feed, connection registry, resource validator, connector and
+state-source modules are vendored from Platform under AGPL-3.0-only. Their
+license and provenance notice are in `vendor/connector-browser-esm/`.

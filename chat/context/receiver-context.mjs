@@ -22,10 +22,19 @@ export function createReceiverContext(host) {
       messages: view.messages, summary: view.summary || null, documents: await documents(thread, view), design: await designs(thread, receiver), reports: await reports(thread, receiver),
       memory: memory(), preferences: prefs(), policy: policy(thread, receiver) || {}, stages,
     });
-    const feedRestricted = result.items?.some(item => {
-      const source = ledger.events[item.provenance?.eventId]?.occ?.source;
-      return source?.startsWith('connector:') || source === 'plc:scoped-receiver-reply';
-    }) ?? false;
-    return { ...result, feedRestricted };
+    const pending = (result.items ?? []).map(item => item.provenance?.eventId).filter(Boolean);
+    const checked = new Set();
+    while (pending.length) {
+      const id = pending.pop();
+      if (checked.has(id)) continue;
+      checked.add(id);
+      const event = ledger.events[id];
+      const source = event?.occ?.source;
+      if (source?.startsWith('connector:') || source === 'plc:scoped-receiver-reply') {
+        return { ...result, feedRestricted: true };
+      }
+      pending.push(...(event?.derivedFrom ?? []));
+    }
+    return { ...result, feedRestricted: false };
   };
 }

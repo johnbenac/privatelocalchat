@@ -71,6 +71,8 @@ for (const file of RESOURCE_PROFILE_RUNTIME) {
  await mkdir(path.dirname(to),{recursive:true});
  await cp(source,to);
 }
+const connectorClosure = path.join('vendor', 'connector-browser-esm');
+await cp(connectorClosure, path.join(out, releasePath, connectorClosure), { recursive: true });
 // Both branch builds start from the pinned production runtime. Dev overlays it below.
 const productionNative=JSON.parse(await readFile('runtime/providers/production-runtime.json','utf8'));
 if(productionNative.developmentDiagnostics!==false)throw new Error('Production runtime must exclude development instrumentation');

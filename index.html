@@ -1019,11 +1019,29 @@
       const safePolicy = { personal: { memory: false, preferences: false, systemPrompt: false }, legacyTranscript: 'exclude' };   // the safe default, used when the saved choices cannot be read
       const receiverContext = createReceiverContext({ encounters: encounters.facade, memory: () => assistant.memory, prefs: () => prefs, documents: receiverDocuments.documents,
         policy: () => { const saved = receiverPolicyStore.read(); return saved.ok ? composerPolicy(saved.policy) : safePolicy; } });   // docs/CONTEXT-COMPOSER.md
+      const [
+        { createFeedRegistryStore }, { createRegisteredReportFeed }, { createReceiverFeed },
+        { createPrivateReportController }, { createScopedReceiverReply }, { createRegistry, apply },
+        { registeredHttpFeed }
+      ] = await Promise.all([
+        'chat/encounters/feed-registry.mjs', 'chat/encounters/registered-report-feed.mjs',
+        'chat/encounters/receiver-feed.mjs', 'chat/encounters/private-report-controller.mjs',
+        'chat/encounters/scoped-receiver-reply.mjs', 'vendor/connector-browser-esm/contracts/connections/0.1.0-draft.4/registry.mjs',
+        'vendor/connector-browser-esm/foundation/connectors/http-feed.mjs'
+      ].map(file => import(moduleBase() + file)));
+      const feedRegistry = createFeedRegistryStore({ storage: appLocal, vault: vaultApp });
+      const privateReports = createPrivateReportController({
+        registry: feedRegistry, encounters: encounters.facade, currentThread, newId: () => crypto.randomUUID()
+      });
+      const receiverFeed = createReceiverFeed({ registry: feedRegistry, encounters: encounters.facade,
+        openFeed: createRegisteredReportFeed({ registry: feedRegistry, createRegistry, apply, registeredHttpFeed,
+          resolveSecret: privateReports.resolveSecret }) });
+      const scopedReceiverReply = createScopedReceiverReply({ encounters: encounters.facade, receiverFeed, receiverContext });
       sender = createSender({
         g: gstate, M: () => M, moduleBase, currentThreadId: () => currentThreadId, saveThreads, persistThreads, updateChatAvailability, updateSendButtonDisabled, getThread, STATUS, messagesView, providerName,
         events, modelLabel, provider, updateAuthGuidance, isAuthError, buildAuthErrorMessage, renderThreadList: () => renderThreadList(), CONTINUE_PROMPT, getChatState, triggerEndpointGuidance,
         messageInput, docsUi, currentThread, threadTitleInput, growComposer, persistDraftNow, authTokenFor, deriveChatCompletionsUrl, showToast, el, copyText, downloadText, messageActionHandlers, offline,
-        receiverContext
+        receiverContext, scopedReceiverReply, selectedReceiver: privateReports.take
       });
 
       // ---- search ----------------------------------------------------------------------------------------------------
@@ -1261,6 +1279,21 @@
         parts: shellParts, get models() { return window.localModels; }, dialogs: window.plcDialogs, build: window.APP_BUILD,
         offline, encounters: encounters.facade,
         // the sharing policy for receiving individuals and a counts-only preview of what one would be told in the open conversation (chat/context/receiver-policy-ui.mjs, in Settings)
+        privateReport: {
+          read: privateReports.read, participants: privateReports.participants,
+          approve: privateReports.approve, revoke: privateReports.revoke, choose: privateReports.choose,
+          chooseRecipient: privateReports.chooseRecipient,
+          async registerRecipient(name) {
+            const { thread } = privateReports.participants();
+            const label = typeof name === 'string' ? name.trim() : '';
+            if (!thread || !label || label.length > 120) {
+              return { ok: false, message: 'Enter a name for a receiving individual in this chat.' };
+            }
+            const id = crypto.randomUUID();
+            return encounters.facade.registerParticipant({ thread, id: 'p:local:' + id, name: label,
+              kind: 'agent', individualId: 'ind:local:' + id });
+          }
+        },
         receiverPolicy: {
           read: () => receiverPolicyStore.read(), update: edit => receiverPolicyStore.update(edit),
           receivers: () => { const t = getThread(currentThreadId); return t ? encounters.facade.participants({ thread: t.id }).filter(p => p.origin?.kind !== 'local').map(p => ({ id: p.id, name: p.name })) : []; },

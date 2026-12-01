@@ -32,7 +32,7 @@ export function createSender(host) {
    *  retry       the same request again, in place (nothing was produced the first time)
    *  continue    append to a stopped, cut-off or failed answer
    */
-  async function runReply(threadId, { mode = 'new', message = null, receiver = null, feedId = null, prompt = null } = {}) {
+  async function runReply(threadId, { mode = 'new', message = null, receiver = null, feedId = null, prompt = null, localOnly = false } = {}) {
     const thread = getThread(threadId);
     if (!thread || g.gen) return { ok: false, code: 'busy' };
     if (feedId !== null) {
@@ -113,6 +113,9 @@ export function createSender(host) {
       const context = await buildInferenceMessages(thread, index, mode, { receiver, sharedReply: true });
       let result;
       for (let attempt = 0; ; attempt++) {
+        if (localOnly && window.localModels?.mode !== 'local') {
+          throw new Error('The on-device model changed. Nothing was sent to an external provider.');
+        }
         try { result = await sendToApi(context, controller.signal, onText); break; }
         catch (err) {
           // A model that was only just loaded can fail its very first request. That is the app's problem to retry, not the person's.
@@ -240,6 +243,10 @@ export function createSender(host) {
     const thread = currentThread();
     if (!thread) return;
     const receiverChoice = host.selectedReceiver?.(thread) ?? {};
+    if (receiverChoice.localOnly && window.localModels?.mode !== 'local') {
+      showToast('Choose an on-device model before sending to a receiving individual.');
+      return;
+    }
     if (receiverChoice.feedId != null && typeof host.scopedReceiverReply !== 'function') {
       showToast('A private feed reply cannot be saved with the selected audience.');
       return;

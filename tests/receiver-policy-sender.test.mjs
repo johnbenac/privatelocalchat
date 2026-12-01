@@ -148,12 +148,12 @@ test('the person’s own request (no receiver) is byte-identical whatever the sa
   assert.deepEqual(await w.r.sender.buildInferenceMessages(w.t, w.t.messages.length, 'new', {}), none);
 });
 
-test('the page wiring is the documented one: the saved policy and the documents gatherer reach the receiver context, and the sender gets only that context', () => {
+test('the page wiring is the documented one: the saved policy and the documents gatherer reach the receiver context, and the sender explicitly opts into the scoped route', () => {
   const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(page.includes('createReceiverPolicyStore({ storage: appLocal })'));
   assert.ok(page.includes('createReceiverDocuments({ store: vaultDocs })'));
   assert.ok(/const receiverContext = createReceiverContext\(\{ encounters: encounters\.facade, memory: \(\) => assistant\.memory, prefs: \(\) => prefs, documents: receiverDocuments\.documents,\s*policy:/.test(page));
-  assert.ok(/sender = createSender\(\{[\s\S]*?\n\s+receiverContext\s*\n\s*\}\);/.test(page));
+  assert.ok(/sender = createSender\(\{[\s\S]*?\n\s+receiverContext, scopedReceiverReply, selectedReceiver: privateReports\.take\s*\n\s*\}\);/.test(page));
 });
 
 test('a private feed cannot be read or handed to a model without a scoped reply writer', async () => {

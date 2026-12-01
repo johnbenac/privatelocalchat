@@ -50,15 +50,25 @@ export function createPrivateReportController({ registry, encounters, currentThr
     return { ok: true };
   }
 
+  function chooseRecipient(receiver) {
+    const roster = participants();
+    const person = roster.participants.find(entry => entry.id === receiver);
+    if (person?.kind !== 'agent' || !person.individualId) {
+      return { ok: false, message: 'Choose a receiving individual in this conversation.' };
+    }
+    choice = { thread: roster.thread, feedId: null, receiver };
+    return { ok: true };
+  }
+
   function take(thread) {
     if (!choice || choice.thread !== thread.id) return null;
     const { feedId, receiver } = choice;
     choice = null;
-    return { feedId, receiver };
+    return { feedId, receiver, localOnly: true };
   }
 
   return {
-    read: registry.read, participants, approve, revoke, choose, take,
+    read: registry.read, participants, approve, revoke, choose, chooseRecipient, take,
     resolveSecret: reference => secrets.get(reference)
   };
 }
