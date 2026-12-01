@@ -166,3 +166,19 @@ test('a private feed cannot be read or handed to a model without a scoped reply 
   assert.equal(provider.length, 0);
   assert.equal(flat(w.t.messages), before);
 });
+
+test('a failed scoped write is returned without falling back to the shared reply writer', async () => {
+  const w = await world();
+  const result = {ok:false, code:'scoped-write-refused'};
+  w.r.host.scopedReceiverReply = async ({thread: selectedThread, receiver, feedId}) => {
+    assert.equal(selectedThread, w.t);
+    assert.equal(receiver, 'p:rin');
+    assert.equal(feedId, 'private-feed');
+    return result;
+  };
+  provider.length = 0;
+  const before = flat(w.t.messages);
+  assert.equal(await w.r.sender.runReply('room', {receiver:'p:rin', feedId:'private-feed'}), result);
+  assert.equal(provider.length, 0);
+  assert.equal(flat(w.t.messages), before);
+});
