@@ -93,12 +93,12 @@ function rolesFor(total, repeat) {
   return roles;
 }
 
-async function run({ repeat, total, killAt = null, staged = false, storage = 'atomic', locks = 'broker', leak = false, rendezvous = false, timeoutMs = 25000 }) {
+async function run({ repeat, total, killAt = null, staged = false, storage = 'atomic', locks = 'broker', leak = false, rendezvous = false, scope = 'helper', timeoutMs = 25000 }) {
   const dir = fs.mkdtempSync(path.join(SCRATCH_ROOT, 'plc-char-crash-'));
   const stateFile = path.join(dir, 'characters.json'), socket = path.join(dir, 'b.sock');
   fs.writeFileSync(stateFile, seed.text);
   const broker = await startBroker(socket, { leakOnDisconnect: leak });
-  const base = { stateFile, socket, storage, locks, rendezvous, waitMs: 60000 };
+  const base = { stateFile, socket, storage, locks, rendezvous, scope, waitMs: 60000 };
   const roles = rolesFor(total - (killAt ? 1 : 0), repeat);
   if (killAt) roles.unshift({ role: 'victim', killAt, op: { kind: 'fresh', pkg: 'minimal' } });
   const actors = roles.map((r) => startActor({ ...base, ...r, releaseFile: path.join(dir, 'release-' + r.role) }));
@@ -256,6 +256,20 @@ test(`4 to 16 parallel actors, one SIGKILLed at a chosen point, ${REPEATS} repea
   }
   for (const p of PHASES) assert.equal(seen[p], REPEATS, 'every kill point was exercised: ' + p);
   evidence.killPointCounts = seen; evidence.killActorCounts = [...totals];
+});
+
+test(`the SHIPPED write scope (compare-and-swap with read-back, chat/characters/write-scope.mjs), not the helper: 8 to 12 real actors, one SIGKILLed at a chosen point, ${REPEATS} repeats per kill point`, { timeout: 3_000_000 }, async () => {
+  const seen = { 'in-lock': 0, 'tmp-written': 0, renamed: 0 };
+  evidence.runs.shippedScope = [];
+  for (let repeat = 1; repeat <= REPEATS * PHASES.length; repeat++) {
+    const killAt = PHASES[(repeat - 1) % PHASES.length], staged = Math.floor((repeat - 1) / PHASES.length) % 2 === 0;
+    const total = [8, 12][Math.floor((repeat - 1) / PHASES.length) % 2];
+    const r = await run({ repeat, total, killAt, staged, scope: 'shipped' }); r.__v = violations(r); evidence.runs.shippedScope.push(summary(r));
+    assert.deepEqual(r.__v, [], `shipped scope, repeat ${repeat} (${killAt}, ${staged ? 'staged' : 'simultaneous'}, ${total} actors): ` + r.stderr);
+    assert.equal(r.victimPhase, killAt); assert.equal(r.holderAtKill, r.victimPid, 'victim held the lock at death');
+    seen[killAt]++;
+  }
+  for (const p of PHASES) assert.equal(seen[p], REPEATS, 'every kill point was exercised with the shipped scope: ' + p);
 });
 
 test(`4, 8, 12 and 16 parallel actors with no death, ${REPEATS} repeats: distinct additions, double callbacks, stale updates and a removal all land exactly once`, { timeout: 3_000_000 }, async () => {

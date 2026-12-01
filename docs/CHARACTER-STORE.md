@@ -95,6 +95,7 @@ validation or before the write refuses the admission.
 
 ## Not done (nothing here claims it)
 
-* The writer-generated data snapshot for `plc.characters.v1` (`tests/data-fixtures.test.mjs` fails until the combined T418/T222 capture exists) and the final combined snapshot.
-* Extended real-browser qualification of races (many tabs, abrupt tab death), delayed-hash lock races and older/newer-format banners for this key.
+* Real process-kill (SIGKILL) of the **shipped** write scope: the crash suite's actors use the helper scope `plainWriteScope(..., { cas: false })` (`tests/helpers/character-crash-actor.mjs`), not `createCharacterWriteScope` (`write-scope.mjs`), and the browser concurrency suite closes tabs, it does not kill a process. The shipped scope's compare-and-swap and read-back are proved in-process, 20 repeats (`tests/character-write-scope.test.mjs`) and with real encrypted storage (`tests/character-durable-receipts.test.mjs`).
 * Rich backup/transfer (T428) is unimplemented and the full backup promises nothing about these records. No runtime, presentation, media or prepared execution (T442/T444/T455/T456).
+
+Done since this document was written: the key `plc.characters.v1` has real writer snapshots (`tests/fixtures/data/005` and `008` to `012`: three saved characters, plain and vault) and `tests/data-fixtures.test.mjs` passes; the real-browser qualification (`characters`, `character-lifecycle`, `character-concurrency`) passes; the durable write scope is wired in `index.html`.

@@ -292,7 +292,11 @@ async function review(text, { purpose = 'fresh', subjectId, targetIndividualId, 
   const selected = opened.selection?.kind === 'subject' ? opened.selection.ids : [];
   const chosen = subjectId ?? (selected.length === 1 ? selected[0] : undefined);
   const subject = opened.document.subjects?.find((s) => s.id === chosen);
-  if (!subject) return refuse('subject', 'Choose which character in this package to review.', (opened.document.subjects || []).map((s) => ({ code: 'subject-option', path: s.id, message: s.label })));
+  if (!subject) {
+    // Offer what the producer SELECTED as characters (a dependency such as a place is carried but is not one of them); with no selection, every subject.
+    const offered = (opened.document.subjects || []).filter((s) => !selected.length || selected.includes(s.id));
+    return refuse('subject', 'Choose which character in this package to review.', offered.map((s) => ({ code: 'subject-option', path: s.id, message: s.label })));
+  }
 
   // 4. Receiving support, from the producer's reverifying projection (never a trusted report from the caller).
   let received;

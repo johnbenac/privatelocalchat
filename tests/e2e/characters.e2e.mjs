@@ -224,7 +224,19 @@ try {
   assert(/Not supplied/.test(await page.locator('.char-resource[data-resource="asset:cue"]').innerText()) && /asset:cue: its file was not supplied/.test(await page.locator('.char-omissions').textContent()), 'a missing optional file is named, not hidden');
   await page.click('.app-dialog button:has-text("Cancel")'); await noDialog();
   assert(await stored() === keep, 'reviewing a package with a missing optional file wrote nothing');
-  ok('malformed, simple-preset, oversized, tampered, required-unsupported, missing and altered input refuse with no change; a missing optional file is named');
+  // a package that names two characters: a plain chooser (the person picks one; a label is text), nothing is saved by choosing, and only the chosen character is reviewed
+  const two = JSON.parse(bundles.neri); two.selection = { kind: 'subject', ids: ['subject:neri', 'subject:neri-harbour'] }; two.content.subjects.find((x) => x.id === 'subject:neri-harbour').label = '<i>Harbour</i> Neri';
+  await chooseFile('two-subjects.json', reroot(two));
+  const chooser = page.locator('.app-dialog:has-text("Choose a character")'); await chooser.waitFor();
+  assert(await chooser.locator('i').count() === 0 && /<i>Harbour<\/i> Neri/.test(await chooser.innerText()), 'a label with markup is shown as text');
+  assert(await chooser.locator('.dialog-actions .primary').isDisabled(), 'nothing to review until one is chosen');
+  assert(await stored() === keep, 'the chooser saved nothing');
+  await chooser.locator('label:has-text("(subject:neri)")').click(); await chooser.locator('.dialog-actions .primary').click();
+  await review().waitFor();
+  assert(await page.locator('#charReviewName').inputValue() === 'Neri', 'the chosen character is the one reviewed');
+  await page.click('.app-dialog button:has-text("Cancel")'); await noDialog();
+  assert(await stored() === keep, 'choosing and then cancelling the review saved nothing');
+  ok('malformed, simple-preset, oversized, tampered, required-unsupported, missing and altered input refuse with no change; a missing optional file is named; a package with two characters offers a plain chooser');
 
   // 8. links: only a review; metadata only; the address is not rewritten; conflicting payloads open neither
   const link = encodeCharacterFragment(bundles.minimal);

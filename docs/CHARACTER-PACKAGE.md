@@ -1,9 +1,9 @@
-# Rich character packages (review, phase A)
+# Rich character packages (review and the intake port)
 
-Board task T222, phase A: the pure, bounded reader and structured preview for a producer package (Cosmogenitor T415 authored profile bundle,
-`cosmogenitor/bundle/0`). **Nothing here writes, admits, shows a UI or claims a runtime.** The local writer is phase B, `docs/CHARACTER-STORE.md` (store, lock, concurrency and
-crash tests); the review UI and browser, vault and temporary-chat proof are still to do. The simple `{id,name,prompt}` preset (`#preset=`,
-`docs/PRESET-IMPORT.md`) is a different, unchanged route; a package is never reduced to it.
+Board task T222: the pure, bounded reader and structured preview for a producer package (Cosmogenitor T415 authored profile bundle,
+`cosmogenitor/bundle/0`). **Nothing in this module writes, admits, shows a UI or claims a runtime.** The local writer is `docs/CHARACTER-STORE.md` (store, lock,
+concurrency and crash tests); the review UI is `docs/CHARACTER-UI.md`, proved in a real browser (`node scripts/e2e.mjs characters`, the lifecycle and
+concurrency suites). The simple `{id,name,prompt}` preset (`#preset=`, `docs/PRESET-IMPORT.md`) is a different, unchanged route; a package is never reduced to it.
 
 ## API (`chat/characters/character-package.mjs`)
 
@@ -59,6 +59,29 @@ Required aspect or profile this version does not consume (`required-aspect`, `re
 incompatible versions or definitions, byte/root mismatch, malformed/oversized/deep/duplicate-key input, unknown fields, and any purpose other than `fresh`, `copy`
 and `update` (`continue`, attach, host movement, report-memory, archive restore: `purpose`, refused before the package is read). Optional unsupported meanings
 are named omissions, not errors.
+
+## The intake port (`chat/characters/intake-port.mjs`)
+
+A package reaches review through ONE route-independent door, `reviewIntake({ source, subjectId?, purpose?, targetIndividualId?, crypto?, openExternal?, hasherFactory? })`
+(board task T222's architecture scope: "an intake port accepting a resolved immutable resource from file, private store, public/private catalog or peer
+distributor; source location does not change admission or create a continuing individual"). `source.kind` says where the resolved package came from:
+
+| kind | the caller supplies | notes |
+| --- | --- | --- |
+| `file` | `{ text }` | a chosen package file (wired: Import character…) |
+| `catalogue` | `{ text }` | a package a chosen catalogue gave (T707 is a future caller; admission does not change) |
+| `peer` | `{ text }` | a package a chosen peer offered (the peer-intake card is a future caller; admission does not change) |
+| `link` | `{ hash }` | an address fragment (`#character=`): **a link carries no bytes**, so only a package without resources is accepted; one with resources refuses as `fragment-assets` and says to open the file (this is the property of an address, stated, not hidden) |
+| `store` | `{ stored }` | a saved record's own source, reopened through the same validators (Details, Make a copy); the bytes it holds are the only bytes it can use |
+
+What the port guarantees (`tests/character-intake-port.test.mjs`): the **same package text** through `file`, `catalogue` or `peer` gives the **same review**, the same
+refusals and the same stored meaning; the kind is **provenance only** (`candidate.intake = { kind }`), never part of a stored record, never an identity, authority,
+standing or purpose, and a source never selects, matches or continues a saved character (a local individual id is still made by the local store). An unknown kind
+refuses (`source`). A future catalogue or peer caller must supply a resolved package text (and, for external resources, its own `openExternal` and `hasherFactory`:
+the port never fetches an address) and nothing else; admission, review and the store do not change.
+
+A package that selects **more than one character** is refused by the reader with the options (`subject`); the UI shows a plain chooser and re-reviews the one the
+person picks (`subjectId`); nothing is saved until the person presses Save.
 
 ## The producer code
 

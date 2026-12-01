@@ -402,3 +402,73 @@ test('the shipped page gives the controller a real durable write scope (T1290): 
   assert.match(call, /runWriteScope: characterWriteScope/, 'passed to the controller');
   assert.match(call, /storage: appLocal/, 'the same page storage');
 });
+
+// ---- the subject chooser (T1648, finding D1 of the T222 independent reading) ----
+// A package that selects two or more characters used to refuse with "Choose which character in this package to review." and no way to choose. The person now gets a plain chooser;
+// nothing is saved by choosing; only the chosen character is reviewed and saved; a label with markup is shown as text.
+const sha256Of = (b) => 'sha256:' + createHash('sha256').update(b).digest('hex');
+const canonicalOf = (v) => Array.isArray(v) ? v.map(canonicalOf) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonicalOf(v[k])])) : v;
+function twoSubjectNeri(labelOfSecond) {
+  const b = JSON.parse(bundle('neri'));
+  b.selection = { kind: 'subject', ids: ['subject:neri', 'subject:neri-harbour'] };
+  if (labelOfSecond) b.content.subjects.find((s) => s.id === 'subject:neri-harbour').label = labelOfSecond;
+  const { root, assets, ...rest } = b; const meta = { ...JSON.parse(JSON.stringify(rest)), assets: assets.map(({ data, ...d }) => d) };
+  b.root = sha256Of(new TextEncoder().encode(JSON.stringify(canonicalOf(meta))));
+  return JSON.stringify(b);
+}
+const storedOf = (c) => { const raw = c.backing.get('plc.characters.v1'); return raw ? JSON.parse(raw) : null; };
+
+test('a package naming several characters: a chooser lists them as text, saving waits, and only the chosen character is reviewed and kept', async () => {
+  const c = build({ vaultActive: false });
+  try {
+    const text = twoSubjectNeri('<b>Harbour</b> Neri');
+    c.ui.chooseFile(); await c.pick(text); await c.settle();
+    assert.equal(c.alerts.length, 0, 'no dead-end alert any more');
+    const chooser = c.open().find((d) => d.title === 'Choose a character'); assert.ok(chooser, 'the chooser is open');
+    const radios = chooser.root.all((n) => n.tag === 'input' && n.type === 'radio');
+    assert.deepEqual(radios.map((r) => r.value).sort(), ['subject:neri', 'subject:neri-harbour']);
+    const labels = chooser.root.all((n) => n.tag === 'label').map((n) => n.textContent);
+    assert.ok(labels.some((t) => t.includes('<b>Harbour</b> Neri') && t.includes('subject:neri-harbour')), 'the label is plain text with its id: ' + labels.join(' | '));
+    assert.equal(chooser.root.all((n) => n.tag === 'b').length, 0, 'a label is never markup');
+    const primary = chooser.root.querySelector('dialog-actions primary');
+    assert.equal(primary.disabled, true, 'nothing to review until one is chosen');
+    assert.equal(storedOf(c), null, 'nothing saved while choosing');
+    const pick = radios.find((r) => r.value === 'subject:neri'); pick.checked = true; await pick.fire('change');
+    assert.equal(primary.disabled, false);
+    await chooser.pressPrimary(); await c.settle();
+    const review = c.open().find((d) => d.title === 'Review character'); assert.ok(review, 'the review opens for the chosen character');
+    assert.equal(review.root.all((n) => n.id === 'charReviewName')[0].value, 'Neri');
+    assert.equal(storedOf(c), null, 'still nothing saved');
+    await review.pressPrimary(); await c.settle();
+    const kept = storedOf(c); assert.equal(kept.records.length, 1); assert.equal(kept.records[0].subject.id, 'subject:neri');
+  } finally { c.page.restore(); }
+});
+
+test('the chooser: Cancel saves nothing and a second subject can be chosen instead', async () => {
+  const c = build({ vaultActive: false });
+  try {
+    const text = twoSubjectNeri();
+    c.ui.chooseFile(); await c.pick(text); await c.settle();
+    await c.open().find((d) => d.title === 'Choose a character').press('Cancel'); await c.settle();
+    assert.equal(c.open().length, 0); assert.equal(storedOf(c), null);
+    c.ui.chooseFile(); await c.pick(text); await c.settle();
+    const chooser = c.open().find((d) => d.title === 'Choose a character');
+    const other = chooser.root.all((n) => n.tag === 'input' && n.type === 'radio').find((r) => r.value === 'subject:neri-harbour'); other.checked = true; await other.fire('change');
+    await chooser.pressPrimary(); await c.settle();
+    const review = c.open().find((d) => d.title === 'Review character'); assert.ok(review);
+    await review.pressPrimary(); await c.settle();
+    assert.equal(storedOf(c).records[0].subject.id, 'subject:neri-harbour', 'the other character, as chosen');
+  } finally { c.page.restore(); }
+});
+
+test('the chooser is closed and never answered when the vault is locked (a lifecycle change drops it like any other view)', async () => {
+  const c = build({ vaultActive: true });
+  try {
+    c.ui.chooseFile(); await c.pick(twoSubjectNeri()); await c.settle();
+    const chooser = c.open().find((d) => d.title === 'Choose a character'); assert.ok(chooser);
+    c.lock(); await c.settle();
+    assert.equal(chooser.closed, true, 'the chooser closed with the lock');
+    c.unlock(); await c.settle();
+    assert.equal(c.open().length, 0); assert.equal(c.backing.get('plc.characters.v1') ?? null, null);
+  } finally { c.page.restore(); }
+});

@@ -39,10 +39,12 @@
 //   is no longer the one the action began in. It is asked before the work, after the asynchronous validation AND INSIDE the lock, in the same synchronous step as the stored-state
 //   check, so an action that waited for the lock across a lock/unlock or a session change refuses with `scope-changed` and writes nothing. It throws or returns true => refused.
 //   outcome: { ok: true, ... } | { ok: false, code, message }
-//   code: unsupported | read-only | busy | unreadable | malformed | newer | too-large | write-failed | write-refused | changed | stale | gone | scope-changed |
+//   prepare input may carry sourceKind: 'file' (default) | 'catalogue' | 'peer' (provenance only; chat/characters/intake-port.mjs)
+//   code: source | unsupported | read-only | busy | unreadable | malformed | newer | too-large | write-failed | write-refused | changed | stale | gone | scope-changed |
 //         unknown-preparation | verification-failed | crypto-unavailable | id-collision | purpose | target | no-package | no-durable-scope | unconfirmed
 
-import { reviewCharacterPackageFile, reviewCharacterPackageFragment, reopenCharacterSource, decodeBytes, checkSourceBounds } from './character-package.mjs';
+import { decodeBytes, checkSourceBounds } from './character-package.mjs';
+import { reviewIntake, INTAKE_SOURCES } from './intake-port.mjs';
 
 // The storage key is NOT named here: the page that wires this store owns, classifies and passes it (key-classes, inventory, format snapshot), docs/CHARACTER-STORE.md.
 export const CHARACTER_STORE_FORMAT = 1;
@@ -318,7 +320,7 @@ export function createCharacterStore({ storage, locks = globalThis.navigator?.lo
   /** Reopen a stored record through the producer validators: a frozen candidate with exact retained resource bytes, or a refusal. */
   async function open(individualId) {
     const got = get(individualId); if (!got.ok) return got;
-    const again = await reopenCharacterSource(got.record.source, { subjectId: got.record.subject.id, crypto });
+    const again = await reviewIntake({ source: { kind: 'store', stored: got.record.source }, subjectId: got.record.subject.id, crypto });
     if (ended()) return sessionEnded();
     if (!again.ok) return fail('verification-failed', 'The saved character no longer verifies (' + again.code + '). It was left as it is.', { reason: again });
     if (meaningText(bodyOf(again.candidate)) !== meaningText(got.record)) return fail('verification-failed', 'The saved character does not match its own package. It was left as it is.');
@@ -357,8 +359,11 @@ export function createCharacterStore({ storage, locks = globalThis.navigator?.lo
     else if (target !== undefined || source !== undefined) return fail('target', 'Only an update names an existing character. Nothing was changed.');
     const options = { purpose, subjectId, crypto, openExternal, hasherFactory, ...(purpose === 'update' ? { targetIndividualId: target.individualId } : {}) };
     let reviewed;
-    if (text !== undefined) reviewed = await reviewCharacterPackageFile(text, options);
-    else if (hash !== undefined) reviewed = await reviewCharacterPackageFragment(hash, options) ?? fail('no-package', 'This address carries no character package. Nothing was changed.');
+    // Every package enters through the one intake port (chat/characters/intake-port.mjs); `sourceKind` (file | catalogue | peer) is provenance only.
+    const sourceKind = input.sourceKind ?? 'file';
+    if (text !== undefined && (!Object.hasOwn(INTAKE_SOURCES, sourceKind) || INTAKE_SOURCES[sourceKind].supplies !== 'text')) return fail('source', 'This package came from a place this version does not accept. Nothing was changed.');
+    if (text !== undefined) reviewed = await reviewIntake({ source: { kind: sourceKind, text }, ...options });
+    else if (hash !== undefined) reviewed = await reviewIntake({ source: { kind: 'link', hash }, ...options }) ?? fail('no-package', 'This address carries no character package. Nothing was changed.');
     else return fail('no-package', 'Choose a character package. Nothing was changed.');
     if (!reviewed.ok) return reviewed;
     if (scopeMoved(token)) return fail('scope-changed', 'This chat session ended before the package could be admitted. Nothing was changed.');
@@ -377,7 +382,7 @@ export function createCharacterStore({ storage, locks = globalThis.navigator?.lo
     const blocked = writeBlock(); if (blocked) return blocked;
     // The last asynchronous check, before the lock: the held bytes and metadata are verified once more by the producer validators from the
     // serialisable source, and must still mean exactly what was prepared. What is stored is what passed THIS, not a caller's object.
-    const again = await reopenCharacterSource(held.body.source, { subjectId: held.body.subject.id, crypto });
+    const again = await reviewIntake({ source: { kind: 'store', stored: held.body.source }, subjectId: held.body.subject.id, crypto });
     if (!again.ok || meaningText(bodyOf(again.candidate)) !== meaningText(held.body)) return fail('verification-failed', 'The package no longer verifies, so nothing was saved.');
     if (scopeMoved(held.token) || fenced(fence)) return fail('scope-changed', 'This chat session ended before the character was saved. Nothing was changed.');
 

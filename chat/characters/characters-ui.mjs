@@ -12,7 +12,8 @@
 // Lifetimes: a temporary chat has its own memory-only store, made when it first needs one and ended when that chat is left (a new temporary chat gets a new, empty one).
 // When the encrypted vault is locked every open view is closed, every picture and sound address made for a preview is revoked, and work prepared before the lock is stale.
 import { createCharacterStore, createTemporaryCharacterStore } from './character-store.mjs';
-import { reviewCharacterPackageFile, reviewCharacterPackageFragment, checkPackageFileSize, readCharacterFragment, CHARACTER_FRAGMENT_KEY } from './character-package.mjs';
+import { checkPackageFileSize, readCharacterFragment, CHARACTER_FRAGMENT_KEY } from './character-package.mjs';
+import { reviewIntake } from './intake-port.mjs'; // the one door a package enters by (file, link, store; catalogue and peer later)
 import { externalResourcesOf, checkResourceFiles, matchResourceFiles } from './character-resources.mjs';
 import { describeCapabilities, describeOmissions, describeResource, describeSourceClaims, BACKUP_LIMIT, KEEP_PRIVATE } from './character-describe.mjs';
 import { PRESET_FRAGMENT_KEY } from '../assistant/preset-candidate.mjs';
@@ -150,15 +151,16 @@ export function createCharactersUi(host) {
     return '';
   };
 
-  /** proposal: { route: 'file', text, adapters? } or { route: 'link', hash }; target: a chosen saved character to update, when the person started from one. */
+  /** proposal: { route: 'file', text, adapters?, subjectId? } or { route: 'link', hash, subjectId? }; target: a chosen saved character to update, when the person started from one. */
   async function startReview(proposal, { target = null, after: afterRaw = null, born = beginScope() } = {}) {
     const after = afterRaw && (() => { if (!closingAll && !stale(born)) afterRaw(); });
     if (reviewing && !reviewing.closed) { showToast('Finish or cancel the character you are reviewing first.'); return false; }
     const here = currentStore();
     const options = { crypto, ...(proposal.adapters || {}) };
-    const reviewed = proposal.route === 'file' ? await reviewCharacterPackageFile(proposal.text, options) : await reviewCharacterPackageFragment(proposal.hash, options);
+    const reviewed = await reviewIntake({ source: proposal.route === 'file' ? { kind: 'file', text: proposal.text } : { kind: 'link', hash: proposal.hash }, ...(proposal.subjectId ? { subjectId: proposal.subjectId } : {}), ...options });
     if (stale(born)) return false; // the vault or the session changed while the package was being validated: nothing is drawn, said or resumed
     if (reviewed === null) return false;
+    if (!reviewed.ok && reviewed.code === 'subject' && !proposal.subjectId && (reviewed.errors || []).filter((e) => e.code === 'subject-option').length >= 2) return chooseSubject(proposal, reviewed, { target, after, born });
     if (!reviewed.ok) {
       if (proposal.route === 'file' && reviewed.code === 'external-bytes' && !proposal.adapters) {
         const declared = externalResourcesOf(proposal.text);
@@ -169,6 +171,35 @@ export function createCharactersUi(host) {
       return false;
     }
     showReview(proposal, reviewed.candidate, here, { target, after, born });
+    return true;
+  }
+
+  /** A package that names several characters: the person chooses ONE (as plain text, never markup) and only then is it reviewed. Nothing is saved here. */
+  function chooseSubject(proposal, reviewed, { target, after, born }) {
+    const { temporary, threadId } = currentStore();
+    const options = reviewed.errors.filter((e) => e.code === 'subject-option' && typeof e.path === 'string');
+    const root = el('div', 'char-subject-step');
+    root.append(note('This package describes more than one character. Choose the one to review. Nothing has been saved.'));
+    const fieldset = el('fieldset', 'char-subjects'); fieldset.append(el('legend', null, 'Characters in this package'));
+    let chosen = null; let primary = null;
+    options.forEach((o, i) => {
+      const id = 'charSubject' + i;
+      const radio = el('input'); radio.type = 'radio'; radio.name = 'charSubject'; radio.id = id; radio.value = o.path;
+      const label = el('label', null, ' ' + String(o.message || o.path) + ' (' + o.path + ')'); label.htmlFor = id; label.prepend(radio);
+      radio.addEventListener('change', () => { chosen = o.path; if (primary) primary.disabled = false; });
+      fieldset.append(label, document.createElement('br'));
+    });
+    root.append(fieldset);
+    const handle = openAppDialog({ title: 'Choose a character', content: root, actions: [
+      { label: 'Cancel', run: () => after?.() },
+      { label: 'Review this character', primary: true, close: false, run: async (h) => {
+        if (!chosen || h.closed || stale(born)) return;
+        const picked = chosen; h.close();
+        await startReview({ ...proposal, subjectId: picked }, { target, after, born });
+      } },
+    ] });
+    primary = handle.root?.querySelector?.('.dialog-actions .primary') || null; if (primary) primary.disabled = true;
+    track(handle, { temporary, threadId });
     return true;
   }
 
@@ -288,7 +319,7 @@ export function createCharactersUi(host) {
           let outcome; let preparation = held ? held.preparation : null;
           try {
             if (!preparation) {
-              const input = { purpose, ...(proposal.route === 'file' ? { text: proposal.text } : { hash: proposal.hash }), ...(targetRef ? { target: targetRef } : {}), ...(proposal.adapters || {}) };
+              const input = { purpose, ...(proposal.route === 'file' ? { text: proposal.text } : { hash: proposal.hash }), ...(proposal.subjectId ? { subjectId: proposal.subjectId } : {}), ...(targetRef ? { target: targetRef } : {}), ...(proposal.adapters || {}) };
               const prepared = await store.prepare(input);
               if (prepared.ok) preparation = prepared.preparation; else outcome = prepared;
             }
