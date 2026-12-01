@@ -817,7 +817,7 @@ export function restorePlaintext(snapshot, realLocal, realSession, { allow = {},
 export async function eraseEverything({ realLocal = safeStorage("localStorage"), realSession = safeStorage("sessionStorage") } = {}) {
   try { realLocal?.clear(); realSession?.clear(); } catch { /* best effort */ }
   const drop = (name) => new Promise((resolve) => { try { const q = globalThis.indexedDB.deleteDatabase(name); q.onsuccess = q.onerror = q.onblocked = () => resolve(); } catch { resolve(); } });
-  await Promise.all([drop("plc-vault"), drop("plc-docs"), drop("plc-characters-coord"), drop("plc-encounters-coord"), drop("plc-presets-coord")]);
+  await Promise.all([drop("plc-vault"), drop("plc-docs"), drop("plc-characters-coord"), drop("plc-encounters-coord"), drop("plc-presets-coord"), drop("plc-connections-coord")]);
 }
 
 // ---- encrypted receipt core (A1 bounded scope) --------------------------------------------------------------------------------------------------------------------------------
