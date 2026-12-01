@@ -115,3 +115,24 @@ A conversation with a mind (`thread.mind`) is observed like any other, with thes
 * **A message without `mind.occ` in a mind chat** is not hers: she always gives her words an occurrence, so such an assistant message is the local model reply it was before the chat became a mind chat, and is recorded as that.
 
 No new key, record kind or format: an older build that reads these records sees ordinary events and participants. Temporary conversations record nothing. The mind receives only what the person sends; the records change nothing on the wire.
+
+## Local report feed approvals
+
+The pre-UI registry exposes one report text approval per feed. It stores
+the selected endpoint, source and policy revision, mapped thread and
+speaker, eligible receivers, and an optional secret reference. It holds
+no credentials and makes no network requests. The caller must select a
+receiver explicitly and verify current grant state before transfer.
+
+Use `withFeed(id, callback, { expectedRevision })` after transfer to
+recheck the recorded approval revision and order short local admission
+against revocation. Resolve secrets and fetch outside this callback.
+The callback receives the feed and a scoped guard. A changed revision or
+missing approval refuses before invoking the callback.
+
+The vault-disabled path confirms the durable header and a stable
+coordination record before authorizing admission. A nonempty raw registry
+without a matching record is unavailable. In particular, generic vault
+disable in this checkpoint restores the raw document but cannot prove it
+is current to another tab. Feed approval stays unavailable until vault-off
+integration stages the exact restored value under the same writer lease.

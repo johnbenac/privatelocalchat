@@ -236,6 +236,15 @@
       "since": "unreleased"
     },
     {
+      "key": "plc.feedRegistry.v1",
+      "store": "localStorage",
+      "class": "user",
+      "owner": "chat/encounters/feed-registry.mjs",
+      "note": "explicit report feed approvals, exact destination, local audience and optional credential reference; no credential",
+      "format": 1,
+      "since": "unreleased"
+    },
+    {
       "key": "plc.receiverPolicy.v1",
       "store": "localStorage",
       "class": "setting",
@@ -466,6 +475,15 @@
       "since": "unreleased"
     },
     {
+      "name": "plc-feeds-coord",
+      "store": "indexedDB",
+      "class": "plain",
+      "owner": "chat/encounters/feed-registry.mjs",
+      "note": "freshness record for feed approvals: revision and digest, with no approval or credential payload",
+      "format": 1,
+      "since": "unreleased"
+    },
+    {
       "name": "plc-presets-coord",
       "store": "indexedDB",
       "class": "plain",
@@ -515,6 +533,7 @@
       "chat/documents/doc-store.mjs",
       "chat/encounters/coordination.mjs",
       "chat/encounters/encounters.mjs",
+      "chat/encounters/feed-registry.mjs",
       "chat/encounters/ledger-store.mjs",
       "chat/history/history-io.mjs",
       "chat/list/conversation-list.mjs",

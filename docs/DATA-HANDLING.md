@@ -70,7 +70,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `user` | what the person wrote or chose to keep (chats, drafts, memory, documents, API keys): goes into the vault |
 | `vault` | the encrypted store itself: nothing in it is readable without the passphrase |
 
-**Keys in local and session storage (41)**
+**Keys in local and session storage (42)**
 
 | Key | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
@@ -84,6 +84,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.draft` | session storage | `transient` | composer text kept across the page reload that applies an update | 1 | v0.6.0 |
 | `plc.drafts.v1` | local storage | `user` | unsent composer text per chat | 1 | v0.8.0 |
 | `plc.encounters.v1` | local storage | `user` | plain-mode encounters, participants and events, written with conversation saves under the plc-encounters Web Lock. In vault mode the writer projects the ledger into chat-owned or standalone vault records. Legacy plaintext is eligible for removal after the typed projection is verified. | 1 | v0.66.0 |
+| `plc.feedRegistry.v1` | local storage | `user` | explicit report feed approvals, exact destination, local audience and optional credential reference; no credential | 1 | unreleased |
 | `plc.folders.v1` | local storage | `user` | folder names and which chats are in them | 1 | v0.8.0 |
 | `plc.formats.v1` | local storage | `plain` | the highest format of each store any version has written here, so an older version leaves newer data alone | 1 | v0.57.0 |
 | `plc.inferenceMode.v1` | local storage | `setting` | on this device or a connected provider | 1 | v0.6.0 |
@@ -116,13 +117,14 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.voice.v2` | local storage | `setting` | chosen voice and its settings | 2 | v0.23.0 |
 | `promoDismissed` | session storage | `plain` | the banner was closed | 1 | v0.3.1 |
 
-**Databases (5)**
+**Databases (6)**
 
 | Name | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
 | `plc-characters-coord` | indexedDB | `plain` | one record: the generation and SHA-256 digest of the last complete state of plc.characters.v1 (no payload), the proof that a tab's view of the saved characters is fresh before it writes (chat/characters/write-scope.mjs, chat/encounters/coordination.mjs); derived and rebuildable (a missing record is rebuilt from the exact stored text at the next save), so an older build ignores it and dropping it is always safe; removed while the vault is on and by the erase in chat/lock/lock.mjs | 1 | unreleased |
 | `plc-docs` | indexedDB | `user` | attached and library documents | 1 | v0.8.0 |
 | `plc-encounters-coord` | indexedDB | `plain` | one record: the generation and SHA-256 digests of the last complete state of chatThreads and plc.encounters.v1 (no payload), the proof that a tab's view of them is fresh before it writes; removed while the vault is on | 1 | unreleased |
+| `plc-feeds-coord` | indexedDB | `plain` | freshness record for feed approvals: revision and digest, with no approval or credential payload | 1 | unreleased |
 | `plc-presets-coord` | indexedDB | `plain` | one record: the generation and SHA-256 digest of the exact saved preset list, with no preset contents; used to confirm freshness across tabs. The record is cleared before encrypted preset changes and when erasing saved data. | 1 | unreleased |
 | `plc-vault` | indexedDB | `vault` | the encrypted header and log | 1 | v0.47.0 |
 
