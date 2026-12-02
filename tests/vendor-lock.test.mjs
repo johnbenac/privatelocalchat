@@ -13,7 +13,7 @@ const TOOL='tools/vendor-check/vendor_check.py';
 const run=(args)=>spawnSync('python3',['-I',TOOL,...args],{encoding:'utf8',env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'}});
 const lock=JSON.parse(readFileSync('vendor.lock.json','utf8'));
 
-test('the lock pins every component by an exact version and its archive or source provenance',()=>{
+test('the lock pins every component by an exact version and a package SHA-256',()=>{
   assert.equal(lock.schema,'aiofourown-vendor-lock/1');
   const byName=Object.fromEntries(lock.components.map((c)=>[c.name,c]));
   assert.deepEqual(Object.keys(byName).sort(),['authored-profiles','connector-browser-esm','delivery-tooling','model-runtime','resource-profiles-validator','vendor-check','voice-loop']);
@@ -36,10 +36,14 @@ test('T816 pins the complete Platform browser source archive and keeps its impor
   const connector = lock.components.find(component => component.name === 'connector-browser-esm');
   assert.equal(connector.owner, 'platform');
   assert.equal(connector.path, 'vendor/connector-browser-esm');
-  assert.equal(connector.version, 'b8ff011c1403a425aa76a37cef155ae3cd1d0712');
+  assert.equal(connector.version, '0.1.0-b8ff011c');
   assert.equal(connector.license, 'AGPL-3.0-only');
-  assert.match(connector.note, /connector-browser-esm-b8ff011c\.tar\.gz/);
-  assert.match(connector.note, /c5eca40e540ef76556edd50f0bf535f40389c5ab4b1019504f1831bbd0ae769a/);
+  assert.match(connector.note, /b8ff011c1403a425aa76a37cef155ae3cd1d0712/);
+  assert.deepEqual(connector.package, {
+    type: 'generic',
+    file: 'connector-browser-esm-0.1.0-b8ff011c.tar.gz',
+    sha256: '8a2a8a96f6ad55c05a8b63bcf9b40fc377a0ff44387614156cbd349f8026186b'
+  });
   assert.deepEqual(Object.keys(connector.files).sort(), [
     'LICENSE',
     'NOTICE',

@@ -70,5 +70,6 @@ locally. Its AGPL-3.0 licence accompanies the vendored source and release copy.
 ### Platform browser feed modules
 
 The browser feed, connection registry, resource validator, connector and
-state-source modules are vendored from Platform under AGPL-3.0-only. Their
-license and provenance notice are in `vendor/connector-browser-esm/`.
+state-source modules are vendored from Platform's `connector-browser-esm`
+package version `0.1.0-b8ff011c` under AGPL-3.0-only. Their license and
+provenance notice are in `vendor/connector-browser-esm/`.

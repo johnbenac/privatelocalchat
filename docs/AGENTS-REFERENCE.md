@@ -9,17 +9,14 @@ AGENTS.md keeps a short version of each and points here. The initial move did no
 
 - **`vendor/authored-profiles/` is NOT edited here either.** It is a read-only copy of the package `authored-profiles` 1.2.0 (owner cosmogenitor, registry `cosmogenitor/authored-profiles`), pinned by exact version and SHA-256 in `vendor.lock.json` and checked by `tests/vendor-lock.test.mjs`. It is the shared validator for Cosmogenitor character packages. The app loads only its **neutral entry** (`neutral/index.mjs`, via `chat/presentation/reader.mjs`; `chat/presentation/open-bundle.mjs` takes the validator as an argument), and the build ships exactly that entry's ten-file import closure in every target, because a copy made for others must carry nothing of ours (`tests/neutrality.test.mjs`); the package's tests, examples and the rest never ship (`tests/presentation-build.test.mjs`). See `docs/CHARACTER-PACKAGE-PREVIEW.md`. Take a new version the same way as `model-runtime` (`/cosmoshot/tools/docs/VENDORING.md`), never edit it.
 
-- **`vendor/connector-browser-esm/`** is a read-only copy of the Platform T816
-  browser ES module closure at source commit
-  `b8ff011c1403a425aa76a37cef155ae3cd1d0712`. Platform published the
-  `connector-browser-esm-b8ff011c.tar.gz` source archive on T816 with SHA-256
-  `c5eca40e540ef76556edd50f0bf535f40389c5ab4b1019504f1831bbd0ae769a`.
-  The local archive is under `/cosmoshot/store/platform/connectors/`.
-  The five modules keep their original relative paths, and the owner-supplied
-  `LICENSE`, `NOTICE` and `SHA256SUMS` are pinned with them. The
-  `vendor.lock.json` entry records the source commit and archive digest.
-  A fresh clone verifies the tree offline. Product builds begin shipping the
-  closure when the application and build are wired to it.
+- **`vendor/connector-browser-esm/`** is a read-only copy of Platform's
+  `connector-browser-esm` package version `0.1.0-b8ff011c`, published for
+  T816 from source commit `b8ff011c1403a425aa76a37cef155ae3cd1d0712`.
+  The Forge archive `connector-browser-esm-0.1.0-b8ff011c.tar.gz` has SHA-256
+  `8a2a8a96f6ad55c05a8b63bcf9b40fc377a0ff44387614156cbd349f8026186b`.
+  The five modules keep their original relative paths. The owner-supplied
+  `LICENSE`, `NOTICE` and `SHA256SUMS` are pinned with them in
+  `vendor.lock.json`. A fresh clone verifies the tree offline.
 
 - **Offline (`docs/OFFLINE-PLAN.md`, `chat/connection/`, `runtime/offline-readiness.mjs`, `chat/shell/connection-note.mjs`, `chat/shell/offline-section.mjs`)**: `createConnectionGlue` (created in `index.html`, read as `window.plcApp.offline`) holds the online/offline state (the browser's flag, failed requests, and a direct check of the app's own origin), the checklist facts and the fixes; the shell draws the connection note (a plain sentence, no pill) and Settings > Models > Ready for offline use. A window that looks private (Safari: no OPFS, no Blob in IndexedDB, no service worker; `chat/connection/private-mode.mjs`) is told so first in the checklist and in a toast, because it can keep nothing for offline use; where OPFS cannot be opened models are kept in the Cache API (`runtime/providers/cache-api-backend.mjs`) and the 105 MB SmolLM2-135M is the default. A failed provider request is called offline only when the connection layer agrees; a provider on this device is never called a problem offline. The service worker (`scripts/service-worker.js`) saves the app, reports how many model runtime files are saved, and saves the rest on request. `tests/offline-precache.test.mjs` fails if a shipped or imported file is left out of its list; `tests/e2e/offline.e2e.mjs` runs on every push, `offline-model.e2e.mjs` and `offline-download.e2e.mjs` (real model) are release checks. The dev-only network switch on `dev.privatelocal.chat` simulates offline on a phone.
 

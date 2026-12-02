@@ -107,11 +107,16 @@
       },
       "license": "AGPL-3.0-only",
       "name": "connector-browser-esm",
-      "note": "T816 owner-published source archive connector-browser-esm-b8ff011c.tar.gz. SHA-256 c5eca40e540ef76556edd50f0bf535f40389c5ab4b1019504f1831bbd0ae769a.",
+      "note": "T816 browser closure from Platform source commit b8ff011c1403a425aa76a37cef155ae3cd1d0712.",
       "owner": "platform",
+      "package": {
+        "file": "connector-browser-esm-0.1.0-b8ff011c.tar.gz",
+        "sha256": "8a2a8a96f6ad55c05a8b63bcf9b40fc377a0ff44387614156cbd349f8026186b",
+        "type": "generic"
+      },
       "path": "vendor/connector-browser-esm",
       "tree_sha256": "b30a8e49c485299d8481641b321a154c9672ed5da129b23ceef34d4992382879",
-      "version": "b8ff011c1403a425aa76a37cef155ae3cd1d0712"
+      "version": "0.1.0-b8ff011c"
     },
     {
       "files": {
