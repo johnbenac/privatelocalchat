@@ -1,0 +1,138 @@
+{
+  "format": "cosmoshot/connection-config/0",
+  "providers": [
+    {
+      "id": "service:operator-one/platform",
+      "label": "Operator One (managed)",
+      "visibility": "public",
+      "roles": [
+        "compute",
+        "catalog",
+        "distributor",
+        "relay"
+      ],
+      "endpoints": [
+        {
+          "id": "api",
+          "url": "https://api.operator-one.example/v1"
+        },
+        {
+          "id": "cdn",
+          "url": "https://cdn.operator-one.example/"
+        },
+        {
+          "id": "relay",
+          "url": "https://relay.operator-one.example/"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "conn:op1-compute",
+      "role": "compute",
+      "provider": "service:operator-one/platform",
+      "endpointId": "api",
+      "profile": {
+        "profile": "provisional/cap/text-generation",
+        "version": "0"
+      },
+      "authorityRef": "authority:operator-one/accounts#v1",
+      "routes": [
+        {
+          "kind": "direct",
+          "endpointId": "api"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": "secret:operator-one-api",
+      "label": "Operator One compute",
+      "visibility": "public"
+    },
+    {
+      "id": "conn:op1-catalog",
+      "role": "catalog",
+      "provider": "service:operator-one/platform",
+      "endpointId": "api",
+      "profile": {
+        "profile": "provisional/cap/catalog-read",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "direct",
+          "endpointId": "api"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "Operator One catalog",
+      "visibility": "public"
+    },
+    {
+      "id": "conn:op1-distributor",
+      "role": "distributor",
+      "provider": "service:operator-one/platform",
+      "endpointId": "cdn",
+      "profile": {
+        "profile": "provisional/cap/resource-distributor",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "direct",
+          "endpointId": "cdn"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "Operator One distributor",
+      "visibility": "public"
+    },
+    {
+      "id": "conn:op1-relay",
+      "role": "relay",
+      "provider": "service:operator-one/platform",
+      "endpointId": "relay",
+      "profile": {
+        "profile": "provisional/cap/relay",
+        "version": "0"
+      },
+      "authorityRef": "authority:operator-one/accounts#v1",
+      "routes": [
+        {
+          "kind": "relay",
+          "endpointId": "relay"
+        },
+        {
+          "kind": "direct",
+          "endpointId": "relay"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": "secret:operator-one-relay",
+      "label": "Operator One relay",
+      "visibility": "public"
+    }
+  ],
+  "selected": {
+    "compute": [
+      "conn:op1-compute",
+      1
+    ],
+    "catalog": [
+      "conn:op1-catalog",
+      1
+    ],
+    "distributor": [
+      "conn:op1-distributor",
+      1
+    ],
+    "relay": [
+      "conn:op1-relay",
+      1
+    ]
+  }
+}

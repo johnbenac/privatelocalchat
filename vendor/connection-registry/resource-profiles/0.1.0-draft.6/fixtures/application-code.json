@@ -1,0 +1,69 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "app:example/chat-core",
+    "kind": "executable",
+    "class": "application-code",
+    "revision": "1.0.0"
+  },
+  "artifacts": [
+    {
+      "role": "bundle",
+      "sha256": "81dd6a428bff4ea039e9551fbd2da1f7cd392512dc255d2d06b72bd3e54426be",
+      "bytes": 734003,
+      "mediaType": "text/javascript"
+    }
+  ],
+  "runtime": {
+    "engine": "browser-es2022",
+    "version": "1"
+  },
+  "dependencies": [
+    {
+      "id": "resource:model/example-chat-small",
+      "revision": "q4-r1",
+      "sha256": "987a1839e404389e80a89cb47fd4874d4a2ffaa5faa8223469f55c4b344d9b36",
+      "bytes": 1181116006,
+      "kind": "inert",
+      "need": "optional"
+    },
+    {
+      "id": "resource:authored/example-tokenizer",
+      "revision": "v1",
+      "role": "tokenizer",
+      "sha256": "1381e2dfcd93595198d95641e3d39a949a2e4182b9861e4af4f48a7169eff630",
+      "bytes": 5269,
+      "kind": "inert",
+      "need": "required",
+      "name": "tts/tokenizer.json"
+    },
+    {
+      "id": "resource:asset/example-font",
+      "revision": "v1",
+      "sha256": "abe968427a1893f9a96c2264d1ecff369cd6814b7d1e9a82edbb28ce58b6e9e4",
+      "bytes": 41000,
+      "kind": "inert",
+      "need": "optional-remote"
+    },
+    {
+      "id": "resource:authored/example-worker",
+      "revision": "v1",
+      "sha256": "e0f8f8ae81286a6325b3fc24fadcbec2df061b0da2d301cd5a1d276154b72ed6",
+      "bytes": 9000,
+      "kind": "executable",
+      "need": "required",
+      "name": "worker.js"
+    }
+  ],
+  "locations": [
+    {
+      "kind": "origin",
+      "value": "https://app.example.net",
+      "public": true
+    }
+  ],
+  "rights": {
+    "licence": "AGPL-3.0-or-later",
+    "attribution": "Example project"
+  }
+}

@@ -75,3 +75,9 @@ and notices under `vendor/identity/`. The verifier includes Noble Ciphers,
 Curves and Hashes 2.4.0 and Noble Post-Quantum 0.7.1 under the MIT licence.
 The original licence and package metadata for each is in the verifier's
 `profile/vendor/node_modules/@noble/` tree.
+
+## Connection registry
+
+The Platform connection registry is pinned at 1.0.0 in `vendor.lock.json`.
+Its AGPL-3.0-only licence accompanies the unchanged source under
+`vendor/connection-registry/`.

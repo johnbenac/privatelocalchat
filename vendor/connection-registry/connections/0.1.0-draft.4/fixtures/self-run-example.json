@@ -1,0 +1,111 @@
+{
+  "format": "cosmoshot/connection-config/0",
+  "providers": [
+    {
+      "id": "service:me/home-box",
+      "label": "Home box",
+      "visibility": "private",
+      "roles": [
+        "compute",
+        "blob-store",
+        "distributor",
+        "catalog"
+      ],
+      "endpoints": [
+        {
+          "id": "main",
+          "url": "https://box.home.example:8443/"
+        },
+        {
+          "id": "files",
+          "url": "https://box.home.example:8443/files/"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "conn:home-compute",
+      "role": "compute",
+      "provider": "service:me/home-box",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/text-generation",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "lan",
+          "endpointId": "main"
+        },
+        {
+          "kind": "local"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": "secret:home-box",
+      "label": "Home compute",
+      "visibility": "private"
+    },
+    {
+      "id": "conn:home-store",
+      "role": "blob-store",
+      "provider": "service:me/home-box",
+      "endpointId": "files",
+      "profile": {
+        "profile": "provisional/cap/blob-store",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "lan",
+          "endpointId": "files"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": "secret:home-box",
+      "label": "Home store",
+      "visibility": "private"
+    },
+    {
+      "id": "conn:home-distributor",
+      "role": "distributor",
+      "provider": "service:me/home-box",
+      "endpointId": "files",
+      "profile": {
+        "profile": "provisional/cap/resource-distributor",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "lan",
+          "endpointId": "files"
+        },
+        {
+          "kind": "file"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "Home distributor",
+      "visibility": "private"
+    }
+  ],
+  "selected": {
+    "compute": [
+      "conn:home-compute",
+      1
+    ],
+    "blob-store": [
+      "conn:home-store",
+      1
+    ],
+    "distributor": [
+      "conn:home-distributor",
+      1
+    ]
+  }
+}

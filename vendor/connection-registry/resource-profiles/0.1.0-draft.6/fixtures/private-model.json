@@ -1,0 +1,64 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "resource:model/example-chat-small",
+    "kind": "inert",
+    "class": "model-resource",
+    "revision": "q4-r1",
+    "label": "Example small chat model (synthetic fixture)"
+  },
+  "artifacts": [
+    {
+      "role": "weights",
+      "sha256": "987a1839e404389e80a89cb47fd4874d4a2ffaa5faa8223469f55c4b344d9b36",
+      "bytes": 1181116006,
+      "mediaType": "application/octet-stream"
+    }
+  ],
+  "runtime": {
+    "engine": "wllama",
+    "version": "native-destroy-20261030-v1"
+  },
+  "requires": [
+    {
+      "profile": "provisional/cap/webgpu",
+      "version": "1",
+      "need": "optional"
+    },
+    {
+      "profile": "provisional/cap/opfs-storage",
+      "version": "1",
+      "need": "required"
+    }
+  ],
+  "locations": [
+    {
+      "kind": "https-url",
+      "value": "https://mirror.example.net/models/example-chat-small/q4-r1/model.gguf",
+      "artifact": "987a1839e404389e80a89cb47fd4874d4a2ffaa5faa8223469f55c4b344d9b36"
+    }
+  ],
+  "rights": {
+    "licence": "declared by publisher, not verified",
+    "attribution": "Example Lab"
+  },
+  "catalog": {
+    "private": {
+      "note": "kept on the LAN mirror only",
+      "source": "local conversion"
+    }
+  },
+  "crosswalk": [
+    {
+      "system": "t208",
+      "ref": "model {id, revision}",
+      "correspondence": "partial",
+      "note": "logical id and revision map to model id and revision; provider and location are separate here"
+    },
+    {
+      "system": "runtime-manifest",
+      "ref": "files[].bytes + sha256",
+      "correspondence": "exact"
+    }
+  ]
+}

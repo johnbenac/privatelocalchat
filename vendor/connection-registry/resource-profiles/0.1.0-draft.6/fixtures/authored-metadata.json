@@ -1,0 +1,54 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "resource:authored/lantern-keeper",
+    "kind": "inert",
+    "class": "authored-data",
+    "revision": "r1",
+    "label": "Lantern keeper preset (synthetic fixture)"
+  },
+  "artifacts": [
+    {
+      "role": "primary",
+      "sha256": "abe968427a1893f9a96c2264d1ecff369cd6814b7d1e9a82edbb28ce58b6e9e4",
+      "bytes": 412,
+      "mediaType": "application/json"
+    }
+  ],
+  "locations": [
+    {
+      "kind": "https-url",
+      "value": "https://cdn.example.net/cosmogenitor/data/lantern-keeper/r1/lantern-keeper.json",
+      "public": true,
+      "artifact": "abe968427a1893f9a96c2264d1ecff369cd6814b7d1e9a82edbb28ce58b6e9e4"
+    }
+  ],
+  "rights": {
+    "licence": "CC0-1.0",
+    "attribution": "fixture only"
+  },
+  "catalog": {
+    "public": {
+      "title": "Lantern keeper",
+      "summary": "A plain name and prompt preset.",
+      "tags": [
+        "preset",
+        "plain"
+      ]
+    }
+  },
+  "crosswalk": [
+    {
+      "system": "t452",
+      "ref": "resources[].content {url, sha256, bytes, version}",
+      "correspondence": "partial",
+      "note": "digest and size exact; logical id absent in format 2; location is a single url"
+    },
+    {
+      "system": "t437",
+      "ref": "authored/character-design",
+      "correspondence": "partial",
+      "note": "family names a meaning, not this descriptor"
+    }
+  ]
+}

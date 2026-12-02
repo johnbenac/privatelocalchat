@@ -1,0 +1,51 @@
+{
+  "format": "cosmoshot/connection-config/0",
+  "providers": [
+    {
+      "id": "service:friend/alice",
+      "label": "Alice (known contact)",
+      "visibility": "private",
+      "roles": [
+        "identity-contact"
+      ],
+      "endpoints": [
+        {
+          "id": "main",
+          "url": "https://alice.contacts.example/"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "conn:alice",
+      "role": "identity-contact",
+      "provider": "service:friend/alice",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/contact",
+        "version": "0"
+      },
+      "authorityRef": "authority:alice/invite#1",
+      "routes": [
+        {
+          "kind": "direct",
+          "endpointId": "main"
+        },
+        {
+          "kind": "file"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "Alice",
+      "visibility": "private"
+    }
+  ],
+  "selected": {
+    "identity-contact": [
+      "conn:alice",
+      1
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "resource:model/granite-4.0-h-350m-q4-k-m",
+    "kind": "inert",
+    "class": "model-resource",
+    "revision": "a864f823cce6e6048b5752e2816fe7a23987d790",
+    "label": "Granite 4.0 H 350M Q4_K_M (real Cosmogenitor preset)"
+  },
+  "artifacts": [
+    {
+      "role": "weights",
+      "sha256": "0a8d6a7373602fadfba274a640ba784b86cc6847f1c67f1b0a90fa2ec266b7fb",
+      "bytes": 222662560,
+      "mediaType": "application/octet-stream"
+    },
+    {
+      "role": "preset",
+      "sha256": "fa56c75c0fddfc53e33e8a45bf96f7992f774c0e3c9c08957c79aa5578823c2a",
+      "bytes": 1799,
+      "mediaType": "application/json"
+    }
+  ],
+  "rights": {
+    "licence": "apache-2.0"
+  },
+  "crosswalk": [
+    {
+      "system": "t208",
+      "ref": "model id Granite-4.0-H-350M-Q4_K_M, revision a864f823cce6e6048b5752e2816fe7a23987d790 in granite-4.0-h-350m-q4-k-m.json",
+      "correspondence": "partial",
+      "note": "original id is not lowercase or namespaced; match by this reference or by digest, never by case-folding"
+    },
+    {
+      "system": "runtime-manifest",
+      "ref": "granite-4.0-h-350m-q4-k-m.json manifest {bytes, sha256, shards[]}",
+      "correspondence": "partial",
+      "note": "weights artifact is the manifest bytes and sha256; shards stay in the preset and are not duplicated here"
+    }
+  ]
+}

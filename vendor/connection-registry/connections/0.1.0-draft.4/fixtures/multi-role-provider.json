@@ -1,0 +1,181 @@
+{
+  "format": "cosmoshot/connection-config/0",
+  "providers": [
+    {
+      "id": "service:shared/box",
+      "label": "Shared box",
+      "visibility": "private",
+      "roles": [
+        "compute",
+        "blob-store",
+        "distributor",
+        "catalog",
+        "identity-contact"
+      ],
+      "endpoints": [
+        {
+          "id": "main",
+          "url": "https://box.example.net/"
+        },
+        {
+          "id": "files",
+          "url": "https://box.example.net/files/"
+        },
+        {
+          "id": "alt",
+          "url": "https://box-two.example.net/"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "conn:box-compute",
+      "role": "compute",
+      "provider": "service:shared/box",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/text-generation",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "lan",
+          "endpointId": "main"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "conn:box-compute",
+      "visibility": "private"
+    },
+    {
+      "id": "conn:box-compute-alt",
+      "role": "compute",
+      "provider": "service:shared/box",
+      "endpointId": "alt",
+      "profile": {
+        "profile": "provisional/cap/text-generation",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "lan",
+          "endpointId": "alt"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "conn:box-compute-alt",
+      "visibility": "private"
+    },
+    {
+      "id": "conn:box-store",
+      "role": "blob-store",
+      "provider": "service:shared/box",
+      "endpointId": "files",
+      "profile": {
+        "profile": "provisional/cap/blob-store",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "lan",
+          "endpointId": "files"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "conn:box-store",
+      "visibility": "private"
+    },
+    {
+      "id": "conn:box-distributor",
+      "role": "distributor",
+      "provider": "service:shared/box",
+      "endpointId": "files",
+      "profile": {
+        "profile": "provisional/cap/resource-distributor",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "lan",
+          "endpointId": "files"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "conn:box-distributor",
+      "visibility": "private"
+    },
+    {
+      "id": "conn:box-catalog",
+      "role": "catalog",
+      "provider": "service:shared/box",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/catalog-read",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "lan",
+          "endpointId": "main"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "conn:box-catalog",
+      "visibility": "private"
+    },
+    {
+      "id": "conn:box-contact",
+      "role": "identity-contact",
+      "provider": "service:shared/box",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/contact",
+        "version": "0"
+      },
+      "authorityRef": "authority:box/issuer#1",
+      "routes": [
+        {
+          "kind": "lan",
+          "endpointId": "main"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "conn:box-contact",
+      "visibility": "private"
+    }
+  ],
+  "selected": {
+    "compute": [
+      "conn:box-compute",
+      1
+    ],
+    "blob-store": [
+      "conn:box-store",
+      1
+    ],
+    "distributor": [
+      "conn:box-distributor",
+      1
+    ],
+    "catalog": [
+      "conn:box-catalog",
+      1
+    ],
+    "identity-contact": [
+      "conn:box-contact",
+      1
+    ]
+  }
+}

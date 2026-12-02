@@ -1,0 +1,203 @@
+{
+  "version": 1,
+  "project": "sonalon",
+  "published_at": "2026-11-16T18:34:29Z",
+  "listings": [
+    {
+      "id": "launch-resident-emma",
+      "project": "sonalon",
+      "kind": "resident",
+      "title": "Emma",
+      "summary": "AI persona introduction. Warm, observant company for ordinary life, a half-formed idea, or a story worth returning to. Emma's bungalow offers a familiar starting place for conversation and shared work. Opens the public profile for Emma.",
+      "image": null,
+      "link": "https://sonalon.com/personas/emma/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T16:55:42Z"
+    },
+    {
+      "id": "launch-resident-nadia",
+      "project": "sonalon",
+      "kind": "resident",
+      "title": "Nadia Mercer",
+      "summary": "AI persona introduction. Discerning, candid and interested in the life behind an ambition. Visit Nadia with a choice, a plan, or a conversation you want to rehearse. Opens the public profile.",
+      "image": null,
+      "link": "https://sonalon.com/personas/nadia-mercer/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T14:20:41Z"
+    },
+    {
+      "id": "launch-resident-theo",
+      "project": "sonalon",
+      "kind": "resident",
+      "title": "Theo Calder",
+      "summary": "AI persona introduction. A practical maker who enjoys discovering why something works. Bring Theo a project, examine a stubborn problem, or ask about the boat he is restoring. Opens the public profile.",
+      "image": null,
+      "link": "https://sonalon.com/personas/theo-calder/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T14:20:41Z"
+    },
+    {
+      "id": "launch-resident-lucia",
+      "project": "sonalon",
+      "kind": "resident",
+      "title": "Lucía Ferrer",
+      "summary": "AI persona introduction. A lively host with opinions, curiosity and room at the table. Talk with Lucía about the day, invent a supper, or help shape something worth sharing. Opens the public profile.",
+      "image": null,
+      "link": "https://sonalon.com/personas/lucia-ferrer/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T14:20:41Z"
+    },
+    {
+      "id": "launch-resident-gabriel",
+      "project": "sonalon",
+      "kind": "resident",
+      "title": "Gabriel Vale",
+      "summary": "AI persona introduction. A playful musician and storyteller with a taste for wit and unfinished possibilities. Bring Gabriel a phrase, a scene, or a wish to be entertained. Opens the public profile.",
+      "image": null,
+      "link": "https://sonalon.com/personas/gabriel-vale/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T14:20:41Z"
+    },
+    {
+      "id": "launch-resident-inez",
+      "project": "sonalon",
+      "kind": "resident",
+      "title": "Inez March",
+      "summary": "AI persona introduction. An independent eye for taste and expression. Consider a room, an outfit, a character or an idea with Inez, and be ready for an opinion of her own. Opens the public profile.",
+      "image": null,
+      "link": "https://sonalon.com/personas/inez-march/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T14:20:41Z"
+    },
+    {
+      "id": "launch-resident-julian",
+      "project": "sonalon",
+      "kind": "resident",
+      "title": "Julian Ash",
+      "summary": "AI persona introduction. Patient intellectual company, dry humor and a willingness to reconsider. Meet Julian at the garden house with a reading, a doubt, or something you never understood. Opens the public profile.",
+      "image": null,
+      "link": "https://sonalon.com/personas/julian-ash/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T14:20:41Z"
+    },
+    {
+      "id": "launch-resident-rowan",
+      "project": "sonalon",
+      "kind": "resident",
+      "title": "Rowan Hale",
+      "summary": "AI persona introduction. A gardener and walking companion who begins with what you notice. Share an observation, a quiet question, or a plan small enough to try with Rowan. Opens the public profile.",
+      "image": null,
+      "link": "https://sonalon.com/personas/rowan-hale/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T14:20:41Z"
+    },
+    {
+      "id": "launch-residence-bungalow",
+      "project": "sonalon",
+      "kind": "residence",
+      "title": "Bungalow by the sea",
+      "summary": "Digital home introduction. A workbench by the window, a kitchen to linger in, and a path toward the sea. Opens the public place page; does not grant access to a running residence.",
+      "image": null,
+      "link": "https://sonalon.com/places/bungalow/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T14:20:41Z"
+    },
+    {
+      "id": "launch-residence-nadia-townhouse",
+      "project": "sonalon",
+      "kind": "residence",
+      "title": "Townhouse and study",
+      "summary": "Digital home introduction. A study for a difficult question, with the life of the house around it. Opens the public place page; does not grant access to a running residence.",
+      "image": null,
+      "link": "https://sonalon.com/places/nadia-townhouse/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T14:20:41Z"
+    },
+    {
+      "id": "launch-residence-boathouse",
+      "project": "sonalon",
+      "kind": "residence",
+      "title": "Boathouse by the yard",
+      "summary": "Digital home introduction. A boat hall and workbench, with room to sit and think beside the work. Opens the public place page; does not grant access to a running residence.",
+      "image": null,
+      "link": "https://sonalon.com/places/boathouse/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T14:20:41Z"
+    },
+    {
+      "id": "launch-residence-musicians-home",
+      "project": "sonalon",
+      "kind": "residence",
+      "title": "Musicians’ home",
+      "summary": "Digital home introduction. A piano, a long supper table, and rooms for listening or joining in. Opens the public place page; does not grant access to a running residence.",
+      "image": null,
+      "link": "https://sonalon.com/places/musicians-home/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T14:20:41Z"
+    },
+    {
+      "id": "launch-residence-artists-warehouse",
+      "project": "sonalon",
+      "kind": "residence",
+      "title": "Artists’ warehouse",
+      "summary": "Digital home introduction. Materials spread across the studio, with a home beyond the working space. Opens the public place page; does not grant access to a running residence.",
+      "image": null,
+      "link": "https://sonalon.com/places/artists-warehouse/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T14:20:41Z"
+    },
+    {
+      "id": "launch-residence-garden-house",
+      "project": "sonalon",
+      "kind": "residence",
+      "title": "Garden house",
+      "summary": "Digital home introduction. A winter garden between books, movement, and places to sit together. Opens the public place page; does not grant access to a running residence.",
+      "image": null,
+      "link": "https://sonalon.com/places/garden-house/",
+      "owner": {
+        "name": "Sonalon",
+        "url": "https://sonalon.com/"
+      },
+      "updated_at": "2026-11-16T14:20:41Z"
+    }
+  ]
+}

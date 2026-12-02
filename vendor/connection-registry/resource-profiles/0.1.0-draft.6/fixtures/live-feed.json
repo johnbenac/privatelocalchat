@@ -1,0 +1,29 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "service:feed/example-observations",
+    "kind": "inert",
+    "class": "service-capability",
+    "revision": "1",
+    "label": "Example live feed (synthetic fixture)"
+  },
+  "artifacts": [],
+  "requires": [
+    {
+      "profile": "provisional/cap/feed-read",
+      "version": "1",
+      "need": "required"
+    }
+  ],
+  "locations": [
+    {
+      "kind": "endpoint",
+      "value": "https://feeds.example.net/observations"
+    }
+  ],
+  "catalog": {
+    "private": {
+      "audience": "trusted group only"
+    }
+  }
+}
