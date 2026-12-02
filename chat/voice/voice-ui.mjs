@@ -31,11 +31,13 @@ export function createVoiceUi(host) {
   const setListenButton = (btn, on) => { btn.setAttribute('aria-pressed', String(on)); host.icons().setIconLabel(btn, on ? '@stop Stop' : '@volume Listen'); };
   function stopSpeaking() { if (speaking) { speaking.handle.stop(); speaking = null; document.querySelectorAll('[data-action="speak"][aria-pressed="true"]').forEach(b => setListenButton(b, false)); } }
   async function speakText(text, onDone) {
+    host.stopAttributedAudio?.();
     const sp = await loadSpeech();
     stopSpeaking();
     const { stripMarkdown } = (await host.loadDocModules()).exports;
     await host.loadVoiceChoice();
     const route = host.voiceRoute();
+    host.stopAttributedAudio?.();
     const handle = sp.speak(stripMarkdown(text), { voiceURI: host.prefs().voiceURI, rate: host.prefs().speechRate || 1, ...(route ? { engine: route.engine, ...route.options } : {}) });
     speaking = { handle };
     try { await handle.done; } catch (err) { showToast(err.message, 8000, speechHelpAction); } finally { if (speaking?.handle === handle) speaking = null; onDone?.(); }
@@ -134,7 +136,7 @@ export function createVoiceUi(host) {
     voiceNoteMod.mountVoiceNote(holder, {
       text: plain, from: host.robotName, id: msg.id, transcript: body, rate: host.prefs().noteRate || 1,
       onRate: r => { host.prefs().noteRate = r; host.savePrefs(); },
-      onPlay: () => stopSpeaking(),
+      onPlay: () => { host.stopAttributedAudio?.(); stopSpeaking(); },
       speakOne: (t, r) => speechMod.speak(t, { voiceURI: host.prefs().voiceURI, rate: Math.min(2.5, r * (host.prefs().speechRate || 1)), ...host.voiceOpts() })
     });
   }
@@ -177,6 +179,7 @@ export function createVoiceUi(host) {
   }
   async function startVoiceNote() {
     if (host.isCallActive() || recorderOpen()) return;
+    host.stopAttributedAudio?.();
     endDictation({ abort: true }); stopSpeaking(); stopNotes();
     if (!speechMod || !voiceRecorderMod) await Promise.all([loadSpeech(), import(host.moduleBase() + 'chat/voice/voice-recorder.mjs').then(m => { voiceRecorderMod = m; })]);
     recorderUi ||= buildRecorderUi();
@@ -214,6 +217,6 @@ export function createVoiceUi(host) {
 
   return {
     speechAvailable, speechInputOk, noteSupport, loadSpeech, loadVoice, speech: () => speechMod, stopSpeaking, speakText, explainSpeechInputFailure, endDictation,
-    micButton: () => micBtn, voiceButton: () => voiceBtn, recordAvailable: () => recordAvailable, startVoiceNote, toggleVoiceNote, mountMessageVoiceNote, loadNoteModules, recorderOpen
+    micButton: () => micBtn, voiceButton: () => voiceBtn, recordAvailable: () => recordAvailable, startVoiceNote, toggleVoiceNote, mountMessageVoiceNote, loadNoteModules, recorderOpen, stopNotes
   };
 }

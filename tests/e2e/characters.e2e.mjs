@@ -146,7 +146,8 @@ try {
   assert((await details.locator('[data-fact="Local reference"]').innerText()).includes(byName('Neri').individualId), 'the local reference is shown');
   await page.click('.app-dialog:has(.char-details) .dialog-actions .primary'); await page.waitForFunction(() => document.querySelectorAll('.app-dialog').length === 1);
   await item('Bex').locator('button:has-text("Details")').click();
-  await page.waitForSelector('.char-details audio'); assert(await page.locator('.char-details audio').evaluate((n) => n.paused), 'the saved sound is paused');
+  await page.getByRole('button', { name: 'Play prepared audio for Bex' }).waitFor();
+  assert(await page.locator('.char-details audio').count() === 0, 'saved audio waits for its verified Play action');
   await page.click('.app-dialog:has(.char-details) .dialog-actions .primary'); await page.waitForFunction(() => document.querySelectorAll('.app-dialog').length === 1);
   await closeDialog();
   ok('whole reload: identical records, exact instructions, text, picture, sound and structure');

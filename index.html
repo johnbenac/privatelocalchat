@@ -961,7 +961,8 @@
       // the scope proves the view fresh against a small durable record in IndexedDB (chat/encounters/coordination.mjs, a database of its own) before every plain write
       const characterCoordination = globalThis.indexedDB && globalThis.crypto?.subtle ? createCoordination({ backend: idbBackend(globalThis.indexedDB, { name: 'plc-characters-coord' }), keys: [CHARACTERS_KEY], read: (k) => appLocal.getItem(k) }) : null;
       const characterWriteScope = createCharacterWriteScope({ storage: appLocal, vault: vaultApp, withWriteMode: vaultWriteMode, key: CHARACTERS_KEY, coordination: characterCoordination });
-      const characters = createCharactersUi({ el, openAppDialog, showToast, events, storage: appLocal, vault: vaultApp, runWriteScope: characterWriteScope, currentThread, alert: (...a) => alertDialog(...a), confirm: (...a) => confirmDialog(...a) });
+      const characters = createCharactersUi({ el, openAppDialog, showToast, events, storage: appLocal, vault: vaultApp, runWriteScope: characterWriteScope, currentThread, mountCharacterAudio: (...args) => mountCharacterAudio(...args),
+        alert: (...a) => alertDialog(...a), confirm: (...a) => confirmDialog(...a) });
       document.getElementById('importCharacterBtn')?.addEventListener('click', () => characters.chooseFile());
       document.getElementById('savedCharactersBtn')?.addEventListener('click', () => characters.openLibrary());
 
@@ -982,10 +983,34 @@
         el, events, icons: () => M && M.icons, createEmoji, actionButton, messageDecorators, messageActionHandlers, messageForm, messageInput, composerTools: composerToolsEl, moduleBase,
         prefs: () => prefs, savePrefs, saveThreads, scheduleDraftSave, showToast, growComposer, updateSendButtonDisabled, currentThread, renderMessages, nodeFor,
         sendMessage: () => handleSendMessage({ preventDefault() {} }), isCallActive: () => call.active, isTouchDevice, loadDocModules, loadVoiceChoice,
-        voiceRoute: () => services.voiceCtl?.route(), voiceOpts, loadCallSounds, robotName: ROBOT_NAME, clockText
+        voiceRoute: () => services.voiceCtl?.route(), voiceOpts, loadCallSounds, robotName: ROBOT_NAME, clockText,
+        stopAttributedAudio: () => attributedAudio?.stop()
       });
       voiceUiApi = voiceUi;
       const { speechAvailable, speechInputOk, loadSpeech, loadVoice, stopSpeaking, explainSpeechInputFailure, endDictation } = voiceUi;
+      let attributedAudio, replyAudioDialog;
+      const attributedAudioReady = Promise.all([
+        import(moduleBase() + 'chat/voice/attributed-audio.mjs'),
+        import(moduleBase() + 'chat/voice/attributed-audio-ui.mjs')
+      ]).then(([{ createAttributedAudio, characterAudio }, { attributedAudioControls }]) => {
+        attributedAudio = createAttributedAudio({ loadVoiceChoice, stopOrdinarySpeech: () => { stopSpeaking(); voiceUi.stopNotes(); },
+          canStart: () => !call.active && !voiceUi.recorderOpen() && !roberta.api()?.callOpen,
+          speechOptions: () => ({ voiceURI: prefs.voiceURI, rate: prefs.speechRate || 1 }) });
+        return { characterAudio, attributedAudioControls };
+      }).catch(() => null); // a playback module failure leaves the rest of chat available
+      function interruptAttributedAudio() {
+        attributedAudio?.stop();
+        replyAudioDialog?.close();
+      }
+      for (const event of ['thread:selected', 'vault:locked', 'vault:unlocked']) events.on(event, interruptAttributedAudio);
+      events.on('send:before', () => attributedAudio?.stop());
+      window.addEventListener('pagehide', interruptAttributedAudio);
+      async function mountCharacterAudio(opened, current) {
+        const media = await attributedAudioReady;
+        if (!media || !current()) return [];
+        return media.characterAudio(opened).map(entry => media.attributedAudioControls({ el, playback: attributedAudio, entry, current }));
+      }
+
       // ---- the voice call (chat/call/call.mjs); the call sounds are shared with Roberta, so they live here ----
       let loadedDocExports = null;
       let callSounds = null;
@@ -1003,7 +1028,8 @@
         currentThreadId: () => currentThreadId, chatReady: () => getChatState().ready,
         loadSpeech, loadVoice, ensureCallSounds, callSounds: () => callSounds, callSoundsOn, loadVoiceChoice, voiceOpts,
         cleanText: text => (loadedDocExports?.stripMarkdown ? loadedDocExports.stripMarkdown(text) : text), moduleBase,
-        explainSpeechInputFailure, endDictation, stopSpeaking, voiceButton: voiceUi.voiceButton, events,
+        explainSpeechInputFailure, endDictation, voiceButton: voiceUi.voiceButton, events,
+        stopSpeaking: () => { attributedAudio?.stop(); stopSpeaking(); voiceUi.stopNotes(); },
         stallBaseMs: callStallBase, sentenceMs: callSentenceBase
       });
 
@@ -1011,7 +1037,8 @@
       const roberta = createRobertaGlue({
         moduleBase, prefs, threads: () => threads, models: () => window.localModels, speech: () => voiceUi.speech(), speechAvailable, speechInputOk, loadSpeech, loadCallSounds,
         ensureCallSounds, callSounds: () => callSounds, explainSpeechInputFailure, sharedEmbedder, isTouchDevice, loadTransferUi, importInput, endpointInput, messageInput,
-        openProviderSettings, startVoiceNote: () => voiceUi.startVoiceNote(), voiceOpts,
+        openProviderSettings, startVoiceNote: () => voiceUi.startVoiceNote(),
+        voiceOpts: () => { attributedAudio?.stop(); return voiceOpts(); },
         startSetup() { const lm = window.localModels; if (!lm || lm.mode !== 'local' || lm.ready || messagesView.welcomeSetup || messagesView.prep) return; if (lm.supported === false && lm.canPrepare === false) return; startWelcomeSetup(); }
       });
       const { loadRoberta } = roberta;
@@ -1119,7 +1146,25 @@
         scheduledParticipant: (thread, id) => encounters.facade.participants({ thread }).find(participant => participant.id === id),
         receiverContext, scopedReceiverReply, selectedReceiver: privateReports.selected
       });
-      const scheduleUi = createConversationQueueUi({ ...schedule, limits: CONVERSATION_QUEUE_LIMITS, el, openAppDialog, showToast });
+      async function openSequenceAudio(reply, threadId) {
+        const current = () => {
+          const state = schedule.read();
+          return state.scopeId === threadId && state.replies.some(item =>
+            item.id === reply.id && item.label === reply.label && item.text === reply.text);
+        };
+        const media = await attributedAudioReady;
+        if (!current()) return;
+        if (!media) { showToast('Audio playback is unavailable. The reply text is still available.'); return; }
+        interruptAttributedAudio();
+        const entry = { kind: 'Generated speech', speaker: reply.label, text: reply.text,
+          origin: 'Text from this reply sequence. Audio is made using your selected voice.' };
+        const controls = media.attributedAudioControls({ el, playback: attributedAudio, entry, current });
+        replyAudioDialog = openAppDialog({ title: 'Listen to ' + reply.label, content: controls.root, actions: [{ label: 'Done' }] });
+        const unsubscribe = schedule.subscribe(() => { if (!current()) interruptAttributedAudio(); });
+        replyAudioDialog.onClose = () => { unsubscribe(); controls.stop(); replyAudioDialog = null; };
+      }
+      const scheduleUi = createConversationQueueUi({ ...schedule, limits: CONVERSATION_QUEUE_LIMITS, el,
+        openAppDialog, showToast, openSequenceAudio });
       const sequenceButton = document.getElementById('replySequence');
       sequenceButton.addEventListener('click', scheduleUi.open);
       function updateSequenceButton() {

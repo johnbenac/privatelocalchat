@@ -113,7 +113,7 @@ export function createCharactersUi(host) {
     } else wrap.append(note(p.kind === 'image' || p.kind === 'audio' ? 'This file is not a valid ' + (p.kind === 'image' ? 'picture' : 'sound') + ' of its declared kind, so it is not shown. It is kept as received.' : 'No preview for this kind of file. It is kept as received.'));
     return wrap;
   }
-  function resourceList(record, candidate) {
+  function resourceList(record, candidate, admittedAudio = false) {
     const box = el('div', 'char-resources');
     if (!candidate.resources.length) { box.append(note('No separate files come with this character.')); return box; }
     for (const r of candidate.resources) {
@@ -121,7 +121,9 @@ export function createCharactersUi(host) {
       const row = el('div', 'char-resource'); row.dataset.resource = r.id;
       row.append(el('p', 'char-resource-line', d.line));
       const hash = el('p', 'muted char-hash', 'SHA-256 ' + r.sha256.slice(7)); hash.title = r.sha256; row.append(hash);
-      row.append(previewNode(record, r, candidate.resourceBytes(r.sha256)));
+      if (!admittedAudio || !r.mediaType.startsWith('audio/')) {
+        row.append(previewNode(record, r, candidate.resourceBytes(r.sha256)));
+      }
       box.append(row);
     }
     return box;
@@ -481,7 +483,19 @@ export function createCharactersUi(host) {
     root.append(section('Files'));
     const handle = openAppDialog({ title: record.preview.name, content: root, wide: true, actions: [{ label: 'Close', primary: true }] });
     const tracked = track(handle, { temporary, threadId });
-    root.append(resourceList(tracked, candidate), claimsList(record));
+    const audio = await host.mountCharacterAudio?.(opened, () => {
+      if (handle.closed || stale(born)) return false;
+      const current = store.get(individualId);
+      return current.ok && current.record.recordVersion === record.recordVersion
+        && current.record.source.root === record.source.root;
+    });
+    if (handle.closed || stale(born)) return;
+    if (audio?.length) {
+      root.append(section('Attributed audio'), ...audio.map(controls => controls.root));
+      const close = handle.onClose;
+      handle.onClose = () => { audio.forEach(controls => controls.stop()); close?.(); };
+    }
+    root.append(resourceList(tracked, candidate, Boolean(audio?.length)), claimsList(record));
   }
 
   function getStoredCharacter(individualId) {

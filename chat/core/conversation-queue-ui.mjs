@@ -19,7 +19,7 @@ const phaseLabels = {
 
 export function createConversationQueueUi({
   el, openAppDialog, listParticipants, captureParticipant, arm, read, subscribe,
-  pause, resume, stopPending, cancelCurrent, disarm, showToast, limits
+  pause, resume, stopPending, cancelCurrent, disarm, showToast, limits, openSequenceAudio
 }) {
   let dialog = null;
   let draft = [];
@@ -227,6 +227,10 @@ export function createConversationQueueUi({
       replies.replaceChildren(...visibleReplies.map(reply => {
         const item = el('li');
         item.append(el('strong', null, reply.label), el('p', null, reply.text));
+        if (openSequenceAudio) item.append(button('Listen to ' + reply.label, () => {
+          dialog.close();
+          openSequenceAudio(reply, view.scopeId);
+        }));
         return item;
       }));
       replies.hidden = !visibleReplies.length;

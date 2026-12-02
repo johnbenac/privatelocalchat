@@ -102,3 +102,24 @@ the resource files are also checked against the hashes in `resources/manifest.js
 `node --test tests/character-package.test.mjs`: all three real bundles against the producer's receiving fixtures; structured retention and byte retention;
 byte, root, definition and version tamper; false required capabilities; missing required/optional bytes; external adapters; purposes; bounds and unsafe input;
 fragment route; no network, storage or eval. No shared state is written, so no concurrency test belongs to this phase.
+
+### Attributed audio
+
+Open a saved character's details to play audio declared as `prepared-audio`
+in its subject's `authored:media-v1` aspect. The controls show the saved name,
+package fingerprint, declared author, licence and accessible alternative. The
+media profile declares an alternative rather than a transcript. A cue whose
+alternative says it contains no words stays a cue. A caller that has separate
+supplied transcript text can display it alongside the verified recording.
+
+Playback accepts mono 16-bit PCM WAV from 8 to 48 kHz, up to 120 seconds and
+12 MiB. It checks the declared byte length and SHA-256 before scheduling any
+samples. Files stay in the existing character store. Playback adds no saved
+state or network resource lookup.
+
+Replies visible to the person in Reply sequence offer a separate Listen action.
+Those words come from the reply event. The selected downloaded voice makes
+the audio on the device. If the browser blocks playback or the voice is
+unavailable, the person can retry or choose the system voice explicitly.
+Closing the view, changing conversation or voice, or starting another speech
+action ends playback. Press Play again to repeat an utterance.
