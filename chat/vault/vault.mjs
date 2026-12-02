@@ -675,6 +675,7 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
         // a chat and compacted since) would otherwise bring the deleted chat, its key and its typed records back. The stored vault is read now and must equal this session's state and last seq;
         // the new records then start right after that stored last seq, so a writer that slips in between this read and the replace collides on the exclusive add (a known abort) and nothing is replaced.
         { let stored; try { stored = await readSnapshot(); } catch { throw new VaultError("busy", "The stored vault could not be read consistently, so nothing was compacted."); }
+          if (stored.damaged.length) throw new VaultError("vault-replay-incomplete", "Some saved records could not be read, so the vault was not compacted.");
           if (stored.lastSeq !== seq || canonState(stored.state) !== canonState(state)) throw new VaultError("stale-session", "The stored vault is not what this session holds (another session changed it), so nothing was compacted. Unlock again."); }
         const before = seq, add = [];
         try {

@@ -630,7 +630,7 @@ export async function readbackState({ adapter, session }) {
   const header = await adapter.readHeader();
   if (!header) throw new VaultError("verify", "The encrypted copy could not be found to check it.");
   const fresh = await createVault({ adapter }).unlockWithKey(header, session.dekBytes());
-  const out = { format: fresh.header.format, kv: new Map(fresh.state.kv), threads: new Map(fresh.state.threads), damaged: fresh.damaged, history: { observedHistoryComplete: fresh.history.observedHistoryComplete, seenKvKeys: new Set(fresh.history.seenKvKeys) } };
+  const out = { format: fresh.header.format, kv: new Map(fresh.state.kv), threads: new Map(fresh.state.threads), damaged: fresh.damaged, skippedWithoutKey: fresh.destroyedRecords, history: { observedHistoryComplete: fresh.history.observedHistoryComplete, seenKvKeys: new Set(fresh.history.seenKvKeys) } };
   fresh.lock();
   return out;
 }
@@ -740,7 +740,7 @@ export async function inspectPlaintext({ session, adapter, realLocal, realSessio
   await session.flush();
   const stored = await readbackState({ adapter, session });
   if (expectedIdentityLinks !== undefined) {
-    const matches = state => !state.damaged.length &&
+    const matches = state => !state.damaged.length && state.skippedWithoutKey === 0 &&
       (state.kv.get(ns("local", IDENTITY_LINKS)) ?? null) === expectedIdentityLinks;
     if (!matches(stored) ||
         (identityAdapter !== adapter && !matches(await readbackState({ adapter: identityAdapter, session })))) {

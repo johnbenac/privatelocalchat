@@ -402,6 +402,77 @@ test('plain add, enable, encrypted add, disable and plain add survive reload wit
   assert.deepEqual(read, { ok: true, links: ['before', 'encrypted', 'after'].map(record) });
 });
 
+for (const hasPriorLink of [false, true]) {
+  const visibleState = hasPriorLink ? 'an older link' : 'no link';
+  test(`cold disable preserves the vault when replay skips a record and shows ${visibleState}`, async () => {
+    const r = await rig();
+    if (hasPriorLink) await r.linked().add(candidate('one'));
+    const visible = hasPriorLink ? encode([record('one')]) : null;
+    await r.adapter.append({
+      seq: r.session.lastSeq + 1,
+      keyId: 'c:unavailable-owner',
+      iv: 'AA==',
+      data: 'AA=='
+    });
+    await r.reopen();
+    assert.equal(r.session.destroyedRecords, 1);
+    assert.equal(r.session.damaged.length, 0);
+    assert.equal(r.app.local.getItem(key), visible);
+
+    const header = await r.adapter.readHeader();
+    const log = await r.adapter.readLog();
+    await assert.rejects(r.session.compact(), { code: 'vault-replay-incomplete' });
+    await assert.rejects(r.control.disable(passphrase), { code: 'identity-link-unreconciled' });
+    assert.deepEqual(await r.adapter.readHeader(), header);
+    assert.deepEqual(await r.adapter.readLog(), log);
+    assert.deepEqual(r.identityIndexedDB.log, []);
+    assert.equal(r.realLocal.getItem(key), null);
+    assert.equal(r.realLocal.getItem(VAULT_MARKER), '1');
+  });
+}
+
+test('compaction racing disable preserves unreadable identity evidence', async () => {
+  for (const actors of [4, 8, 16]) {
+    for (let round = 0; round < 20; round++) {
+      const r = await rig();
+      await r.linked().add(candidate('one'));
+      await r.adapter.append({ seq: r.session.lastSeq + 1, keyId: 'c:unavailable-owner', iv: 'AA==', data: 'AA==' });
+      await r.reopen();
+      const before = r.adapter.raw();
+      const start = deferred();
+      const calls = Array.from({ length: actors }, (_, index) => start.promise.then(async () => {
+        if (index === 0) return r.control.disable(passphrase);
+        return r.session.compact();
+      }));
+      start.resolve();
+      const results = await Promise.allSettled(calls);
+      assert.equal(results[0].status, 'rejected');
+      assert.equal(results[0].reason.code, 'identity-link-unreconciled');
+      for (const result of results.slice(1)) {
+        assert.equal(result.status, 'rejected');
+        assert.equal(result.reason.code, 'vault-replay-incomplete');
+      }
+      assert.deepEqual(r.adapter.raw(), before);
+      assert.deepEqual(r.identityIndexedDB.log, []);
+      assert.equal(r.realLocal.getItem(key), null);
+      assert.equal(r.realLocal.getItem(VAULT_MARKER), '1');
+    }
+  }
+});
+
+test('ordinary chat erasure still permits compaction and identity restore', async () => {
+  const r = await rig();
+  await r.linked().add(candidate('one'));
+  await r.session.putThread('erased', { id: 'erased', title: 'Erase this' });
+  await r.session.delThread('erased');
+  await r.reopen();
+  assert.equal(r.session.state.threads.has('erased'), false);
+  await r.session.compact();
+  await r.control.disable(passphrase);
+  assert.equal(r.realLocal.getItem(key), encode([record('one')]));
+  assert.equal(await r.adapter.readHeader(), null);
+});
+
 test('a newer identity format is refused before restore whether the raw copy is absent or equal', async () => {
   for (const previousRaw of [null, encode([record('one')])]) {
     const r = await rig();
