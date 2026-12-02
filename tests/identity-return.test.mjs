@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { receiveIdentityReturn } from '../chat/connections/identity-return.mjs';
 import { isVerifiedIdentityHandoff } from '../chat/connections/identity-flow.mjs';
-import { now, provider, signDiscovery, signHandoff, signKeySet } from './helpers/fixture-issuer.mjs';
+import { createIdentityLinkStore } from '../chat/connections/link-store.mjs';
+import { createMemoryAdapter } from '../chat/vault/vault-db.mjs';
+import { createAppStorage, memoryStorage } from '../chat/vault/vault-store.mjs';
+import { createVault } from '../chat/vault/vault.mjs';
+import { signersFromRoots, verifySuccession } from '../vendor/identity/issuer-verifier/issuer.mjs';
+import { now, provider, signDiscovery, signHandoff, signKeySet, signSuccession } from './helpers/fixture-issuer.mjs';
+import { createLockTable, providedLease } from './helpers/web-locks-fake.mjs';
 
 const origin = 'https://plc.example.test';
 const url = new URL('/connect/return', origin);
@@ -91,6 +97,44 @@ test('an oversized streamed document never yields a write capability', async () 
 test('a mismatched provider response never yields a write capability', async () => {
   const r = rig({ finishHandoff: async () => ({ ...signHandoff(), subject: 'wrong-subject' }) });
   assert.deepEqual(await r.receive(), { ok: false, code: 'subject-mismatch' });
+});
+
+test('a valid root succession in either callback document leaves an existing encrypted link unchanged', async () => {
+  const succession = JSON.stringify(signSuccession());
+  const verified = verifySuccession(succession, {
+    signers: signersFromRoots(provider.rootKeys), now: Math.floor(now / 1000)
+  });
+  assert.equal(verified.ok, true);
+  assert.equal(verified.new, 'fixture-next-root');
+
+  const adapter = createMemoryAdapter();
+  const session = await createVault({ adapter }).create('synthetic succession test', { iterations: 1000 });
+  const realLocal = memoryStorage();
+  const app = createAppStorage({ realLocal, realSession: memoryStorage() });
+  app.attach(session, { writer: true, lease: providedLease(), adapter });
+  const links = createIdentityLinkStore({
+    storage: app.local, vault: app, vaultAdapter: adapter, locks: createLockTable().page('succession'),
+    now: () => now
+  });
+  try {
+    const accepted = await rig().receive();
+    assert.equal((await accepted.save(links)).status, 'linked');
+    const beforeLinks = await links.read();
+    assert.equal(beforeLinks.links.length, 1);
+    const beforeVault = adapter.raw();
+
+    for (const address of documents.keys()) {
+      const received = await rig({
+        fetchDocument: async requested => new Response(requested === address ? succession : documents.get(requested)),
+        cache: { write() { assert.fail('a succession must not reach the cache'); } }
+      }).receive();
+      assert.deepEqual(received, { ok: false, code: 'bad-record' }, address);
+      assert.deepEqual(adapter.raw(), beforeVault, address);
+      assert.deepEqual(await links.read(), beforeLinks, address);
+    }
+  } finally {
+    session.lock();
+  }
 });
 
 test('an unavailable issuer can use a previously cached pair only after verifying it again', async () => {

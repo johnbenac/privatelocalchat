@@ -61,6 +61,16 @@ export function signDiscovery(keySet = signKeySet(), overrides = {}) {
   }, root);
 }
 
+export function signSuccession() {
+  return profile.sign({
+    ...signingRecord(TYPES.succession),
+    subject: provider.issuer,
+    new: 'fixture-next-root',
+    newKey: pub(otherRoot),
+    join: false
+  }, root);
+}
+
 export function signHandoff(overrides = {}, { forged = false } = {}) {
   const signed = profile.sign({
     type: TYPES.assertion, suite: 'S1', kid: 'fixture-signing-key',
