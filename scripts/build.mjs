@@ -103,6 +103,8 @@ for(const variant of Object.values(CATALOG_DATA.webllmQwen35_9b)){
  if(bytes.length!==variant.lib.bytes||createHash('sha256').update(bytes).digest('hex')!==variant.lib.sha256)throw new Error('WebLLM library checksum mismatch: '+variant.lib.path);
 }
 let html=await readFile(path.join(out,'index.html'),'utf8');
+html=html.replace(/^ *\/\* IDENTITY_SETTINGS_START \*\/\n([\s\S]*?)^ *\/\* IDENTITY_SETTINGS_END \*\/\n/gm,
+  (_, body) => identityConfigured ? body : '');
 const appBuildScript='<script>window.APP_BUILD='+JSON.stringify(build)+';</script>';
 const identityImportMap=identityConfigured?await buildIdentityAssets(path.join(out,releasePath),'/'+releasePath):'';
 html=html.replace('<script src="/build-info.js"></script>',identityImportMap+appBuildScript+siteConfigScript(appSiteConfig)+'<script>window.SITE_LINKS='+JSON.stringify(siteJson).replace(/</g,'\\u003c')+';</script><script>window.APP_CONFIG='+JSON.stringify(appConfigData).replace(/</g,'\\u003c')+';</script>');

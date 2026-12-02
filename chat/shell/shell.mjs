@@ -6,6 +6,7 @@ import { createReportFeedSettingsView } from "../encounters/report-feed-settings
 import { createReceiverPolicyView } from "../context/receiver-policy-ui.mjs";
 import { iconNode } from "../icons.mjs";
 import { createRegistry } from "./registry.mjs";
+import { buildIdentityConnectionsPage } from "./identity-connections-page.mjs";
 import { buildModelsPage } from "./models-page.mjs";
 import { mountConnectionNote } from "./connection-note.mjs";
 import { rowParts, renderRowText } from "./model-row.mjs";
@@ -440,6 +441,8 @@ function buildSettings({ app, shell, registry, moved }) {
     row("Memory & preferences", "What it remembers, voice, reply speed and call sounds. Never used in temporary chats.", btn("Manage", () => app.openPreferences())),
     row("Instructions for a chat", "Set these from the + menu in any chat.", null))));
   add("models", "Models", "sliders", "model models download remove delete storage provider api endpoint token device gpu voice read aloud listen speak sample system tts kokoro kitten memory unload language chat embedding", () => buildModelsPage({ app, h, row, btn, moved, chooseVoice }));
+  if (app.identityConnections) add("connections", "Connections", "user", "identity issuer link sign in account", () =>
+    buildIdentityConnectionsPage({ h, row, card, btn, api: app.identityConnections, dialogs: app.dialogs }));
   add("data", "Data controls", "shield", "export import backup transfer delete archive trash storage", () => {
     const w = h("div", {}, h("h2", { text: "Data controls" }));
     w.append(card(

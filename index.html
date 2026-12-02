@@ -1276,7 +1276,35 @@
         systemPromptContainer: document.getElementById('systemPromptContainer'),
         get emptyState() { return document.getElementById('emptyState'); }, get voiceModeBtn() { return document.getElementById('voiceModeBtn'); }, get micBtn() { return document.getElementById('micBtn'); }
       };
+      /* IDENTITY_SETTINGS_START */
+      const identityProviders = window.SITE_CONFIG?.identityProviders;
+      let identitySettings;
+      const loadIdentitySettings = () => identitySettings ??= Promise.all([
+        import(moduleBase() + 'chat/connections/link-store.mjs'),
+        import(moduleBase() + 'chat/connections/identity-discovery-cache.mjs')
+      ]).then(([links, cache]) => ({
+        links: links.createIdentityLinkStore({ storage: appLocal, vault: vaultApp }),
+        cache: cache.createIdentityDiscoveryCache({ storage: appLocal, vault: vaultApp, providers: identityProviders })
+      }));
+      /* IDENTITY_SETTINGS_END */
       const plcApp = {
+        /* IDENTITY_SETTINGS_START */
+        ...(identityProviders?.length ? { identityConnections: {
+          providers: identityProviders.map(({ id, label }) => ({ id, label })),
+          async read() { return (await loadIdentitySettings()).links.read(); },
+          async remove(id) {
+            const { links, cache } = await loadIdentitySettings();
+            const before = await links.read();
+            const issuer = before.ok ? before.links.find(link => link.id === id)?.issuer : null;
+            const result = await links.remove(id);
+            if (result.ok && issuer) {
+              const after = await links.read();
+              if (after.ok && !after.links.some(link => link.issuer === issuer)) await cache.remove(issuer);
+            }
+            return result;
+          }
+        } } : {}),
+        /* IDENTITY_SETTINGS_END */
         parts: shellParts, get models() { return window.localModels; }, dialogs: window.plcDialogs, build: window.APP_BUILD,
         offline, encounters: encounters.facade,
         // the sharing policy for receiving individuals and a counts-only preview of what one would be told in the open conversation (chat/context/receiver-policy-ui.mjs, in Settings)

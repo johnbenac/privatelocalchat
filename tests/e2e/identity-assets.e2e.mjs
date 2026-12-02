@@ -99,17 +99,19 @@ try {
   console.log('PASS the configured return shell is no-store and its URL never appears in asset referrers');
 
   const saved = await callback.evaluate(async ({ modules, signed }) => {
-    const [{ receiveIdentityReturn }, { createIdentityLinkStore }, { app, appLocal }] = await Promise.all([
+    const [{ receiveIdentityReturn }, { createIdentityLinkStore }, { createIdentityDiscoveryCache }, { app, appLocal }] = await Promise.all([
       import(modules + 'chat/connections/identity-return.mjs'),
       import(modules + 'chat/connections/link-store.mjs'),
+      import(modules + 'chat/connections/identity-discovery-cache.mjs'),
       import(modules + 'chat/vault/vault-store.mjs')
     ]);
     const [provider] = window.SITE_CONFIG.identityProviders;
     const url = new URL('/connect/return', location.origin);
     url.search = new URLSearchParams({ code: 'c'.repeat(43), state: 's'.repeat(43), iss: provider.issuer });
     const links = createIdentityLinkStore({ storage: appLocal, vault: app, now: () => signed.now });
+    const cache = createIdentityDiscoveryCache({ storage: appLocal, vault: app, providers: [provider], now: () => signed.now });
     const received = await receiveIdentityReturn({
-      url, providers: [provider], now: () => signed.now,
+      url, providers: [provider], cache, now: () => signed.now,
       finishHandoff: async () => {
         history.replaceState(null, '', url.pathname);
         return signed.handoff;
@@ -124,6 +126,7 @@ try {
       before: await links.read(),
       write: await received.save(links),
       after: await links.read(),
+      cached: Boolean(await cache.read(provider)),
       second: await received.save(links)
     };
   }, {
@@ -134,9 +137,24 @@ try {
   assert.equal(saved.write.status, 'linked');
   assert.deepEqual(saved.after, { ok: true, links: [saved.write.link] });
   assert.equal(saved.write.link.subject, 'fixture-subject');
+  assert.equal(saved.cached, true);
   assert.deepEqual(saved.second, { ok: false, code: 'no-pending-link' });
   assert.deepEqual(remote, [], 'the injected exchange and trust-document transport made no remote requests');
   console.log('PASS synthetic return saves one verified link through the real browser store');
+
+  await callback.waitForFunction(() => Boolean(window.plcShell));
+  await callback.evaluate(() => window.plcShell.openSettings('general'));
+  const settings = callback.getByRole('dialog', { name: 'Settings', exact: true });
+  await settings.getByRole('button', { name: 'Connections', exact: true }).click();
+  await settings.getByText('Linked on this device · fixture-', { exact: true }).waitFor();
+  await settings.getByRole('button', { name: 'Unlink', exact: true }).click();
+  await callback.getByRole('dialog', { name: 'Remove this connection?' })
+    .getByRole('button', { name: 'Unlink', exact: true }).click();
+  await settings.getByText('Connection removed.', { exact: true }).waitFor();
+  assert.deepEqual(await callback.evaluate(() => window.plcApp.identityConnections.read()), { ok: true, links: [] });
+  assert.deepEqual(await callback.evaluate(() => JSON.parse(localStorage.getItem('plc.identityDiscovery.v1')).entries), []);
+  assert.deepEqual(remote, [], 'displaying and unlinking a connection require no issuer request');
+  console.log('PASS Settings shows and unlinks a saved connection without an issuer request');
 } finally {
   if (browser) await browser.close();
   if (server) await new Promise(resolve => server.close(resolve));
