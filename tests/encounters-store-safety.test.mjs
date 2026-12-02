@@ -12,8 +12,8 @@ import { openTab, thread, msg, makeMessage, coordFor } from './helpers/encounter
 import { browser, lockManager, sleep, within } from './helpers/browser-model.mjs';
 import { memoryBackend, createCoordination, sha256Hex } from '../chat/encounters/coordination.mjs';
 
-async function world(n, { lag = 8, lagFn, coord = {}, off = false, onPhase } = {}) {
-  const b = browser(n, { lag, lagFn }); const locks = lockManager(); const backend = memoryBackend();
+async function world(n, { lag = 8, lagFn, schedule, coord = {}, off = false, onPhase } = {}) {
+  const b = browser(n, { lag, lagFn, schedule }); const locks = lockManager(); const backend = memoryBackend();
   b.tabs[0].setItem('chatThreads', JSON.stringify([thread('shared', [msg('s1', 'user', 'seed')])]));
   await sleep(lag + 20);
   const open = (storage, extra = {}, tabOpts = {}) => openTab({ storage, locks, onPhase, ...tabOpts, storeOptions: off ? { unsafeNoCoordination: true } : { coordination: coordFor(storage, backend, { freshMs: 60, ...coord, ...extra }) } });
@@ -42,18 +42,26 @@ test('a newer document with a STALE view is refused and the durable acknowledged
 });
 
 // ---- stale next actor / lag longer than any wait: refused with nothing written, acknowledged state kept, retry works once the view arrived ---------------------------------------------------------
-for (const [name, setup] of [
-  ['the view lags longer than any wait', async () => world(2, { lag: 1500, coord: { freshMs: 40 } })],
-  ['no locks.query at all', async () => { const w = await world(2, { lag: 1500, coord: { freshMs: 40 } }); delete w.locks.query; return w; }],
-]) {
+for (const [name, hasQuery] of [['the view lags longer than any wait', true], ['no locks.query at all', false]]) {
   test(`stale next actor, ${name}: refused (stale-view), nothing written, a1 survives, the retry succeeds once the view arrived`, async () => {
-    const w = await setup(); const A = w.open(w.b.tabs[0]), B = w.open(w.b.tabs[1]);
+    let held = null;
+    const schedule = (deliver) => {
+      if (held) held.push(deliver);
+      else deliver();
+    };
+    const w = await world(2, { schedule, coord: { freshMs: 40 } });
+    if (!hasQuery) delete w.locks.query;
+    const A = w.open(w.b.tabs[0]), B = w.open(w.b.tabs[1]);
+    held = [];
     add(A, 'a1'); assert.equal(ackd(await A.save()), true);
     add(B, 'b1'); const before = snap(w.b); const rec = w.backend.peek();
     const rb = await within(B.save(), 5000, 'the refusal');
     assert.equal(rb.ok, false); assert.equal(rb.code, 'stale-view'); assert.equal(snap(w.b), before); assert.deepEqual(w.backend.peek(), rec, 'authority not rewound');
     assert.ok(B.thread('shared').messages.some((m) => m.id === 'b1'), 'the tab keeps its input');
-    await sleep(1600);
+    const pending = held;
+    held = null;
+    assert.ok(pending.length > 0, 'the winning writes still await delivery');
+    for (const deliver of pending) deliver();
     assert.equal(ackd(await B.save()), true); assert.deepEqual(setOf(w.b), ['a1', 'b1', 's1']);
   });
 }
