@@ -35,7 +35,7 @@ test('a page builds exactly the fragment the cases name from the resource it lis
 });
 
 test('the family table and the limits are what the contract says',()=>{
-  assert.deepEqual(Object.keys(RESOURCE_FAMILIES),['preset-candidate']);assert.equal(RESOURCE_FAMILIES['preset-candidate'].maxBytes,32768);
+  assert.deepEqual(Object.keys(RESOURCE_FAMILIES),['preset-candidate','character-package']);assert.equal(RESOURCE_FAMILIES['preset-candidate'].maxBytes,32768);
   assert.equal(RESOURCE_LIMITS.valueChars,2048);assert.equal(RESOURCE_LIMITS.title,120);assert.equal(RESOURCE_LIMITS.license,120);
   assert.equal(checkResource(null).ok,false);assert.equal(checkResource([]).ok,false);assert.equal(checkResource({}).code,'missing');
   assert.equal(Object.keys(RESOURCE_FAMILIES).includes('constructor'),false);

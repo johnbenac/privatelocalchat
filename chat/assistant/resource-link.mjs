@@ -9,7 +9,10 @@
 export const RESOURCE_KEY = "resource";
 export const RESOURCE_LIMITS = Object.freeze({ valueChars: 2048, envelopeChars: 2048 + 256, title: 120, license: 120, page: 2048 });
 /** The families a link may name, with the largest file each may be. A new family needs a new version of the discovery format (T452). */
-export const RESOURCE_FAMILIES = Object.freeze({ "preset-candidate": Object.freeze({ maxBytes: 32768 }) });
+export const RESOURCE_FAMILIES = Object.freeze({
+  "preset-candidate": Object.freeze({ maxBytes: 32768 }),
+  "character-package": Object.freeze({ maxBytes: 2 * 1024 * 1024 })
+});
 export const RESOURCE_KEYS = Object.freeze(["v", "family", "title", "version", "bytes", "sha256", "license", "page"]);
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$/;
 const SHA256 = /^[a-f0-9]{64}$/;

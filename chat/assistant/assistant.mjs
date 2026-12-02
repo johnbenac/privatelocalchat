@@ -115,8 +115,6 @@ export function createAssistant(host) {
     return kept;
   }
   document.getElementById('importPresetBtn')?.addEventListener('click', () => presetImport.chooseFile());
-  // a discovery page's "Open in Private Local Chat" link describes a file (chat/assistant/resource-link.mjs); the person downloads it, chooses it in the box, and PLC's preset review does the rest
-  const resourceOpen = createResourceOpen({ el, openAppDialog, reviewPreset: (...a) => presetImport.reviewResult(...a), readPreset: parsePresetCandidate });
   // a Cosmogenitor character package is only PREVIEWED: nothing is added or saved (chat/presentation/preview.mjs). The shared validator is loaded when a package is opened.
   // Kept character looks (chat/presentation/keeper.mjs owns the key): one per preset, attached when a package's character is added as a preset, shown in the conversation by look-ui.mjs.
   const keeper = createPresentationKeeper({ storage: appLocal, isReadOnly: () => app.readOnly, onChange: () => look?.render(currentThread()?.presetId || null) });
@@ -135,6 +133,11 @@ export function createAssistant(host) {
           : (r.message || 'The preset was added, but its look could not be kept.'));
       }
     })
+  });
+  const resourceOpen = createResourceOpen({
+    el, openAppDialog, readPreset: parsePresetCandidate,
+    reviewPreset: (...args) => presetImport.reviewResult(...args),
+    previewPackage: presentationPreview.open
   });
   document.getElementById('previewCharacterBtn')?.addEventListener('click', () => presentationPreview.chooseFile());
   // another tab changed the saved presets: show them here too (the list is read again; nothing is written)

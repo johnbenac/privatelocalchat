@@ -61,6 +61,29 @@ try{
  const added=(await presets())[0];assert(added.name==='Emma'||added.name.startsWith('Emma'),'the preset was added: '+added.name);
  ok('the listed file goes through PLC\'s own preset review, and only Add adds');
 
+ const packageBytes=readFileSync(process.env.PLC_DISCOVERY_PACKAGE_FILE ||
+   new URL('../fixtures/presentation/lantern-keeper.bundle.json',import.meta.url));
+ const packageLink=process.env.PLC_DISCOVERY_PACKAGE_FRAGMENT
+   ? readFileSync(process.env.PLC_DISCOVERY_PACKAGE_FRAGMENT,'utf8').trim()
+   : encodeResourceFragment({...listed,family:'character-package',title:'Lantern Keeper',
+       bytes:packageBytes.length,sha256:createHash('sha256').update(packageBytes).digest('hex')});
+ await open(packageLink);
+ await dialog('Open a resource from a discovery page').waitFor();
+ assert((await dialog('Open a resource from a discovery page').innerText()).includes('A character presentation package'));
+ const changedPackage=Buffer.from(packageBytes);changedPackage[0]^=1;
+ await chooseFile('changed.bundle.json',changedPackage);
+ await page.locator('.resource-status').filter({hasText:'different checksum'}).waitFor();
+ assert(await dialog('Preview character package').count()===0,'a changed package cannot enter preview');
+ await chooseFile('listed.bundle.json',packageBytes);
+ await dialog('Preview character package').waitFor();
+ assert((await presets()).length===1,'verified package preview adds nothing');
+ await dialog('Preview character package').getByRole('button',{name:/Add as a preset with this look/}).click();
+ await dialog('Review preset').waitFor();
+ assert((await presets()).length===1,'package review adds nothing before confirmation');
+ await dialog('Review preset').getByRole('button',{name:'Add preset',exact:true}).click();
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('plc.presets.v1')||'[]').length===2);
+ ok('an exact listed package reaches character preview and adds only after confirmation');
+
  // links that are refused: one alert, nothing changes, nothing fetched
  const before=JSON.stringify(await presets());
  const bad=[['two resources',link+'&'+link.slice(1)],['an unknown field','#resource='+Buffer.from(JSON.stringify({...listed,extra:1})).toString('base64url')],['too long','#resource='+'A'.repeat(3000)],['not JSON','#resource='+Buffer.from('nope').toString('base64url')],['another family','#resource='+Buffer.from(JSON.stringify({...listed,family:'presentation-package'})).toString('base64url')],['an http page','#resource='+Buffer.from(JSON.stringify({...listed,page:'http://x.example/a'})).toString('base64url')]];
