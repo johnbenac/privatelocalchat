@@ -85,9 +85,10 @@ async function saveFixtureIdentity(subject, encrypted) {
   const keys = signKeySet();
   const result = await page.evaluate(async ({ handoff, discovery, keySet, now, encrypted }) => {
     const base = window.plcApp.moduleBase();
-    const [{ verifyIdentityHandoff }, { createIdentityLinkStore }, { app, appLocal }] = await Promise.all([
+    const [{ verifyIdentityHandoff }, { createIdentityLinkStore }, { createIdentityDiscoveryCache }, { app, appLocal }] = await Promise.all([
       import(base + 'chat/connections/identity-flow.mjs'),
       import(base + 'chat/connections/link-store.mjs'),
+      import(base + 'chat/connections/identity-discovery-cache.mjs'),
       import(base + 'chat/vault/vault-store.mjs')
     ]);
     if (app.active !== encrypted) return { ok: false, code: 'wrong-vault-mode' };
@@ -99,7 +100,16 @@ async function saveFixtureIdentity(subject, encrypted) {
       storage: appLocal, vault: app, now: () => now,
       newId: () => 'link-' + proof.link.subject
     });
-    return store.add(proof);
+    const result = await store.add(proof);
+    if (!result.ok) return result;
+    const providers = window.SITE_CONFIG.identityProviders;
+    const cache = createIdentityDiscoveryCache({ storage: appLocal, vault: app, providers, now: () => now });
+    if (!await cache.write(providers[0], { discovery, keySet, expiresAt: proof.documentsValidUntil })) {
+      return { ok: false, code: 'identity-cache-write-refused' };
+    }
+    const saved = await cache.read(providers[0]);
+    return saved?.discovery === discovery && saved.keySet === keySet ? result :
+      { ok: false, code: 'identity-cache-readback-mismatch' };
   }, {
     handoff: signHandoff({ sub: subject }), discovery: JSON.stringify(signDiscovery(keys)),
     keySet: JSON.stringify(keys), now, encrypted

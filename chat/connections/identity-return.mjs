@@ -17,11 +17,14 @@ function callbackProvider(url, providers) {
   return providers.find(provider => provider.issuer === params.get('iss')) ?? null;
 }
 
+class InvalidIdentityDocument extends Error {}
+
 async function readSignedDocument(fetchDocument, url, signal) {
   const response = await fetchDocument(url, {
     credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal
   });
-  if (!response.ok || !response.body) throw new Error('identity-document-unavailable');
+  if (response.status >= 500) throw new Error('identity-document-unavailable');
+  if (!response.ok || !response.body) throw new InvalidIdentityDocument();
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   let text = '', bytes = 0;
@@ -30,12 +33,12 @@ async function readSignedDocument(fetchDocument, url, signal) {
       const { value, done } = await reader.read();
       if (done) return text + decoder.decode();
       bytes += value.byteLength;
-      if (bytes > IDENTITY_DOCUMENT_MAX_BYTES) throw new Error('identity-document-too-large');
+      if (bytes > IDENTITY_DOCUMENT_MAX_BYTES) throw new InvalidIdentityDocument();
       text += decoder.decode(value, { stream: true });
     }
   } catch (error) {
     void reader.cancel().catch(() => {});
-    throw error;
+    throw error instanceof TypeError ? new InvalidIdentityDocument() : error;
   } finally {
     reader.releaseLock();
   }
@@ -43,7 +46,7 @@ async function readSignedDocument(fetchDocument, url, signal) {
 
 export async function receiveIdentityReturn({
   url, providers, finishHandoff, clearReturn, fetchDocument = globalThis.fetch,
-  now = () => Date.now()
+  cache = null, now = () => Date.now()
 }) {
   const provider = callbackProvider(url, providers);
   const selected = provider && identityHandoffConfig(provider, url.origin);
@@ -65,13 +68,18 @@ export async function receiveIdentityReturn({
   const urls = identityDocumentUrls(provider);
   const signal = AbortSignal.timeout(10000);
   let discovery, keySet;
+  let fromCache = false;
   try {
     [discovery, keySet] = await Promise.all([
       readSignedDocument(fetchDocument, urls.discovery, signal),
       readSignedDocument(fetchDocument, urls.keySet, signal)
     ]);
-  } catch {
-    return refuse('identity-documents-unavailable');
+  } catch (error) {
+    if (error instanceof InvalidIdentityDocument) return refuse('identity-documents-unavailable');
+    const cached = await cache?.read(provider);
+    if (!cached) return refuse('identity-documents-unavailable');
+    ({ discovery, keySet } = cached);
+    fromCache = true;
   }
   let proof;
   try { proof = await verifyIdentityHandoff({ provider, handoff, discovery, keySet, now: now() }); }
@@ -84,7 +92,12 @@ export async function receiveIdentityReturn({
     async save(links) {
       const pending = proof;
       proof = null;
-      return pending ? links.add(pending) : refuse('no-pending-link');
+      if (!pending) return refuse('no-pending-link');
+      const result = await links.add(pending);
+      if (result.ok && !fromCache) {
+        await cache?.write(provider, { discovery, keySet, expiresAt: pending.documentsValidUntil });
+      }
+      return result;
     }
   };
 }

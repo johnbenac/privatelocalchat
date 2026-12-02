@@ -132,7 +132,8 @@ export async function verifyIdentityHandoff({ provider, discovery, keySet, hando
   });
   const proof = Object.freeze({
     ok: true, link,
-    validUntil: Math.min(exchange.expiresAt, 1000 * Math.min(verified.expires, keySetExpiry, discoveryExpiry))
+    validUntil: Math.min(exchange.expiresAt, 1000 * Math.min(verified.expires, keySetExpiry, discoveryExpiry)),
+    documentsValidUntil: 1000 * Math.min(keySetExpiry, discoveryExpiry)
   });
   verifiedHandoffs.add(proof);
   return proof;

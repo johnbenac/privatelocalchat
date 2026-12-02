@@ -70,7 +70,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `user` | what the person wrote or chose to keep (chats, drafts, memory, documents, API keys): goes into the vault |
 | `vault` | the encrypted store itself: nothing in it is readable without the passphrase |
 
-**Keys in local and session storage (44)**
+**Keys in local and session storage (45)**
 
 | Key | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
@@ -87,6 +87,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.feedRegistry.v1` | local storage | `user` | explicit report feed approvals, exact destination, local audience and optional credential reference; no credential | 1 | unreleased |
 | `plc.folders.v1` | local storage | `user` | folder names and which chats are in them | 1 | v0.8.0 |
 | `plc.formats.v1` | local storage | `plain` | the highest format of each store any version has written here, so an older version leaves newer data alone | 1 | v0.57.0 |
+| `plc.identityDiscovery.v1` | local storage | `setting` | bounded verified public issuer discovery and key-set documents; no account identifier or credential | 1 | unreleased |
 | `plc.identityLinks.v1` | local storage | `user` | optional identity links chosen by the person: opaque issuer and per-app subject, link id and time | 1 | unreleased |
 | `plc.inferenceMode.v1` | local storage | `setting` | on this device or a connected provider | 1 | v0.6.0 |
 | `plc.lock.v1` | local storage | `plain` | lock verifier and auto-lock minutes; replaced by the vault header | 1 | v0.8.0 |

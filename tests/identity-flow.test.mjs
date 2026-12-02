@@ -52,7 +52,8 @@ test('a genuine handoff produces only the minimum link and a deadline for its us
   assert.deepEqual(proof, {
     ok: true,
     link: { issuer: provider.id, subject: 'fixture-subject', linkedAt: now, via: 'handoff' },
-    validUntil: (Math.floor(now / 1000) + 100) * 1000
+    validUntil: (Math.floor(now / 1000) + 100) * 1000,
+    documentsValidUntil: (Math.floor(now / 1000) + 100) * 1000
   });
   assert.ok(Object.isFrozen(proof) && Object.isFrozen(proof.link));
 });

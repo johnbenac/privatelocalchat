@@ -82,6 +82,15 @@
       "since": "v0.8.0"
     },
     {
+      "key": "plc.identityDiscovery.v1",
+      "store": "localStorage",
+      "class": "setting",
+      "owner": "chat/connections/identity-discovery-cache.mjs",
+      "note": "bounded verified public issuer discovery and key-set documents; no account identifier or credential",
+      "format": 1,
+      "since": "unreleased"
+    },
+    {
       "key": "plc.identityLinks.v1",
       "store": "localStorage",
       "class": "user",

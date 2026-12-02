@@ -92,3 +92,29 @@ test('a mismatched provider response never yields a write capability', async () 
   const r = rig({ finishHandoff: async () => ({ ...signHandoff(), subject: 'wrong-subject' }) });
   assert.deepEqual(await r.receive(), { ok: false, code: 'subject-mismatch' });
 });
+
+test('an unavailable issuer can use a previously cached pair only after verifying it again', async () => {
+  const cache = {
+    async read() {
+      return { discovery: documents.get(provider.issuer + '/.well-known/cosmoshot-issuer'),
+        keySet: documents.get(provider.issuer + '/identity/keys') };
+    },
+    async write() { assert.fail('fallback cannot renew a cache entry'); }
+  };
+  const fetchDocument = async () => new Response(null, { status: 503 });
+  const received = await rig({ cache, fetchDocument }).receive();
+  assert.equal(received.ok, true);
+  assert.deepEqual(await received.save({ async add(proof) {
+    assert.ok(isVerifiedIdentityHandoff(proof));
+    return { ok: true };
+  } }), { ok: true });
+  const cached = await cache.read();
+  const invalid = await rig({ cache: { async read() { return { ...cached, discovery: '{}' }; } }, fetchDocument }).receive();
+  assert.equal(invalid.ok, false);
+});
+
+test('oversized online documents do not fall back to a cache entry', async () => {
+  const cache = { async read() { assert.fail('malformed online response prompted a cache read'); } };
+  const received = await rig({ cache, fetchDocument: async () => new Response('x'.repeat(32769)) }).receive();
+  assert.deepEqual(received, { ok: false, code: 'identity-documents-unavailable' });
+});
