@@ -16,7 +16,7 @@ import {createReadStream,statSync} from 'node:fs';
 import {stat,readFile,realpath as fsRealpath} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {IDENTITY_RETURN_PATH,parsePagesHeaders,headersFor} from './headers.mjs';
+import {IDENTITY_RETURN_FILE,IDENTITY_RETURN_PATH,parsePagesHeaders,headersFor} from './headers.mjs';
 
 const TYPES = {'.html':'text/html; charset=utf-8','.js':'application/javascript','.mjs':'application/javascript','.wasm':'application/wasm','.woff2':'font/woff2','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.txt':'text/plain; charset=utf-8','.xml':'application/xml','.md':'text/markdown; charset=utf-8','.gguf':'application/octet-stream','.bin':'application/octet-stream','.onnx':'application/octet-stream','.npz':'application/octet-stream'};
 const typeOf = (file, root) => file === path.join(root, 'updates', 'rss.xml') ? 'application/rss+xml' : path.basename(file) === 'LICENSE' ? 'text/plain; charset=utf-8' : TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
@@ -89,7 +89,7 @@ export async function startServer({dir, root: operatorRoot, host = '127.0.0.1', 
       if (pathname === IDENTITY_RETURN_PATH && rules.some(rule => rule.path === IDENTITY_RETURN_PATH)) {
         // A callback is a fresh navigation. Never redirect its query or reuse
         // a prior HTML response via the conditional-file request path.
-        const body = await readFile(path.join(appDir, 'index.html'));
+        const body = await readFile(path.join(appDir, IDENTITY_RETURN_FILE.slice(1)));
         res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Content-Length': body.length, ...ruleHeaders});
         return res.end(req.method === 'HEAD' ? undefined : body);
       }

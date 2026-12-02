@@ -140,9 +140,7 @@ the provider name and the per-application id are data.
 
 ### 2.4 The return page `/connect/return`
 
-* **Serving.** A static rule, not a new page: the build writes a rewrite so `/connect/return` serves the app shell (`_redirects`, which the build already lists beside
-  `_headers`; the exact rule is a build change in `scripts/build.mjs` and `scripts/headers.mjs`). The header block for that path adds `Cache-Control: no-store` and
-  `Referrer-Policy: no-referrer`. `serve.mjs` applies the same file, so local and Pages behave alike.
+* **Serving.** Configured builds publish the app shell at `connect/return.html`. Pages serves it at the exact extensionless path, and the local server serves the same file. The callback response uses `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Release verification requires a direct HTTP 200 with both headers.
 * **The service worker.** Configured builds bypass the worker on the exact
   return pathname. The request goes to the server and the response is
   `no-store`. There is no offline shell fallback or cache entry for a return

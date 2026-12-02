@@ -1,3 +1,5 @@
+import {IDENTITY_RETURN_PATH} from './headers.mjs';
+
 const origin=process.env.DEPLOY_SITE_URL;
 const commit=process.env.GITHUB_SHA;
 const branch=process.env.GITHUB_REF_NAME;
@@ -16,6 +18,14 @@ for(let attempt=0;attempt<20;attempt++){
   if(html.includes('migration-warning-banner')||!html.includes('/releases/'+commit+'/local-models.js'))throw Error('Unexpected app shell');
   if(!html.includes('issues/new/choose')||!html.includes('View source'))throw Error('Code or feedback link missing');
   if(!html.includes('"@type":"WebApplication"')||!html.includes('<link rel="canonical" href="https://privatelocal.chat/"'))throw Error('Search metadata missing from the app page');
+  if(html.includes('const identityProviders =')){
+   const callback=await fetch(origin+IDENTITY_RETURN_PATH+'?verify='+commit,{cache:'no-store',redirect:'manual'});
+   if(callback.status!==200||callback.headers.has('location'))throw Error('Identity callback must serve its page without redirecting');
+   const cacheControl=callback.headers.get('cache-control')||'';
+   const referrerPolicy=(callback.headers.get('referrer-policy')||'').split(',').at(-1).trim();
+   if(!/\bno-store\b/i.test(cacheControl)||referrerPolicy!=='no-referrer')throw Error('Identity callback privacy headers missing');
+   if(!(await callback.text()).includes('/releases/'+commit+'/local-models.js'))throw Error('Identity callback served a different release');
+  }
   // the public pages, feed and crawl files are part of the release
   for(const [path,mustHave] of [['/help/','id="what-is-private-local-chat"'],['/about/','Private Local Chat is a place to use AI in your browser.'],['/privacy/','Last reviewed'],['/updates/','rss.xml'],['/updates/rss.xml','<rss'],['/sitemap.xml','https://privatelocal.chat/help/'],['/robots.txt','Sitemap: https://privatelocal.chat/sitemap.xml']]){
    const r=await fetch(origin+path+'?verify='+commit,{cache:'no-store'});

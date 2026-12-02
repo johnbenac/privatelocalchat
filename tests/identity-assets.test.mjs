@@ -80,7 +80,9 @@ test('a configured site ships exactly the verified identity import closure and s
     const pins = new Map(components.filter(({ path }) => path.startsWith('vendor/identity/'))
       .flatMap(({ path, files }) => Object.entries(files).map(([file, digest]) => [release + path + '/' + file, digest])));
     const sw = await readFile(path.join(out, 'sw.js'), 'utf8');
-    assert.equal(await readFile(path.join(out, '_redirects'), 'utf8'), '/connect/return /index.html 200\n');
+    assert.equal(await readFile(path.join(out, 'connect', 'return.html'), 'utf8'), html);
+    await assert.rejects(readFile(path.join(out, '_redirects')), { code: 'ENOENT' });
+    assert.doesNotMatch(sw, /"\/connect\/return\.html"/);
     const { server, port } = await startServer({ dir: out, quiet: true });
     try {
       const origin = 'http://127.0.0.1:' + port;
@@ -138,7 +140,7 @@ test('neutral builds omit the identity map and packages even with a configured l
         stdio: 'pipe'
       });
       const html = await readFile(path.join(out, 'index.html'), 'utf8');
-      await assert.rejects(readFile(path.join(out, '_redirects')), { code: 'ENOENT' });
+      await assert.rejects(readFile(path.join(out, 'connect', 'return.html')), { code: 'ENOENT' });
       assert.doesNotMatch(await readFile(path.join(out, 'sw.js'), 'utf8'), /\/connect\/return/);
       assert.doesNotMatch(html, /type="importmap"|identityProviders|issuer\.example\.test/);
       const manifest = JSON.parse(await readFile(path.join(out, 'releases', commit, 'release.json'), 'utf8'));

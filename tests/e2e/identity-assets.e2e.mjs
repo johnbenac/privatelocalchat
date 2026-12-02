@@ -85,6 +85,7 @@ try {
   });
   const response = await callback.goto(origin + '/connect/return?code=synthetic-return-code');
   assert.equal(response.status(), 200);
+  assert.equal(response.request().redirectedFrom(), null);
   assert.equal(response.headers()['cache-control'], 'no-store');
   assert.equal(response.headers()['referrer-policy'], 'no-referrer');
   await callback.waitForFunction(() => window.__plcBooted);

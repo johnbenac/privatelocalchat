@@ -8,7 +8,7 @@ import {checkSiteJson,normalizedSiteLinks} from '../chat/site/site-links.mjs';
 import {buildAppConfig} from '../runtime/providers/app-config.mjs';
 import {CATALOG_DATA} from '../runtime/providers/catalog-data.mjs';
 import {resolveTarget} from './targets.mjs';
-import {HEADER_RULES, IDENTITY_RETURN_HEADERS, IDENTITY_RETURN_PATH, toPagesHeaders} from './headers.mjs';
+import {HEADER_RULES, IDENTITY_RETURN_FILE, IDENTITY_RETURN_HEADERS, IDENTITY_RETURN_PATH, toPagesHeaders} from './headers.mjs';
 import {buildIdentityAssets} from './identity-assets.mjs';
 const LICENCE_FILES=['LICENSE','THIRD-PARTY-NOTICES.md'];
 // Where the source of a build is offered: the project's repository on the programme forge (the per-release archive URL is used by a release; the repository root is valid for every commit).
@@ -181,7 +181,12 @@ if(!existsSync(path.join(out,'404.html')))await writeFile(path.join(out,'404.htm
 await writeFile(path.join(out,'version.json'),JSON.stringify(build,null,2)+'\n');
 await writeFile(path.join(out,'manifest.webmanifest'),JSON.stringify({name:'Private Local Chat',short_name:'Private Local',description:'Free AI chat on your device. Choose a supported model, keep on-device conversations local, or connect a provider when you choose.',start_url:'/',scope:'/',display:'standalone',background_color:'#F6F8FB',theme_color:'#F6F8FB',categories:['productivity','utilities'],icons:[{src:'/brand/app-icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},{src:'/brand/app-icon-512.png',sizes:'512x512',type:'image/png',purpose:'any'},{src:'/brand/app-icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}]}));
 const headerRules = identityConfigured ? [...HEADER_RULES, IDENTITY_RETURN_HEADERS] : HEADER_RULES;
-if (identityConfigured) await writeFile(path.join(out, '_redirects'), IDENTITY_RETURN_PATH + ' /index.html 200\n');
+if (identityConfigured) {
+ const callbackFile=path.join(out,IDENTITY_RETURN_FILE.slice(1));
+ await mkdir(path.dirname(callbackFile),{recursive:true});
+ // Pages resolves an extensionless route to this HTML asset without navigation.
+ await writeFile(callbackFile,html);
+}
 await writeFile(path.join(out,'_headers'),toPagesHeaders(headerRules)); // the rules are in scripts/headers.mjs, and scripts/serve.mjs applies this file
 // Pages control files at the root (_headers, _worker.js, _redirects) are not part of the app. Matched by exact name: a file such as
 // vendor/noble-hashes/_md.js is an ordinary module that the app imports and must be saved for offline use.
@@ -203,7 +208,16 @@ await writeFile(path.join(out,releasePath,'runtime/private-gguf-runtime.json'),J
 }
 const NOT_SHELL_ROOT_FILES=['_headers','_worker.js','_redirects','_routes.json'];
 const shell=[];
-async function walk(dir){for(const ent of await readdir(dir,{withFileTypes:true})){const p=path.join(dir,ent.name);if(ent.isDirectory())await walk(p);else if(!(dir===out&&NOT_SHELL_ROOT_FILES.includes(ent.name))&&!(dir===out&&LICENCE_FILES.includes(ent.name))&&!/\/chat\/vendor\/(voice|embedding\/ort)\//.test('/'+path.relative(out,p).split(path.sep).join('/')))shell.push('/'+path.relative(out,p).split(path.sep).join('/'));}}
+async function walk(dir){
+ for(const ent of await readdir(dir,{withFileTypes:true})){
+  const p=path.join(dir,ent.name);
+  if(ent.isDirectory()){await walk(p);continue;}
+  if(dir===out&&(NOT_SHELL_ROOT_FILES.includes(ent.name)||LICENCE_FILES.includes(ent.name)))continue;
+  const url='/'+path.relative(out,p).split(path.sep).join('/');
+  if(url===IDENTITY_RETURN_FILE||/\/chat\/vendor\/(voice|embedding\/ort)\//.test(url))continue;
+  shell.push(url);
+ }
+}
 await walk(out);
 let template=await readFile('scripts/service-worker.js','utf8');
 if(!targetInfo.devTooling)template=template.replace(/\/\* DEV_DIAGNOSTICS_START \*\/[\s\S]*?\/\* DEV_DIAGNOSTICS_END \*\//g,'');

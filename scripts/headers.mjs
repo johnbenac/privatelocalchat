@@ -10,6 +10,7 @@
 import {fileURLToPath} from 'node:url';
 
 export const IDENTITY_RETURN_PATH = '/connect/return';
+export const IDENTITY_RETURN_FILE = IDENTITY_RETURN_PATH + '.html';
 export const IDENTITY_RETURN_HEADERS = {
   path: IDENTITY_RETURN_PATH,
   headers: [['Cache-Control', 'no-store'], ['Referrer-Policy', 'no-referrer']]
