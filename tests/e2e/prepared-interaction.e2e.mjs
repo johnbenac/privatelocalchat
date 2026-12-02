@@ -22,7 +22,7 @@ function missingCue(required) {
 const app = await launch({
   port: 18497,
   profileDir: newProfileDir('prepared-interaction'),
-  init() {
+  init: () => {
     window.preparedAudioBuffers = [];
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
@@ -58,8 +58,13 @@ async function save(text) {
   await dialogs.waitFor({ state: 'hidden' });
 }
 
+async function openPrepared() {
+  await page.getByRole('button', { name: 'Add files and more' }).click();
+  await page.locator('.shell-pop-row').getByText('Prepared interaction', { exact: true }).click();
+}
+
 async function begin({ character = 'Bex', choice = 'play' } = {}) {
-  await page.getByRole('button', { name: 'Prepared interaction', exact: true }).click();
+  await openPrepared();
   await field('Saved character').waitFor({ timeout: 5000 }).catch(async error => {
     throw new Error(await dialog.innerText(), { cause: error });
   });
@@ -100,7 +105,7 @@ try {
   await page.waitForFunction(() => window.__plcBooted && window.plcShell);
   assert(hash(bundle).endsWith('96090b1ae3ba3fb717fed5de4529d4726ee6ad09e7c4f92a062b0777228a31c4'), 'the Bex pin matches T455');
   await page.click('#newChatBtn');
-  await page.getByRole('button', { name: 'Prepared interaction', exact: true }).click();
+  await openPrepared();
   await status.getByText('Save a character with a prepared profile first.').waitFor();
   await close();
   await chooseFile(missingCue(true));
@@ -181,7 +186,7 @@ try {
   const savedThread = await page.evaluate(() => window.plcApp.currentThreadId());
   await page.click('button[aria-label="Temporary chat"], button[title="Temporary chat"]');
   await page.waitForFunction(() => document.body.classList.contains('view-temp'));
-  await page.getByRole('button', { name: 'Prepared interaction', exact: true }).click();
+  await openPrepared();
   await status.getByText('Save a character with a prepared profile first.').waitFor();
   await close();
   await save(bundle);

@@ -121,7 +121,7 @@ try {
 
   // Separate direct supplied-recording fixture. It packages the already
   // recorded PCM as a local PCM WAV and supplies its transcript independently.
-  await page.evaluate(async () => {
+  const suppliedFixture = await page.evaluate(async () => {
     const module = '/releases/' + window.APP_BUILD.commit + '/chat/voice/';
     const [{ createAttributedAudio }, { attributedAudioControls }] = await Promise.all([
       import(module + 'attributed-audio.mjs'), import(module + 'attributed-audio-ui.mjs')
@@ -154,6 +154,7 @@ try {
     } });
     const dialog = window.plcDialogs.open({ title: 'Supplied speech fixture', content: recording.root });
     dialog.onClose = recording.stop;
+    return { sha256: hash, bytes: bytes.length };
   });
   const recording = audio('Supplied recording for Bex');
   await recording.getByText('Supplied transcript: Reply to: Here is a short sentence.', { exact: true }).waitFor();
@@ -163,7 +164,7 @@ try {
   const supplied = await page.evaluate(() => window.playedAudio.at(-1));
   assert(await count() === beforeRecording + 1 && supplied.frames === generated[0].frames
     && Math.abs(supplied.peak - generated[0].peak) < 0.001, 'supplied speech replays verified PCM without synthesis');
-  console.log('PASS offline-prepared generated speech and separate supplied speech with transcript', JSON.stringify(supplied));
+  console.log('PASS offline-prepared generated speech and separate supplied speech with transcript', JSON.stringify({ ...supplied, ...suppliedFixture }));
 } finally {
   await h.close();
 }

@@ -1,7 +1,7 @@
 # Prepared interaction
 
-Open **Prepared interaction** in a PLC chat, choose a locally saved character and
-profile, and choose each declared variable. The app reopens the admitted record and
+In a PLC chat, open **Add files and more**, then **Prepared interaction**. Choose a
+locally saved character and profile, and choose each declared variable. The app reopens the admitted record and
 reverifies its package and retained resources. Bex in authored-profiles 1.2.0 is the
 qualification input. Its bundle SHA-256 is
 `96090b1ae3ba3fb717fed5de4529d4726ee6ad09e7c4f92a062b0777228a31c4`.
