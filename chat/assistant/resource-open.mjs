@@ -5,11 +5,14 @@
 // host: el, openAppDialog, location (window.location, read only), reviewPreset(result, origin, extra) (PLC's preset review), readPreset(text) (parsePresetCandidate), alert(title, message) (defaults to window.plcDialogs.alert)
 import { readResourceFragment, checkResourceFile, RESOURCE_FAMILIES } from "./resource-link.mjs";
 
-const KIND = Object.freeze({ "preset-candidate": "A plain character preset (a name and instructions)" });
+const KIND = Object.freeze({
+  "preset-candidate": "A plain character preset (a name and instructions)",
+  "character-package": "A character presentation package"
+});
 const short = (hex) => hex;   // the checksum is shown in full (it wraps): an abbreviated hash cannot be compared by eye
 
 export function createResourceOpen(host) {
-  const { el, openAppDialog, reviewPreset, readPreset } = host;
+  const { el, openAppDialog, reviewPreset, readPreset, previewPackage } = host;
   const tell = host.alert || ((title, message) => window.plcDialogs.alert(title, message));
   const win = () => (host.location ? { location: host.location } : window);
   let showing = null; // the open box: a second one is not stacked on it
@@ -44,6 +47,12 @@ export function createResourceOpen(host) {
           const checked = await checkResourceFile(resource, bytes);
           if (!checked.ok) { status.textContent = checked.message; return; }
           let text; try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { status.textContent = "This file matches the listing but is not text this app can read. Nothing was changed."; return; }
+          if (handle.closed) return;
+          if (resource.family === "character-package") {
+            handle.close();
+            await previewPackage(text);
+            return;
+          }
           const result = readPreset(text);
           handle.close();
           await reviewPreset(result, "listing", { note: "This file matches the listing: version " + resource.version + ", " + resource.bytes + " bytes, checksum " + short(resource.sha256) + "." });

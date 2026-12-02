@@ -29,6 +29,9 @@ export function cases(){
   for(const k of ['v','family','title','version','bytes','sha256','license','page'])add('missing '+k,frag(without(k)),'missing');
   add('a newer format',frag(w({v:2})),'version');add('v as text',frag(w({v:'1'})),'version');
   add('a family not released',frag(w({family:'presentation-package'})),'family');add('a family named like a property',frag(w({family:'constructor'})),'family');
+  const packageAtLimit=w({family:'character-package',bytes:2097152});
+  out.push({name:'character package at the byte ceiling',builds:packageAtLimit,fragment:encodeResourceFragment(packageAtLimit),expect:'ok'});
+  add('character package above the byte ceiling',frag({...packageAtLimit,bytes:2097153}),'bad-bytes');
   add('title blank',frag(w({title:'  '})),'bad-title');add('title with a line break',frag(w({title:'A\nB'})),'bad-title');add('title with a line separator',frag(w({title:'A B'})),'bad-title');
   add('title with a direction override',frag(w({title:'A‮B'})),'bad-title');add('title one unit too long',frag(w({title:'t'.repeat(121)})),'bad-title','120 UTF-16 code units, as PLC counts');
   add('title of 61 emoji (122 units)',frag(w({title:'\u{1F600}'.repeat(61)})),'bad-title');

@@ -5,13 +5,14 @@ Board task T461 (objective O147), with aiofourown's T452 (discovery format 2, ve
 
 ## What a person sees
 
-A discovery page lists a resource (today only a plain character preset) with its exact download link and, when the entry's claim for receiver `plc` route `listing-file` is `declared` or `tested`,
+A discovery page lists a resource with its exact download link and, when the entry's claim for receiver `plc` route `listing-file` is `declared` or `tested`,
 an **Open in Private Local Chat** link. Opening that link in PLC:
 
-1. shows **Open a resource from a discovery page**: name, kind, version, size, a short form of the SHA-256, licence and the page it came from. It says nothing has been added and that PLC does not download the file for you.
+1. Shows **Open a resource from a discovery page**, with the name, kind, version, size, full SHA-256, licence and inspect page. The person chooses when to download the file.
 2. The person downloads the file from that page and presses **Choose the downloaded file…**. PLC checks, in this order, that the file's size equals the listed size (before reading it) and that the SHA-256 of its exact bytes equals the
    listed one. A difference is refused in the box with what differed ("This file is N bytes, but the listing says M" or "the right size but a different checksum"), never calling the file bad, and the box offers another file.
-3. A match goes to PLC's own **Review preset** box ("Read from a file from a discovery listing", "This file matches the listing: version …"). Only **Add preset** adds anything.
+3. A matching plain preset opens **Review preset**. A matching character package up to 2 MiB opens **Preview character package**.
+   **Add as a preset with this look** leads to review. Only **Add preset** saves the preset and any chosen look.
 
 Nothing is fetched by PLC: not the file, not the page. The address is not changed. A link that is too long, names two resources, has an unknown field, an unreleased family or a page that is not a plain https address is refused once, with
 nothing changed. Preset links (`#preset=…`) and ordinary addresses are unaffected.
@@ -24,8 +25,11 @@ leaves the link out and keeps the download link; it never cuts a field). Lengths
 
 ## For the page generator (T481)
 
-`tests/fixtures/discovery-opening/cases.json` has 63 cases made by `tests/helpers/make-resource-cases.mjs` (valid ones with the resource they are built from and the exact fragment; each refusal with its code; links that must be left out). A test fails if the file differs from the
+`tests/fixtures/discovery-opening/cases.json` is made by `tests/helpers/make-resource-cases.mjs` (valid resources with their exact fragments, refusals with their codes, and entries that produce no link). A test fails if the file differs from the
 generator, and aiofourown's generator tests run against a copy pinned by PLC's commit. PLC's encoder is `encodeResourceFragment` in `chat/assistant/resource-link.mjs`.
+
+For T732, set `PLC_DISCOVERY_PACKAGE_FRAGMENT` and `PLC_DISCOVERY_PACKAGE_FILE` to local paths for the exact catalog fixture and matching package before running `node scripts/e2e.mjs resource-open`.
+Public listing-file preview for character packages requires a deployed PLC receiver and the catalog's tested claim.
 
 ## Tests
 
