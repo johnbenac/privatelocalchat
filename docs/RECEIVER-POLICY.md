@@ -32,8 +32,8 @@ Settings, Data controls, "What a receiving individual is told": a switch for eac
 
 ## Not here
 
-Binding private documents, metadata queries and live feeds (DATA-SOURCES, platform T797); admitted design and lore from the character store; package reports (nothing stores them yet); a screen that asks a receiver for a reply (T442 consumes the composer); a different policy per conversation or per individual (one saved policy for the person); backing the policy up or moving it with a transfer (T428).
+Binding private documents, metadata queries and live feeds (DATA-SOURCES, platform T797); admitted design and lore from the character store; package reports (nothing stores them yet); automatic turns and broader per-individual scheduling (T442); a different policy per conversation or per individual (one saved policy for the person); backing the policy up or moving it with a transfer (T428).
 
 ## Evidence
 
-`tests/receiver-policy.test.mjs` (pure policy, the store under interleaved edits with 20 repeats, the summary), `tests/receiver-policy-sender.test.mjs` (the real sender with a stand-in provider that records exactly the request it is handed, for each policy), `tests/e2e/receiver-policy.e2e.mjs` (a real browser driving the visible controls). The browser cannot make a receiver request through a visible control (no screen asks for one), so the *provider request* evidence is the sender test, a stand-in provider and synthetic data, recorded as that and not as a browser claim.
+`tests/receiver-policy.test.mjs` (pure policy, the store under interleaved edits with 20 repeats, the summary), `tests/receiver-policy-sender.test.mjs` (the real sender with a stand-in provider that records exactly the request it is handed, for each policy), `tests/e2e/receiver-policy.e2e.mjs` (a real browser driving the visible controls). The receiver-policy suite uses a stand-in provider and synthetic data at the sender boundary. The report-feed browser suite separately chooses a named receiver through Settings and checks the actual on-device request.

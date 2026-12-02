@@ -160,13 +160,13 @@ test('a temporary chat: composing for a receiver writes nothing anywhere, and it
   for (const [k, v] of r.storage._m) assert.ok(!v.includes('TEMP-LINE'), 'still nothing stored in ' + k);
 });
 
-test('the sender wiring is the documented one: receiver is an option of runReply and buildInferenceMessages only, and the page passes the composer', () => {
+test('the sender wiring is the documented one: named requests use the composer and private feed replies use a separate writer', () => {
   const sender = readFileSync(new URL('../chat/core/sender.mjs', import.meta.url), 'utf8');
-  assert.ok(sender.includes("async function runReply(threadId, { mode = 'new', message = null, receiver = null } = {})"));
-  assert.ok(sender.includes('buildInferenceMessages(thread, index, mode, { receiver })'));
+  assert.match(sender, /async function runReply\(threadId, \{[^}]*receiver = null[^}]*feedId = null/);
+  assert.ok(sender.includes('buildInferenceMessages(thread, index, mode, { receiver, sharedReply: true })'));
   const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(page.includes('const receiverContext = createReceiverContext({ encounters: encounters.facade'));   // T901: the page builds it once, with the saved policy and the documents (tests/receiver-policy-sender.test.mjs)
-  assert.ok(/sender = createSender\(\{[\s\S]*?\n\s+receiverContext\s*\n\s*\}\);/.test(page));
+  assert.ok(/sender = createSender\(\{[\s\S]*?\n\s+receiverContext, scopedReceiverReply, selectedReceiver: privateReports\.selected\s*\n\s*\}\);/.test(page));
 });
 
 test('the composer words for legacy memory and preferences are the ones the assistant already sends', async () => {
