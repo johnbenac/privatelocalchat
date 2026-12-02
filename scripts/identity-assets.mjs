@@ -7,6 +7,10 @@ import path from 'node:path';
 const clientDir = 'vendor/identity/issuer-client';
 const verifierDir = 'vendor/identity/issuer-verifier';
 const nobleDir = verifierDir + '/profile/vendor/node_modules/@noble';
+const publicNobleDir = verifierDir + '/profile/vendor/noble';
+const publishedPath = file => file.startsWith(nobleDir + '/')
+  ? publicNobleDir + file.slice(nobleDir.length)
+  : file;
 const nobleModules = {
   ciphers: ['_polyval', 'aes', 'utils'],
   curves: [
@@ -33,6 +37,8 @@ const identityFiles = [
   ...Object.keys(nobleModules).map(name => nobleDir + '/' + name + '/LICENSE')
 ];
 
+export const IDENTITY_PUBLISHED_FILES = Object.freeze(identityFiles.map(publishedPath));
+
 export async function buildIdentityAssets(releaseDir, releaseUrl) {
   const { components } = JSON.parse(await readFile('vendor.lock.json', 'utf8'));
   const pins = new Map();
@@ -45,12 +51,18 @@ export async function buildIdentityAssets(releaseDir, releaseUrl) {
     if (createHash('sha256').update(content).digest('hex') !== pins.get(file)) {
       throw new Error('Identity asset checksum mismatch: ' + file);
     }
-    const dest = path.join(releaseDir, file);
+    const dest = path.join(releaseDir, publishedPath(file));
     await mkdir(path.dirname(dest), { recursive: true });
     await writeFile(dest, content);
   }
 
   const scope = releaseUrl + '/' + verifierDir + '/';
-  const mappings = { scopes: { [scope]: { '@noble/': releaseUrl + '/' + nobleDir + '/' } } };
+  const nobleUrl = releaseUrl + '/' + publicNobleDir + '/';
+  // Pages excludes node_modules paths from uploads. Map the original relative
+  // imports and Noble's package imports to the same byte-for-byte public copy.
+  const mappings = { scopes: { [scope]: {
+    '@noble/': nobleUrl,
+    [releaseUrl + '/' + nobleDir + '/']: nobleUrl
+  } } };
   return '<script type="importmap">' + JSON.stringify(mappings).replace(/</g, '\\u003c') + '</script>';
 }

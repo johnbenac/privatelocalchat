@@ -1,4 +1,6 @@
+import {createHash} from 'node:crypto';
 import {IDENTITY_RETURN_PATH} from './headers.mjs';
+import {IDENTITY_PUBLISHED_FILES} from './identity-assets.mjs';
 
 const origin=process.env.DEPLOY_SITE_URL;
 const commit=process.env.GITHUB_SHA;
@@ -25,6 +27,16 @@ for(let attempt=0;attempt<20;attempt++){
    const referrerPolicy=(callback.headers.get('referrer-policy')||'').split(',').at(-1).trim();
    if(!/\bno-store\b/i.test(cacheControl)||referrerPolicy!=='no-referrer')throw Error('Identity callback privacy headers missing');
    if(!(await callback.text()).includes('/releases/'+commit+'/local-models.js'))throw Error('Identity callback served a different release');
+   const base=origin+'/releases/'+commit+'/';
+   const manifest=await fetch(base+'release.json',{cache:'no-store'});
+   if(!manifest.ok)throw Error('Identity release manifest HTTP '+manifest.status);
+   const files=new Map((await manifest.json()).files.map(({path,sha256})=>[path,sha256]));
+   await Promise.all(IDENTITY_PUBLISHED_FILES.map(async file=>{
+    const response=await fetch(base+file,{cache:'no-store',redirect:'manual'});
+    if(!response.ok)throw Error('Identity asset '+file+' HTTP '+response.status);
+    const bytes=Buffer.from(await response.arrayBuffer());
+    if(createHash('sha256').update(bytes).digest('hex')!==files.get(file))throw Error('Identity asset checksum mismatch: '+file);
+   }));
   }
   // the public pages, feed and crawl files are part of the release
   for(const [path,mustHave] of [['/help/','id="what-is-private-local-chat"'],['/about/','Private Local Chat is a place to use AI in your browser.'],['/privacy/','Last reviewed'],['/updates/','rss.xml'],['/updates/rss.xml','<rss'],['/sitemap.xml','https://privatelocal.chat/help/'],['/robots.txt','Sitemap: https://privatelocal.chat/sitemap.xml']]){

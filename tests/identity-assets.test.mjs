@@ -43,8 +43,10 @@ test('a configured site ships exactly the verified identity import closure and s
     const { scopes, imports } = JSON.parse(mapJson);
     assert.equal(imports, undefined);
     const scope = release + 'vendor/identity/issuer-verifier/';
+    const originalNoble = scope + 'profile/vendor/node_modules/@noble/';
+    const publicNoble = scope + 'profile/vendor/noble/';
     assert.deepEqual(scopes, {
-      [scope]: { '@noble/': scope + 'profile/vendor/node_modules/@noble/' }
+      [scope]: { '@noble/': publicNoble, [originalNoble]: publicNoble }
     });
 
     const pending = entryPaths.map(file => release + file);
@@ -59,7 +61,10 @@ test('a configured site ships exactly the verified identity import closure and s
         if (!imported) continue;
         const name = imported.value;
         if (name.startsWith('.')) {
-          pending.push(path.posix.join(path.posix.dirname(file), name));
+          const resolved = path.posix.join(path.posix.dirname(file), name);
+          pending.push(resolved.startsWith(originalNoble)
+            ? publicNoble + resolved.slice(originalNoble.length)
+            : resolved);
           continue;
         }
         assert.ok(file.startsWith(scope) && name.startsWith('@noble/'), file + ' imports ' + name);
@@ -114,7 +119,11 @@ test('a configured site ships exactly the verified identity import closure and s
     assert.ok(saved.has(flow) && retained.has(flow), flow);
     for (const file of actual) {
       const digest = createHash('sha256').update(await readFile(path.join(out, file))).digest('hex');
-      assert.equal(digest, pins.get(file), file);
+      const source = file.startsWith(publicNoble)
+        ? originalNoble + file.slice(publicNoble.length)
+        : file;
+      assert.equal(digest, pins.get(source), file);
+      assert.ok(!file.includes('/node_modules/'), file);
       assert.ok(saved.has(file), file);
       assert.equal(retained.get(file), digest, file);
     }
