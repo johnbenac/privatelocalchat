@@ -2,7 +2,7 @@
 // Capture a data snapshot of the current build: the real app, in a real browser, is used the way a person uses it, and everything the browser then holds
 // is written to <out>/<n>-<release>-<commit>/ together with what the app reads back from it.
 //
-//   node scripts/data-snapshot.mjs capture [--release v0.57.0] [--commit <full sha>] [--out DIR] [--rehearsal]
+//   node scripts/data-snapshot.mjs capture [--release v0.57.0] [--commit <full sha>] [--out DIR] [--rehearsal] [--identity-fixture]
 //   node scripts/data-snapshot.mjs accept <folder> [--into tests/fixtures/data]
 //
 // Run capture on the commit that becomes a release (or on an extracted release tag, with --release and --commit) and commit the folder it writes. tests/e2e/data-upgrade.e2e.mjs then loads every folder, oldest first, into the build under
@@ -26,7 +26,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 process.env.PLC_E2E_BRANCH??='main'; // the production build, which is what people receive
 const {accept,newStaging,writeDurable,publish,OutputError,resolveProvenance,checkBuildIdentity}=await import('./data-snapshot-output.mjs');
-const {dumpInPage,probeInPage,project,FIXTURES,PASSPHRASE,CHARACTERS_KEY,characterProblems,producerCharacters}=await import('../tests/data/lib.mjs');
+const {dumpInPage,probeInPage,project,FIXTURES,PASSPHRASE,CHARACTERS_KEY,characterProblems,producerCharacters,IDENTITY_LINKS_KEY,IDENTITY_FIXTURE_LINKS,identityLinkProblems}=await import('../tests/data/lib.mjs');
 
 const args=process.argv.slice(2);
 const opt=name=>{const i=args.indexOf('--'+name);return i>=0?args[i+1]:null;};
@@ -36,7 +36,7 @@ if(args[0]==='accept'){
   try{const r=await accept({from:resolve(from),into:resolve(into)});console.log('accepted '+r.path);process.exit(0);}
   catch(e){console.error('not accepted ['+(e.code||'error')+']: '+e.message);process.exit(e instanceof OutputError?1:3);}
 }
-if(args[0]!=='capture'){console.error('Usage: data-snapshot.mjs capture [--release vX.Y.Z] [--commit SHA] [--out DIR] [--rehearsal]  |  accept <folder> [--into DIR]');process.exit(2);}
+if(args[0]!=='capture'){console.error('Usage: data-snapshot.mjs capture [--release vX.Y.Z] [--commit SHA] [--out DIR] [--rehearsal] [--identity-fixture]  |  accept <folder> [--into DIR]');process.exit(2);}
 const {launch,assert}=await import('../tests/e2e/harness.mjs');
 const {newProfileDir}=await import('../tests/e2e/profile-root.mjs');
 const rehearsal=args.includes('--rehearsal');
@@ -52,6 +52,19 @@ const staging=newStaging(out);
 const tail=`${release}-${commit}`;
 const provenance=rehearsal?{captureKind:'rehearsal',unpublished:true,baseRelease:release,sourceCommit:commitFull}:privateBuild?{captureKind:'private-build',unpublished:true,baseRelease:release,sourceCommit:commitFull}:{};
 
+const identityFixture = args.includes('--identity-fixture');
+let identityIssuer;
+if (identityFixture) {
+  if (!privateBuild && !rehearsal) throw new Error('Identity fixture capture requires a private writer build.');
+  const { identitySiteConfig } = await import('../tests/helpers/identity-site.mjs');
+  identityIssuer = await import('../tests/helpers/fixture-issuer.mjs');
+  const configDir = mkdtempSync(join(out, '.identity-config-'));
+  process.env.TARGET = 'site';
+  process.env.SITE_DIR = 'tests/fixtures/site';
+  process.env.SITE_CONFIG_PATH = await identitySiteConfig(configDir, { ...identityIssuer.provider, label: 'Identity snapshot fixture' });
+  // The build reads this only during launch. Keep capture output limited to its established four files.
+  process.once('exit', () => rmSync(configDir, { recursive: true, force: true }));
+}
 const profileDir=process.env.PLC_E2E_PROFILE_ROOT?newProfileDir('data-snapshot'):null; // on this box a dedicated folder on /media/Vivarium
 const h=await launch({port:18471,profileDir});
 const {page,context}=h;
@@ -67,6 +80,34 @@ const chatMenu=async(text,item)=>{await page.locator('#threadList li[data-id]').
 const probe=async()=>project(await page.evaluate(probeInPage));
 const unlock=async()=>{await page.waitForSelector('#lockScreen',{state:'visible',timeout:20000});await page.fill('#unlockPass',PASSPHRASE);await page.press('#unlockPass','Enter');await page.waitForSelector('#lockScreen',{state:'hidden',timeout:30000});await ready();};
 const noDialog=()=>page.waitForFunction(()=>!document.querySelector('.app-dialog'));
+async function saveFixtureIdentity(subject, encrypted) {
+  const { now, signDiscovery, signHandoff, signKeySet } = identityIssuer;
+  const keys = signKeySet();
+  const result = await page.evaluate(async ({ handoff, discovery, keySet, now, encrypted }) => {
+    const base = window.plcApp.moduleBase();
+    const [{ verifyIdentityHandoff }, { createIdentityLinkStore }, { app, appLocal }] = await Promise.all([
+      import(base + 'chat/connections/identity-flow.mjs'),
+      import(base + 'chat/connections/link-store.mjs'),
+      import(base + 'chat/vault/vault-store.mjs')
+    ]);
+    if (app.active !== encrypted) return { ok: false, code: 'wrong-vault-mode' };
+    const proof = await verifyIdentityHandoff({
+      provider: window.SITE_CONFIG.identityProviders[0], handoff, discovery, keySet, now
+    });
+    if (!proof.ok) return proof;
+    const store = createIdentityLinkStore({
+      storage: appLocal, vault: app, now: () => now,
+      newId: () => 'link-' + proof.link.subject
+    });
+    return store.add(proof);
+  }, {
+    handoff: signHandoff({ sub: subject }), discovery: JSON.stringify(signDiscovery(keys)),
+    keySet: JSON.stringify(keys), now, encrypted
+  });
+  assert(result.ok && result.status === 'linked' && result.link.subject === subject,
+    'the actual identity writer accepted and acknowledged a verified fixture link in the selected mode');
+}
+
 const notes=mkdtempSync(join(out,'.notes-'));
 const withoutCharacters=p=>{const c=JSON.parse(JSON.stringify(p));delete c.local[CHARACTERS_KEY];return c;};
 
@@ -190,6 +231,7 @@ try{
     await sourceSection.getByRole('status').filter({hasText:'Private model saved'}).waitFor({timeout:90000});
     await closeSettings();
   }
+  if (identityFixture) await saveFixtureIdentity(IDENTITY_FIXTURE_LINKS.plain, false);
   plainProbe=await probe();
   // the same content again after a reload, so anything that changes by itself is found now and not by a later release
   await page.reload();await ready();await page.waitForTimeout(800);
@@ -207,6 +249,11 @@ try{
   await page.click('.app-dialog button:has-text("Remove it")');
   await page.waitForFunction(k=>!localStorage.getItem('chatThreads')&&!localStorage.getItem(k),CHARACTERS_KEY,{timeout:20000});   // the vault has the copy and the plain one is gone
   await closeSettings();await page.waitForTimeout(2500);
+  if (identityFixture) {
+    assert(await page.evaluate(key => localStorage.getItem(key), IDENTITY_LINKS_KEY) === null,
+      'vault migration removed the plain copy of the fixture link');
+    await saveFixtureIdentity(IDENTITY_FIXTURE_LINKS.encrypted, true);
+  }
   let vaultProbe=await probe();
   assert(JSON.stringify(vaultProbe.local.chatThreads)===JSON.stringify(plainProbe.local.chatThreads),'the chats read back the same with the vault on');
   assert(JSON.stringify(vaultProbe.docs)===JSON.stringify(plainProbe.docs),'the documents read back the same with the vault on');
@@ -277,6 +324,11 @@ try{
     await closeSettings();
   }
   const vault={storage:await page.evaluate(dumpInPage),expected:await probe(),passphrase:PASSPHRASE};
+  if (identityFixture) {
+    const problems = identityLinkProblems({ plain, vault });
+    assert(!problems.length, 'identity link snapshot witness: ' + problems.join(' | '));
+    assert(outside.length === 0, 'identity snapshot made an unexpected external request');
+  }
 
   const text=JSON.stringify(plain);
   for(const needle of ['Lisbon','Travel','launch notes','pirate','favourite colour','Pirate','Lantern Keeper','asset:lantern-portrait','plc.presentations.v1'])assert(text.toLowerCase().includes(needle.toLowerCase()),'the scenario did not create: '+needle);
@@ -304,6 +356,7 @@ try{
   const app=await page.evaluate(()=>window.APP_BUILD);
   checkBuildIdentity(app,commitFull);   // final check, for every kind of capture
   const scenario='two chats (one with a document), a project, a pinned chat, memory, a preset, a character package added as a preset with its look, personal instructions, an unsent draft'+(hasCharacters?', three authentic producer characters saved through Import character, Review and Save (Pip, Neri with a text file and a picture, Bex with a sound)':'')+'; then the encrypted vault'+(hasCharacters?', locked, unlocked and reloaded':'')
+    +(identityFixture?'; synthetic signed identity through the private capture harness and real plain and encrypted link receipts':'')
     +(privateGguf?'; a locally registered private GGUF manifest':'')
     +(ownerGguf?'; a verified synthetic owner-source v2 registration in the vault':'')
     +(privateBuild||rehearsal?'. A post-release private writer build, unpublished: '+release+' is only the nearest earlier release.':'');

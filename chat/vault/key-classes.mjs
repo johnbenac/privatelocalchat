@@ -9,6 +9,7 @@ export const KEY_CLASSES = Object.freeze({
   "plc.prefs.v1": { store: "local", class: "setting", format: 1 },
   "plc.folders.v1": { store: "local", class: "user", format: 1 },
   "plc.presets.v1": { store: "local", class: "user", format: 1 },
+  "plc.identityLinks.v1": { store: "local", class: "user", format: 1 },
   "plc.presentations.v1": { store: "local", class: "user", format: 1 },
   "plc.encounters.v1": { store: "local", class: "user", format: 1 },
   "plc.privateReplyChoice.v1": { store: "session", class: "transient", format: 1 },

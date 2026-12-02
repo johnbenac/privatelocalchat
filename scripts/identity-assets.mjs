@@ -1,0 +1,56 @@
+// On a configured site, ship the browser import closure of the two exact identity
+// packages. Vendor source, tests and provenance outside this list stay in the repo.
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+
+const clientDir = 'vendor/identity/issuer-client';
+const verifierDir = 'vendor/identity/issuer-verifier';
+const nobleDir = verifierDir + '/profile/vendor/node_modules/@noble';
+const nobleModules = {
+  ciphers: ['_polyval', 'aes', 'utils'],
+  curves: [
+    'abstract/curve', 'abstract/der', 'abstract/edwards', 'abstract/fft',
+    'abstract/frost', 'abstract/hash-to-curve', 'abstract/modular',
+    'abstract/montgomery', 'abstract/oprf', 'abstract/weierstrass',
+    'ed25519', 'nist', 'utils'
+  ],
+  hashes: ['_md', '_u64', 'hkdf', 'hmac', 'sha2', 'sha3', 'utils'],
+  'post-quantum': ['_crystals', 'hybrid', 'ml-dsa', 'ml-kem', 'utils']
+};
+
+export const IDENTITY_MODULES = Object.freeze([
+  clientDir + '/client.mjs',
+  verifierDir + '/issuer.mjs',
+  verifierDir + '/profile/profile.mjs',
+  ...Object.entries(nobleModules).flatMap(([name, modules]) =>
+    modules.map(module => nobleDir + '/' + name + '/' + module + '.js'))
+]);
+
+const identityFiles = [
+  ...IDENTITY_MODULES,
+  ...[clientDir, verifierDir].flatMap(dir => [dir + '/LICENSE', dir + '/NOTICE.md']),
+  ...Object.keys(nobleModules).map(name => nobleDir + '/' + name + '/LICENSE')
+];
+
+export async function buildIdentityAssets(releaseDir, releaseUrl) {
+  const { components } = JSON.parse(await readFile('vendor.lock.json', 'utf8'));
+  const pins = new Map();
+  for (const { path: base, files } of components.filter(entry =>
+    entry.path === clientDir || entry.path === verifierDir)) {
+    for (const [file, digest] of Object.entries(files)) pins.set(base + '/' + file, digest);
+  }
+  for (const file of identityFiles) {
+    const content = await readFile(file);
+    if (createHash('sha256').update(content).digest('hex') !== pins.get(file)) {
+      throw new Error('Identity asset checksum mismatch: ' + file);
+    }
+    const dest = path.join(releaseDir, file);
+    await mkdir(path.dirname(dest), { recursive: true });
+    await writeFile(dest, content);
+  }
+
+  const scope = releaseUrl + '/' + verifierDir + '/';
+  const mappings = { scopes: { [scope]: { '@noble/': releaseUrl + '/' + nobleDir + '/' } } };
+  return '<script type="importmap">' + JSON.stringify(mappings).replace(/</g, '\\u003c') + '</script>';
+}

@@ -1,0 +1,91 @@
+{
+  "format": "cosmoshot/connection-config/0",
+  "providers": [
+    {
+      "id": "service:me/text-host",
+      "label": "Text host",
+      "visibility": "private",
+      "roles": [
+        "compute"
+      ],
+      "endpoints": [
+        {
+          "id": "main",
+          "url": "https://text.example.net/v1"
+        }
+      ]
+    },
+    {
+      "id": "service:me/speech-host",
+      "label": "Speech host",
+      "visibility": "private",
+      "roles": [
+        "compute"
+      ],
+      "endpoints": [
+        {
+          "id": "main",
+          "url": "https://speech.example.net/v1"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "conn:text",
+      "role": "compute",
+      "provider": "service:me/text-host",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/text-generation",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "direct",
+          "endpointId": "main"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": "secret:text-host",
+      "label": "Text",
+      "visibility": "private",
+      "capability": "text",
+      "format": "chat-completions"
+    },
+    {
+      "id": "conn:speech",
+      "role": "compute",
+      "provider": "service:me/speech-host",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/speech-synthesis",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "direct",
+          "endpointId": "main"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": "secret:speech-host",
+      "label": "Speech",
+      "visibility": "private",
+      "capability": "speech",
+      "format": "speech-api"
+    }
+  ],
+  "selected": {
+    "compute:text": [
+      "conn:text",
+      1
+    ],
+    "compute:speech": [
+      "conn:speech",
+      1
+    ]
+  }
+}

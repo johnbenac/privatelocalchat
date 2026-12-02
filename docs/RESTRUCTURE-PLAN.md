@@ -46,6 +46,8 @@ Step 3 depends on step 4 (the transfer glue is mostly the provider settings), so
 - [x] **9. The chat core and the config, token and thread state around it** (2026-11-03, in four slices under `chat/core/`): the page's own furniture (toast, About modal, sidebar, popup menus) in `chat/core/page-chrome.mjs` (`index.html` 3,243 -> 2,998); the messages on screen in `chat/core/messages-view.mjs` (2,998 -> 2,749); sending, streaming and the bubble buttons in `chat/core/sender.mjs` (2,749 -> 2,493); the conversations and the chat's readiness in `chat/core/thread-state.mjs` (2,493 -> 2,262). What is left in the page is boot (`init`), the wiring that creates the modules, the composer and prefs glue, and the event listeners. Each slice gets the same test pass as the others.
 - [x] **10. A conversation with a mind on this computer** (2026-11-22, board T953): the new folder `chat/mind/`, connected only through `window.plcApp` (`createThread`, `selectThread`, `persistThreads`, `renderThreadList`), `plcDialogs.open`, the `thread:selected` event and the shell registry. No new event; no new window global.
 
+- [x] **11. Identity links** (2026-12-01, board T32): link storage and vault transitions use the shared receipt scope. Configured sites include the pure issuer verification flow. The callback and UI remain unwired.
+
 ## Not part of this plan
 
 - A framework, a bundler or TypeScript. The static, no-build shape is a strength.

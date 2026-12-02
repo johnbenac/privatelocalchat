@@ -1,0 +1,32 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "resource:asset/example-portrait",
+    "kind": "inert",
+    "class": "authored-data",
+    "revision": "v1"
+  },
+  "artifacts": [
+    {
+      "role": "primary",
+      "sha256": "10c89824a253b09a55386186c5bc6110578d648c6817856d415a42226da8d410",
+      "bytes": 88231,
+      "mediaType": "image/png"
+    }
+  ],
+  "rights": {
+    "licence": "CC0-1.0"
+  },
+  "locations": [
+    {
+      "kind": "https-url",
+      "value": "https://mirror-b.example.org/assets/portrait.png",
+      "public": true
+    }
+  ],
+  "catalog": {
+    "public": {
+      "title": "Mirror B title differs"
+    }
+  }
+}

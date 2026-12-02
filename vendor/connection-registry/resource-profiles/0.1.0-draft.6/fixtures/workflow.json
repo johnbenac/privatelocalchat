@@ -1,0 +1,48 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "resource:workflow/example-speech",
+    "kind": "inert",
+    "class": "workflow-procedure",
+    "revision": "1.2.0"
+  },
+  "artifacts": [
+    {
+      "role": "primary",
+      "sha256": "65a2d1fc3cdd8da6b65fac943bfb86bd7da79bb4acb0872ea2db4c5cc390dbcd",
+      "bytes": 5120,
+      "mediaType": "application/json"
+    }
+  ],
+  "runtime": {
+    "engine": "cosmogenitor-workflow",
+    "version": "0"
+  },
+  "dependencies": [
+    {
+      "id": "resource:model/example-chat-small",
+      "revision": "q4-r1",
+      "sha256": "987a1839e404389e80a89cb47fd4874d4a2ffaa5faa8223469f55c4b344d9b36",
+      "bytes": 1181116006,
+      "kind": "inert",
+      "need": "required",
+      "name": "models/example-chat-small.gguf"
+    },
+    {
+      "id": "resource:asset/example-portrait",
+      "revision": "v1",
+      "sha256": "10c89824a253b09a55386186c5bc6110578d648c6817856d415a42226da8d410",
+      "bytes": 88231,
+      "kind": "inert",
+      "need": "optional",
+      "name": "images/portrait.png"
+    }
+  ],
+  "requires": [
+    {
+      "profile": "provisional/cap/text-generation",
+      "version": "0",
+      "need": "required"
+    }
+  ]
+}

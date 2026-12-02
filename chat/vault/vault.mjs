@@ -19,6 +19,14 @@ export const SEMANTIC_FORMAT = "plc-vault/2";
 const SUPPORTED_FORMATS = new Set([VAULT_FORMAT, SEMANTIC_FORMAT]);
 export const INDEX_KEY = "meta/encounters.index.v1"; // the engine's one noncontent index (DEK-sealed kv); never a browser storage key
 const ORDER_KEY = "l/chatThreads.order";
+const IDENTITY_LINK_KEY = "l/plc.identityLinks.v1";
+
+function requireIdentityScope(event, scope) {
+  if ((event?.t === "kv.set" || event?.t === "kv.del") &&
+      String(event.k) === IDENTITY_LINK_KEY && scope !== KEY_DEK) {
+    throw new VaultError("identity-link-scope", "Identity links must use the vault key.");
+  }
+}
 export const DEFAULT_ITERATIONS = 600_000;
 export const PAD_BUCKET = 1024;
 
@@ -97,6 +105,7 @@ function applyOwned(state, event, scope) {
  * Unknown events are ignored here (a newer app may write more kinds); the session records that it saw one and refuses to compact it away.
  */
 export function applyEvent(state, event, scope) {
+  requireIdentityScope(event, scope);
   switch (event?.t) {
     case "kv.set": state.kv.set(String(event.k), String(event.v)); break;
     case "kv.del": state.kv.delete(String(event.k)); break;
@@ -248,11 +257,23 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
       if (previous && rec.seq !== previous + 1) { gap = true; damaged.push({ seq: previous + 1, reason: "missing", through: rec.seq - 1 }); }
       previous = rec.seq; lastSeq = Math.max(lastSeq, rec.seq);
       const key = await keyOf(rec.keyId);
-      // A record with no key (its chat or document was deleted, or its key never existed) is expected after a destroy and is NOT reported as damage, but it was NOT read either: whatever event it
-      // carried (any kv event can be appended under any scope) is unknown, so the history is not completely observed. No inference from the scope's name.
-      if (!key) { damaged.push({ seq: rec.seq, reason: "no-key" }); gap = true; continue; }
+      const unseal = async (recordKey, scope) => JSON.parse(dec.decode(unpad(new Uint8Array(
+        await subtle.decrypt({ name: "AES-GCM", iv: fromB64(rec.iv), additionalData: aadFor(rec.seq, scope) }, recordKey, fromB64(rec.data))
+      ))));
+      // Historical owner rows can legitimately outlive an erased key. A row
+      // which still authenticates under the vault key was mislabeled, not erased.
+      if (!key) {
+        gap = true;
+        try {
+          await unseal(dek, KEY_DEK);
+          damaged.push({ seq: rec.seq, reason: "unreadable" });
+        } catch {
+          damaged.push({ seq: rec.seq, reason: "no-key" });
+        }
+        continue;
+      }
       try {
-        const event = JSON.parse(dec.decode(unpad(new Uint8Array(await subtle.decrypt({ name: "AES-GCM", iv: fromB64(rec.iv), additionalData: aadFor(rec.seq, rec.keyId) }, key, fromB64(rec.data))))));
+        const event = await unseal(key, rec.keyId);
         if (!KNOWN_EVENTS.has(event?.t)) unsupported = true;
         if ((event?.t === "owned.put" || event?.t === "owned.del") && header.format !== SEMANTIC_FORMAT) throw ownedInvalid("typed records need the semantic header");
         applyEvent(state, event, rec.keyId);
@@ -346,7 +367,10 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
       api.header = next;
     };
     // writes are strictly ordered: the next seq is taken when the write starts, and applied to the state only once it is stored
-    async function write({ keyId, event }, guard) {
+    async function write({ keyId, event }, guard, beforeAppend) {
+      // A pre-append restriction (such as a signed handoff deadline) is not
+      // a lifecycle guard and is never consulted after a durable commit.
+      const appendGuard = beforeAppend ? () => authorized(guard) && authorized(beforeAppend) : guard;
       if (locked) throw new VaultError("locked", "The vault is locked.");
       requireAdmission();
       const at = ++seq;
@@ -355,9 +379,9 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
         record = await seal(keyId, event, at);
         // The crypto above is awaited: the page may have locked or swapped its session meanwhile. This is the actual append boundary, so check HERE (not only before the crypto, not only after
         // the append): a stale write is never handed to the adapter, and the adapter checks the same guard again after ITS own waits (chat/vault/vault-db.mjs).
-        appending = true; if (!authorized(guard)) throw new VaultError("session-changed", "The vault was locked or replaced while this was waiting, so it was not written.");
+        appending = true; if (!authorized(appendGuard)) throw new VaultError("session-changed", "The vault was locked or replaced while this was waiting, so it was not written.");
         if (locked) throw new VaultError("locked", "The vault is locked.");
-        await (guard === undefined || guard === null ? adapter.append(record) : adapter.append(record, { guard }));
+        await (appendGuard === undefined || appendGuard === null ? adapter.append(record) : adapter.append(record, { guard: appendGuard }));
       } catch (error) {
         // Only a failure that PROVES nothing was stored may give the seq back: a failure before the adapter was called, or an adapter refusal with a known abort code. An unknown completion (a lost
         // reply, a timeout) may have stored the record: the seq stays used and nothing more is written until reconcileChatProjection has replayed the stored state under a live guard.
@@ -377,7 +401,7 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
       if (!KNOWN_EVENTS.has(event?.t)) sawUnsupported = true; // durable, even when the session is locked or obsolete: compaction must not drop it
       if (!locked && !authorized(guard)) { needsReconcile = true; authorityLost = true; } // durable but not in memory: nothing more is written until a verified replay
       if (locked || !authorized(guard)) return at; // durable
-      applyEvent(state, event);
+      applyEvent(state, event, keyId);
       return at;
     }
     const enqueue = (fn) => { const run = tail.then(fn); tail = run.catch(() => {}); return run; };
@@ -626,8 +650,10 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
        * Append events (each { scope, event }); scope is "dek", or a key id that is created on first use. Resolves when stored.
        * options.guard (optional, () => true to proceed) is the lifecycle check of a multi-step action: it is asked when each record is actually about to be appended (after its crypto) and the
        * write fails with code "session-changed" without being stored when it does not return exactly true.
+       * options.beforeAppend adds a restriction only until the adapter places the
+       * request. Publication of an already durable record still uses only guard.
        */
-      append: (items, options) => { const guard = options?.guard; return enqueue(async () => { const list = [].concat(items); for (const item of list) checkGeneric(item.event); requireAdmission(); let last = seq; for (const item of list) { await ensureKey(item.scope, guard); last = await write({ keyId: item.scope, event: item.event }, guard); } return last; }); },
+      append: (items, options) => { const { guard, beforeAppend } = options ?? {}; return enqueue(async () => { const list = [].concat(items); for (const item of list) { checkGeneric(item.event); requireIdentityScope(item.event, item.scope); } requireAdmission(); let last = seq; for (const item of list) { await ensureKey(item.scope, guard); last = await write({ keyId: item.scope, event: item.event }, guard, beforeAppend); } return last; }); },
       setKv: (k, v, options) => api.append({ scope: KEY_DEK, event: { t: "kv.set", k, v } }, options),
       delKv: (k, options) => api.append({ scope: KEY_DEK, event: { t: "kv.del", k } }, options),
       putThread: (id, thread, options) => api.append({ scope: chatKeyId(id), event: { t: "thread.put", id, thread } }, options),
@@ -670,6 +696,7 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
         // a chat and compacted since) would otherwise bring the deleted chat, its key and its typed records back. The stored vault is read now and must equal this session's state and last seq;
         // the new records then start right after that stored last seq, so a writer that slips in between this read and the replace collides on the exclusive add (a known abort) and nothing is replaced.
         { let stored; try { stored = await readSnapshot(); } catch { throw new VaultError("busy", "The stored vault could not be read consistently, so nothing was compacted."); }
+          if (damagedOf(stored).length) throw new VaultError("vault-replay-incomplete", "Some saved records could not be read, so the vault was not compacted.");
           if (stored.lastSeq !== seq || canonState(stored.state) !== canonState(state)) throw new VaultError("stale-session", "The stored vault is not what this session holds (another session changed it), so nothing was compacted. Unlock again."); }
         const before = seq, add = [];
         try {

@@ -128,6 +128,54 @@ export function mismatch(expected,actual,at='$'){
   return null;
 }
 
+export const IDENTITY_LINKS_KEY = 'plc.identityLinks.v1';
+export const IDENTITY_FIXTURE_LINKS = Object.freeze({
+  plain: 'fixture-identity-plain',
+  encrypted: 'fixture-identity-encrypted',
+});
+
+/** Check the actual persisted and reopened content, beyond classified-key metadata. */
+export function identityLinkProblems({ plain, vault } = {}) {
+  const errors = [];
+  const key = IDENTITY_LINKS_KEY;
+  const raw = plain?.storage?.local?.[key];
+  const before = plain?.expected?.local?.[key];
+  const after = vault?.expected?.local?.[key];
+  const stable = plain?.storage?.idb?.['plc-connections-coord']?.stores?.state?.records
+    ?.find(row => row.key === 'main')?.value;
+  function linkMatches(link, subject) {
+    return link?.id === 'link-' + subject && link.issuer === 'fixture'
+      && link.subject === subject && link.via === 'handoff'
+      && Number.isSafeInteger(link.linkedAt) && link.linkedAt >= 0
+      && Object.keys(link).length === 5;
+  }
+  if (before?.format !== 1 || before.links?.length !== 1
+      || !linkMatches(before.links[0], IDENTITY_FIXTURE_LINKS.plain)) {
+    errors.push('the plain projection must hold the synthetic plain link');
+  }
+  if (typeof raw !== 'string' || JSON.stringify(parse(raw)) !== JSON.stringify(before)) {
+    errors.push('the plain storage and its projection must match');
+  }
+  if (typeof raw !== 'string' || stable?.state !== 'stable'
+      || stable.keys?.[key] !== createHash('sha256').update(raw).digest('hex')) {
+    errors.push('the coordination record must acknowledge the plain storage exactly');
+  }
+  if (after?.format !== 1 || after.links?.length !== 2
+      || !before?.links?.[0] || JSON.stringify(after.links[0]) !== JSON.stringify(before.links[0])
+      || !linkMatches(after.links[1], IDENTITY_FIXTURE_LINKS.encrypted)) {
+    errors.push('the unlocked vault projection must hold the migrated and encrypted-writer links');
+  }
+  const encrypted = vault?.storage;
+  if (!encrypted?.idb?.['plc-vault'] || !encrypted?.local?.['plc.vault.v1']) {
+    errors.push('the fixture must contain the encrypted vault and its protection marker');
+  }
+  if (Object.hasOwn(encrypted?.local || {}, key) || Object.hasOwn(encrypted?.session || {}, key)
+      || Object.values(IDENTITY_FIXTURE_LINKS).some(subject => JSON.stringify(encrypted || {}).includes(subject))) {
+    errors.push('the encrypted browser storage must not expose either identity link');
+  }
+  return errors;
+}
+
 // ---- the rich character store: what a snapshot must hold to count as written by a build that writes plc.characters.v1 -----------------------------------------------------------
 // Metadata that merely lists the key proves nothing (the capture's meta lists every classified key). A snapshot counts only if the real app's saved characters are in it, whole, and
 // the vault copy of the same person holds them with nothing readable at rest. The same function judges a capture before it is written and the committed fixtures afterwards.

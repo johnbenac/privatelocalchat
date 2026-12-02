@@ -13,12 +13,16 @@ import { createIndexedDbAdapter } from "./vault-db.mjs";
 import { createCompactionScheduler } from "./compaction-scheduler.mjs";
 import { REGISTRY_KEY, parseRegistry, findNewer, stampedRegistry } from "./data-formats.mjs";
 
+export const VAULT_WRITER_LOCK = "plc-vault-writer";
 export const VAULT_MARKER = "plc.vault.v1"; // plain: "1" or JSON { autoMinutes }. Lets the page paint the locked state before IndexedDB answers.
 const SOURCE_TOKENS = "meta/modelSourceTokens.v1";
 const THREADS = "chatThreads", THREAD_ORDER = "l/chatThreads.order", REMEMBER = "meta/rememberKeys";
 /** chatConfig holds the current API key too; when keys are not remembered the stored copy has it blanked (this visit keeps the full copy in memory). */
 const withoutToken = (json) => { try { const c = JSON.parse(json); if (c && typeof c === "object" && "token" in c) c.token = ""; return JSON.stringify(c); } catch { return json; } };
 const ns = (kind, key) => (kind === "local" ? "l/" : "s/") + key;
+const IDENTITY_LINKS = "plc.identityLinks.v1";
+const IDENTITY_SLOT = "k:" + ns("local", IDENTITY_LINKS);
+const IDENTITY_RECEIPT = Symbol("identity receipt authority");
 
 /** A Storage stand-in that only lives in memory (tests, and the keys that must not be remembered). */
 export function memoryStorage(initial = {}) {
@@ -66,7 +70,7 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
   const refuseTyped = (key) => { const why = session?.typedHold; if (!why) return false; try { onHeldWrite(key, "typed-encounters"); } catch { /* a listener must not stop the page */ } return true; };
   // The legacy encounter ledger is never admitted by this storage (LEGACY_HOLD): refused before the mirror or the queue, preserved wherever it is.
   const refuseLegacy = (key) => { if (!LEGACY_HOLD.includes(key)) return false; try { onHeldWrite(key, "legacy-encounters"); } catch { /* a listener must not stop the page */ } return true; };
-  let dirty = new Map(), running = null, writes = 0, failures = 0;
+  let dirty = new Map(), running = null, runningIdentity = false, writes = 0, failures = 0;
 
   // ---- writing: latest value per key, one batch in flight ----
   function schedule(slot, job) {
@@ -77,8 +81,9 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
     if (running) return;
     running = (async () => {
       while (dirty.size) {
-        const batch = [...dirty.values()]; dirty = new Map();
+        const batch = [...dirty.values()]; runningIdentity = dirty.has(IDENTITY_SLOT); dirty = new Map();
         for (const job of batch) { try { await job(); writes++; } catch (error) { failures++; try { onWriteError(error); } catch { /* the listener must not stop the queue */ } } }
+        runningIdentity = false;
         try { channel?.postMessage({ seq: session?.lastSeq }); } catch { /* the other tabs just do not hear about it */ }
       }
     })().finally(() => { running = null; if (dirty.size) pump(); });
@@ -236,6 +241,7 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
       setItem(key, value) {
         key = String(key); value = String(value);
         if (refuse(key) || (vaulted(key) && refuseHeld(key))) return;
+        if (kind === "local" && key === IDENTITY_LINKS && vaultProtected()) return; // protected identity links use confirmed receipts
         if (!vaulted(key)) return real.setItem(key, value);
         if (key === THREADS) { if (refuseTyped(key)) return; setThreads(value); onChange(key); return; }
         if (refuseLegacy(key)) return;
@@ -246,6 +252,7 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
       removeItem(key) {
         key = String(key);
         if (refuse(key) || (vaulted(key) && refuseHeld(key))) return;
+        if (kind === "local" && key === IDENTITY_LINKS && vaultProtected()) return; // protected identity links use confirmed receipts
         if (!vaulted(key)) return real.removeItem(key);
         if (key === THREADS) { if (refuseTyped(key)) return; setThreads("[]"); onChange(key); return; }
         if (refuseLegacy(key)) return;
@@ -300,15 +307,33 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
   }
   function detach() { try { onDetach(); } catch { /* a listener must not stop the page */ } epoch++; exclusive = false; lease = null; session = null; docsBackend = null; _adapter = null; held.clear(); heldValue.clear(); recovery = null; mirror.local.clear(); mirror.session.clear(); threadsById.clear(); threadJson.clear(); order = []; threadsCache = null; memoryOnly.clear(); offProof = null; }
 
+  const identityMirror = () => mirror.local.get(IDENTITY_LINKS) ?? null;
+  function vaultProtected() {
+    try { return Boolean(session || realLocal.getItem(VAULT_MARKER)); }
+    catch { return true; }
+  }
+  function checkIdentityAuthority(fence, claimedLease, adapter) {
+    if (!session || fence.session !== session || fence.epoch !== epoch || session.locked) {
+      throw new VaultError("session-changed", "The vault session changed.");
+    }
+    if (claimedLease !== lease || !exclusive || readOnly || !lease?.owned || !lease?.supported) {
+      throw new VaultError("no-exclusive", "Identity link storage needs the current vault writer lease.");
+    }
+    if (_adapter && _adapter !== adapter) throw new VaultError("adapter-changed", "The vault storage changed.");
+    if (blocked.has(IDENTITY_LINKS) || held.has(IDENTITY_LINKS)) {
+      throw new VaultError("identity-link-held", "Saved identity links need a writable, recognized format.");
+    }
+    if (dirty.has(IDENTITY_SLOT) || runningIdentity) {
+      throw new VaultError("busy", "An identity link update is still being stored.");
+    }
+  }
+
   return {
     local, session: sessionStore, attach, detach, flush, withChatProjection,
     get active() { return Boolean(session); },
     /** True only while the plain ledger written for turning off (T542) still matches exactly this typed state: same session, the typed index record unchanged, the raw text unchanged. */
     get typedOffReady() { return offReady(); },
-    get protected() {
-      try { return Boolean(session || realLocal.getItem(VAULT_MARKER)); }
-      catch { return true; }
-    },
+    get protected() { return vaultProtected(); },
     /** Keys whose data a newer version wrote: reads still work, writes and removals are refused. */
     setBlocked(keys) { blocked.clear(); for (const k of keys || []) blocked.add(String(k)); },
     get blocked() { return [...blocked].sort(); },
@@ -341,6 +366,56 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
       entry.promise = (async () => run({ session, epoch }))().finally(() => { if (inFlight === entry) inFlight = null; });
       inFlight = entry;
       return entry.promise;
+    },
+    withIdentityLinkWrite({ guard }, run) {
+      const store = this;
+      return store.transition("identity-link", async fence => {
+        const claimedLease = lease, adapter = _adapter;
+        let open = true;
+        function check() {
+          if (!open) throw new VaultError("authority", "The identity link scope has ended.");
+          checkIdentityAuthority(fence, claimedLease, adapter);
+          if (_adapter !== adapter || (guard && guard() !== true)) {
+            throw new VaultError("authority", "The identity link operation is no longer authorized.");
+          }
+        }
+        check();
+        const mode = createWriteMode(store, {
+          feature: "plc-connections", [IDENTITY_RECEIPT]: true,
+          guard: () => { check(); return true; }
+        });
+        const identityMode = {
+          async readDurable() {
+            check();
+            const stored = await mode.readDurable([IDENTITY_LINKS]);
+            check();
+            if (stored[IDENTITY_LINKS] !== identityMirror()) {
+              throw new VaultError("identity-link-unreconciled", "Reopen the vault to read the stored identity links.");
+            }
+            return stored;
+          },
+          async putKV(key, expected, next, { beforeCommit } = {}) {
+            if (key !== IDENTITY_LINKS || typeof next !== "string") {
+              throw new VaultError("authority", "This write is limited to the saved identity link document.");
+            }
+            check();
+            const receipt = await mode.putKV(key, expected, next, { beforeCommit });
+            if (receipt.status === RECEIPT.COMMITTED && receipt.observed === next) {
+              check();
+              mirror.local.set(key, receipt.observed);
+              try { onChange(key); } catch { /* the receipt is already durable */ }
+            }
+            return receipt;
+          }
+        };
+        try { return await run(identityMode); }
+        finally { open = false; }
+      });
+    },
+    identityLinksForDisable(fence, claimedLease, adapter) {
+      if (inFlight?.kind !== "disable") throw new VaultError("authority", "Identity links need the active disable fence.");
+      checkIdentityAuthority(fence, claimedLease, adapter);
+      return identityMirror();
     },
     get vaultSession() { return session; },
     get docsBackend() { return docsBackend; },
@@ -421,7 +496,7 @@ export const compaction = compactor = createCompactionScheduler({
  * Only one tab may write to the vault. The first tab holds a Web Lock for as long as it lives; another tab gets { writer: false } and reads only.
  * Without Web Locks the vault is still safe (two writers cannot both store the same seq: the second is refused), so { writer: true, supported: false } is returned.
  */
-export function claimWriter({ locks = globalThis.navigator?.locks, name = "plc-vault-writer" } = {}) {
+export function claimWriter({ locks = globalThis.navigator?.locks, name = VAULT_WRITER_LOCK } = {}) {
   if (!locks?.request) return Promise.resolve({ writer: true, supported: false, owned: false, release: async () => false, stopWaiting() {}, waitUntilFree: () => new Promise(() => {}) }); // no Web Locks: never exclusive, nothing to release
   return new Promise((resolve) => {
     let request;
@@ -661,9 +736,17 @@ export async function reconcileRaw({ session, adapter, realLocal, writer, exclus
  * status: equal (verified copy) | conflict | sole | stale (sole, but legacy, recovered-before or named by the stored history: deleted from the vault, or old) | unreadable | blocked.
  * `damaged` on the array is the number of unreadable stored records: while it is above 0 nothing is called equal-and-removable (see removeVerifiedPlaintext).
  */
-export async function inspectPlaintext({ session, adapter, realLocal, realSession }) {
+export async function inspectPlaintext({ session, adapter, realLocal, realSession, expectedIdentityLinks, identityAdapter = adapter }) {
   await session.flush();
   const stored = await readbackState({ adapter, session });
+  if (expectedIdentityLinks !== undefined) {
+    const matches = state => !state.damaged.length &&
+      (state.kv.get(ns("local", IDENTITY_LINKS)) ?? null) === expectedIdentityLinks;
+    if (!matches(stored) ||
+        (identityAdapter !== adapter && !matches(await readbackState({ adapter: identityAdapter, session })))) {
+      throw new VaultError("identity-link-unreconciled", "The stored identity links could not be confirmed. Reopen the vault before turning encryption off.");
+    }
+  }
   const rememberKeys = stored.kv.get(REMEMBER) !== "0", marker = recoveredMarker(stored.kv);
   let blocked = [];
   try { const keys = []; for (let i = 0; i < realLocal.length; i++) keys.push(realLocal.key(i)); blocked = findNewer({ registry: parseRegistry(realLocal.getItem(REGISTRY_KEY)), storedKeys: keys }).blocked; } catch { /* nothing to compare */ }
@@ -801,6 +884,9 @@ export function plaintextRemains(realLocal, realSession) {
  * VaultError("conflict") with the keys, and nothing is written. `blocked` keys (newer format) are never overwritten.
  */
 export function restorePlaintext(snapshot, realLocal, realSession, { allow = {}, blocked = [] } = {}) {
+  if (Object.hasOwn(snapshot.local, IDENTITY_LINKS) && blocked.includes(IDENTITY_LINKS)) {
+    throw new VaultError("identity-link-held", "This version cannot restore newer identity links.");
+  }
   const real = { local: realLocal, session: realSession }, clashes = [];
   for (const kind of ["local", "session"]) for (const [k, v] of Object.entries(snapshot[kind])) {
     const now = rawGet(real[kind], k);
@@ -811,13 +897,16 @@ export function restorePlaintext(snapshot, realLocal, realSession, { allow = {},
   if (clashes.length) throw new VaultError("conflict", "Some unencrypted values changed or differ from the encrypted ones (" + clashes.join(", ") + "), so nothing was written back and encryption was not turned off.", { keys: clashes });
   for (const [k, v] of Object.entries(snapshot.local)) realLocal.setItem(k, v);
   for (const [k, v] of Object.entries(snapshot.session)) realSession.setItem(k, v);
+  if (Object.hasOwn(snapshot.local, IDENTITY_LINKS) && realLocal.getItem(IDENTITY_LINKS) !== snapshot.local[IDENTITY_LINKS]) {
+    throw new VaultError("identity-link-restore-unconfirmed", "The unencrypted identity link copy could not be confirmed. Encryption stays on.");
+  }
 }
 
 /** Erase everything this app saved in the browser (the person forgot the passphrase, or chose to start over). Downloaded models are kept. */
 export async function eraseEverything({ realLocal = safeStorage("localStorage"), realSession = safeStorage("sessionStorage") } = {}) {
   try { realLocal?.clear(); realSession?.clear(); } catch { /* best effort */ }
   const drop = (name) => new Promise((resolve) => { try { const q = globalThis.indexedDB.deleteDatabase(name); q.onsuccess = q.onerror = q.onblocked = () => resolve(); } catch { resolve(); } });
-  await Promise.all([drop("plc-vault"), drop("plc-docs"), drop("plc-characters-coord"), drop("plc-encounters-coord"), drop("plc-presets-coord"), drop("plc-feeds-coord")]);
+  await Promise.all([drop("plc-vault"), drop("plc-docs"), drop("plc-characters-coord"), drop("plc-encounters-coord"), drop("plc-presets-coord"), drop("plc-feeds-coord"), drop("plc-connections-coord")]);
 }
 
 // ---- encrypted receipt core (A1 bounded scope) --------------------------------------------------------------------------------------------------------------------------------
@@ -841,7 +930,7 @@ export { RECEIPT };
  *
  * Plain authority limit: without a vault session, this mode refuses capability (plain localStorage read is not authority for durability).
  */
-export function createWriteMode(store, { feature, guard } = {}) {
+export function createWriteMode(store, { feature, guard, [IDENTITY_RECEIPT]: identityReceipt } = {}) {
    if (!store || !store.attach) {
      throw new VaultError("no-store", "createWriteMode requires a valid app storage instance.");
    }
@@ -919,6 +1008,9 @@ export function createWriteMode(store, { feature, guard } = {}) {
     assertAuthority(key, write);
     const state = await readbackState({ adapter: captured.adapter, session });
     assertAuthority(key, write);
+    if (identityReceipt && state.damaged.length) {
+      throw new VaultError("identity-link-unreconciled", "The vault has unreadable data.");
+    }
     return state;
   }
 
@@ -949,7 +1041,7 @@ export function createWriteMode(store, { feature, guard } = {}) {
    *   status: "committed" | "not-written" | "unknown"
    *   observed: the value read back from storage, or null
    */
-  async function putKV(key, expectedRaw, nextRaw, { operationId } = {}) {
+  async function putKV(key, expectedRaw, nextRaw, { operationId, beforeCommit } = {}) {
     key = String(key);
     checkSession();
     if (!checkGuard()) throw new VaultError("authority", "Guard rejected: not authorized to write.");
@@ -961,6 +1053,10 @@ export function createWriteMode(store, { feature, guard } = {}) {
 
     // Check exclusive lease: supported+owned Web Lock is required for encrypted writes
     if (!store.exclusive) throw new VaultError("no-exclusive", "This write requires an exclusive lease (supported+owned Web Lock).");
+
+    if (key === IDENTITY_LINKS && identityReceipt !== true) {
+      throw new VaultError("authority", "Identity links need their receipt and mirror scope.");
+    }
 
     // Check if the key is vaulted
     if (!isVaulted(key)) throw new VaultError("not-vaulted", "Key is not vaulted: " + key);
@@ -1014,15 +1110,31 @@ export function createWriteMode(store, { feature, guard } = {}) {
     // This ensures a stale action (detached session, changed epoch) refuses at the actual append.
     const liveGuard = () => { try { return lostAuthority(key, true) === null; } catch { return false; } };
 
+    // Deadline loss is an authorization refusal only before an identity
+    // append. It must not invalidate a durable receipt or block the mirror.
+    let expired = false;
+    const beforeAppend = identityReceipt && beforeCommit ? () => {
+      if (!expired) {
+        try { expired = beforeCommit() !== true; } catch { expired = true; }
+      }
+      return !expired;
+    } : undefined;
+    if (beforeAppend && !beforeAppend()) {
+      return { status: RECEIPT.NOT_WRITTEN, key, operationId, seq: 0, observed: actualCurrent, reason: "handoff-expired" };
+    }
+
     // Perform the write
     let seq;
     try {
       if (nextRaw === null) {
         seq = await session.delKv(nsKey, { guard: liveGuard });
       } else {
-        seq = await session.setKv(nsKey, nextRaw, { guard: liveGuard });
+        seq = await session.setKv(nsKey, nextRaw, { guard: liveGuard, beforeAppend });
       }
     } catch (error) {
+      if (expired && error?.code === "session-changed") {
+        return { status: RECEIPT.NOT_WRITTEN, key, operationId, seq: 0, observed: actualCurrent, reason: "handoff-expired" };
+      }
       if (error?.code === "session-changed") {
         return { status: RECEIPT.UNKNOWN, key, operationId, seq: 0, observed: null, reason: "session-changed" };
       }
@@ -1039,6 +1151,9 @@ export function createWriteMode(store, { feature, guard } = {}) {
     // Verify: fresh readback using the captured adapter
     try {
       const state = await readbackState({ adapter: captured.adapter, session });
+      if (identityReceipt && state.damaged.length) {
+        throw new VaultError("identity-link-unreconciled", "The vault has unreadable data.");
+      }
       const readback = state.kv.has(nsKey) ? state.kv.get(nsKey) : null;
       const gone = afterLoss(readback); if (gone) return gone;
       if (readback === nextRaw) {

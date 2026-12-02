@@ -22,8 +22,14 @@ const ONLY = process.env.PLC_LEASE_ONLY ? process.env.PLC_LEASE_ONLY.split(',') 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/') { res.setHeader('content-type', 'text/html'); res.end('<!doctype html><title>vault lease</title>'); return; }
-  if (!url.pathname.startsWith('/chat/vault/') || !url.pathname.endsWith('.mjs') || url.pathname.includes('..')) { res.statusCode = 404; res.end(); return; }
-  try { res.setHeader('content-type', 'text/javascript'); res.end(fs.readFileSync(path.join(VAULT_DIR, url.pathname.slice('/chat/vault/'.length)))); } catch { res.statusCode = 404; res.end(); }
+  let file;
+  if (url.pathname.startsWith('/chat/vault/') && url.pathname.endsWith('.mjs') && !url.pathname.includes('..')) {
+    file = path.join(VAULT_DIR, url.pathname.slice('/chat/vault/'.length));
+  } else if (['/chat/connections/link-store.mjs', '/chat/encounters/coordination.mjs'].includes(url.pathname)) {
+    file = path.join(ROOT, url.pathname.slice(1));
+  }
+  if (!file) { res.statusCode = 404; res.end(); return; }
+  try { res.setHeader('content-type', 'text/javascript'); res.end(fs.readFileSync(file)); } catch { res.statusCode = 404; res.end(); }
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const origin = 'http://127.0.0.1:' + server.address().port;

@@ -1,0 +1,38 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "resource:feed/sonalon-discovery-v1",
+    "kind": "inert",
+    "class": "derived-data",
+    "revision": "published-20261116T183429Z",
+    "label": "Sonalon discovery v1 feed (real)"
+  },
+  "artifacts": [
+    {
+      "role": "primary",
+      "sha256": "2512cb32a89cdc158650f72b03365c5af93e347882ca0a3b6d45d1812c326e93",
+      "bytes": 8029,
+      "mediaType": "application/json",
+      "name": "sonalon-discovery-v1.json"
+    }
+  ],
+  "crosswalk": [
+    {
+      "system": "t437",
+      "ref": "discovery/v1/sonalon/resident and discovery/v1/sonalon/residence listings",
+      "correspondence": "partial",
+      "note": "point-in-time copy in snapshots/; the live URL may serve newer bytes; v1 listing ids are project-scoped listing ids, not logical resource ids"
+    }
+  ],
+  "locations": [
+    {
+      "kind": "https-url",
+      "value": "https://sonalon.com/discovery/v1.json",
+      "public": true,
+      "artifact": "2512cb32a89cdc158650f72b03365c5af93e347882ca0a3b6d45d1812c326e93"
+    }
+  ],
+  "rights": {
+    "attribution": "Sonalon"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "resource:authored/ferry-clerk",
+    "kind": "inert",
+    "class": "authored-data",
+    "revision": "r1",
+    "label": "Ferry clerk preset, revision r1 (real, Cosmogenitor)"
+  },
+  "artifacts": [
+    {
+      "role": "primary",
+      "sha256": "6bed54ba251c907e84fbc245c9314bb0d00ee70a04255eb450d1f952520943f6",
+      "bytes": 574,
+      "mediaType": "application/json",
+      "name": "ferry-clerk-r1.json"
+    }
+  ],
+  "crosswalk": [
+    {
+      "system": "t452",
+      "ref": "preset-candidate resource entry for ferry-clerk r1",
+      "correspondence": "partial",
+      "note": "digest and size exact; logical id absent in format 2; immutable CDN revision path, single url"
+    }
+  ],
+  "locations": [
+    {
+      "kind": "https-url",
+      "value": "https://cdn.aiofourown.com/cosmogenitor/data/ferry-clerk/r1/ferry-clerk.json",
+      "public": true,
+      "artifact": "6bed54ba251c907e84fbc245c9314bb0d00ee70a04255eb450d1f952520943f6"
+    }
+  ],
+  "rights": {
+    "licence": "AGPL-3.0-only",
+    "attribution": "Cosmogenitor"
+  }
+}

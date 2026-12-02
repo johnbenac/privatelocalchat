@@ -61,7 +61,7 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
   lockForgot.addEventListener('click', async () => {
     const sure = await confirmDialog('Erase and start over?', 'There is no way to recover a forgotten passphrase. You can erase this app’s saved chats, documents, memory and settings in this browser and remove the lock. Downloaded models are kept. If you have a backup you can restore it afterwards.', 'Erase everything', { danger: true });
     if (!sure) return;
-    try { localStorage.clear(); sessionStorage.clear(); for (const name of ['plc-docs', 'plc-characters-coord', 'plc-encounters-coord', 'plc-presets-coord', 'plc-feeds-coord']) await new Promise(r => { const q = indexedDB.deleteDatabase(name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); /* the coordination records name the digests of storage that is now gone */ } catch { /* best effort */ }
+    try { localStorage.clear(); sessionStorage.clear(); for (const name of ['plc-docs', 'plc-characters-coord', 'plc-encounters-coord', 'plc-presets-coord', 'plc-feeds-coord', 'plc-connections-coord']) await new Promise(r => { const q = indexedDB.deleteDatabase(name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); /* the coordination records name the digests of storage that is now gone */ } catch { /* best effort */ }
     location.reload();
   });
   function armIdle() {

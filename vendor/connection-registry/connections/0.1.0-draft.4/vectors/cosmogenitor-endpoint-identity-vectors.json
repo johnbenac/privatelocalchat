@@ -1,0 +1,327 @@
+{
+ "format": "cosmogenitor/endpoint-identity-vectors/1",
+ "source": "site/src/vendor/authored-profiles/src/core/providers.mjs endpointIdentity at origin/main 8590fa80",
+ "note": "result is what OUR controller does; accept gives the identity string it returns",
+ "vectors": [
+  {
+   "id": "query-name:key",
+   "input": "https://host.example/v1?key=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:api_key",
+   "input": "https://host.example/v1?api_key=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:api-key",
+   "input": "https://host.example/v1?api-key=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:apikey",
+   "input": "https://host.example/v1?apikey=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:access_token",
+   "input": "https://host.example/v1?access_token=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:access-token",
+   "input": "https://host.example/v1?access-token=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:access_key",
+   "input": "https://host.example/v1?access_key=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:access-key",
+   "input": "https://host.example/v1?access-key=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:refresh_token",
+   "input": "https://host.example/v1?refresh_token=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:id_token",
+   "input": "https://host.example/v1?id_token=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:token",
+   "input": "https://host.example/v1?token=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:jwt",
+   "input": "https://host.example/v1?jwt=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:password",
+   "input": "https://host.example/v1?password=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:secret",
+   "input": "https://host.example/v1?secret=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:authorization",
+   "input": "https://host.example/v1?authorization=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:auth",
+   "input": "https://host.example/v1?auth=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:signature",
+   "input": "https://host.example/v1?signature=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:sig",
+   "input": "https://host.example/v1?sig=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:x-amz-credential",
+   "input": "https://host.example/v1?x-amz-credential=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:X-Amz-Signature",
+   "input": "https://host.example/v1?X-Amz-Signature=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:x-goog-signature",
+   "input": "https://host.example/v1?x-goog-signature=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:code",
+   "input": "https://host.example/v1?code=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?code=1"
+  },
+  {
+   "id": "query-name:session",
+   "input": "https://host.example/v1?session=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?session=1"
+  },
+  {
+   "id": "query-name:sessionid",
+   "input": "https://host.example/v1?sessionid=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?sessionid=1"
+  },
+  {
+   "id": "query-name:sas",
+   "input": "https://host.example/v1?sas=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?sas=1"
+  },
+  {
+   "id": "query-name:credential",
+   "input": "https://host.example/v1?credential=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?credential=1"
+  },
+  {
+   "id": "query-name:passwd",
+   "input": "https://host.example/v1?passwd=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?passwd=1"
+  },
+  {
+   "id": "query-name:key_id",
+   "input": "https://host.example/v1?key_id=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?key_id=1"
+  },
+  {
+   "id": "query-name:primary_key",
+   "input": "https://host.example/v1?primary_key=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?primary_key=1"
+  },
+  {
+   "id": "query-name:sas_url",
+   "input": "https://host.example/v1?sas_url=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?sas_url=1"
+  },
+  {
+   "id": "query-name:auth_mode",
+   "input": "https://host.example/v1?auth_mode=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?auth_mode=1"
+  },
+  {
+   "id": "query-name:tenant",
+   "input": "https://host.example/v1?tenant=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?tenant=1"
+  },
+  {
+   "id": "query-name:api-version",
+   "input": "https://host.example/v1?api-version=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?api-version=1"
+  },
+  {
+   "id": "query-name:api_version",
+   "input": "https://host.example/v1?api_version=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?api_version=1"
+  },
+  {
+   "id": "query-name:monkey",
+   "input": "https://host.example/v1?monkey=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?monkey=1"
+  },
+  {
+   "id": "query-name:author",
+   "input": "https://host.example/v1?author=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?author=1"
+  },
+  {
+   "id": "query-name:bearer",
+   "input": "https://host.example/v1?bearer=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?bearer=1"
+  },
+  {
+   "id": "query-name:Token",
+   "input": "https://host.example/v1?Token=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:KEY",
+   "input": "https://host.example/v1?KEY=1",
+   "result": "refuse"
+  },
+  {
+   "id": "query-name:Api_Key",
+   "input": "https://host.example/v1?Api_Key=1",
+   "result": "refuse"
+  },
+  {
+   "id": "url:https://host.example/v1",
+   "input": "https://host.example/v1",
+   "result": "accept",
+   "identity": "https://host.example/v1"
+  },
+  {
+   "id": "url:https://host.example",
+   "input": "https://host.example",
+   "result": "accept",
+   "identity": "https://host.example/"
+  },
+  {
+   "id": "url:https://HOST.example:443/v1/",
+   "input": "https://HOST.example:443/v1/",
+   "result": "accept",
+   "identity": "https://host.example/v1/"
+  },
+  {
+   "id": "url:https://host.example:8443/a/../b",
+   "input": "https://host.example:8443/a/../b",
+   "result": "accept",
+   "identity": "https://host.example:8443/b"
+  },
+  {
+   "id": "url:http://127.0.0.1:8080/v1",
+   "input": "http://127.0.0.1:8080/v1",
+   "result": "accept",
+   "identity": "http://127.0.0.1:8080/v1"
+  },
+  {
+   "id": "url:http://localhost:11434/v1",
+   "input": "http://localhost:11434/v1",
+   "result": "accept",
+   "identity": "http://localhost:11434/v1"
+  },
+  {
+   "id": "url:http://192.168.1.5/v1",
+   "input": "http://192.168.1.5/v1",
+   "result": "accept",
+   "identity": "http://192.168.1.5/v1"
+  },
+  {
+   "id": "url:http://example.org/v1",
+   "input": "http://example.org/v1",
+   "result": "accept",
+   "identity": "http://example.org/v1"
+  },
+  {
+   "id": "url:ftp://host.example/",
+   "input": "ftp://host.example/",
+   "result": "refuse"
+  },
+  {
+   "id": "url:https://user:pw@host.example/",
+   "input": "https://user:pw@host.example/",
+   "result": "refuse"
+  },
+  {
+   "id": "url:https://host.example/v1#frag",
+   "input": "https://host.example/v1#frag",
+   "result": "refuse"
+  },
+  {
+   "id": "url:https://host.example/v1?b=2&a=1",
+   "input": "https://host.example/v1?b=2&a=1",
+   "result": "accept",
+   "identity": "https://host.example/v1?b=2&a=1"
+  },
+  {
+   "id": "url:https://host.example/v1?a=1&b=2",
+   "input": "https://host.example/v1?a=1&b=2",
+   "result": "accept",
+   "identity": "https://host.example/v1?a=1&b=2"
+  },
+  {
+   "id": "url:https://host.example/v1%2fv2",
+   "input": "https://host.example/v1%2fv2",
+   "result": "accept",
+   "identity": "https://host.example/v1%2fv2"
+  },
+  {
+   "id": "url:https://host.example/v1/v2",
+   "input": "https://host.example/v1/v2",
+   "result": "accept",
+   "identity": "https://host.example/v1/v2"
+  },
+  {
+   "id": "url:https://bücher.example/v1",
+   "input": "https://bücher.example/v1",
+   "result": "accept",
+   "identity": "https://xn--bcher-kva.example/v1"
+  },
+  {
+   "id": "url:https://[::1]:8443/v1",
+   "input": "https://[::1]:8443/v1",
+   "result": "accept",
+   "identity": "https://[::1]:8443/v1"
+  },
+  {
+   "id": "url:not a url",
+   "input": "not a url",
+   "result": "refuse"
+  }
+ ]
+}

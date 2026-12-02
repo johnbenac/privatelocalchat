@@ -1,0 +1,204 @@
+{
+  "format": "cosmoshot/connection-config/0",
+  "providers": [
+    {
+      "id": "service:cluster-1/node-a",
+      "label": "Node A",
+      "visibility": "private",
+      "roles": [
+        "compute",
+        "data-feed"
+      ],
+      "endpoints": [
+        {
+          "id": "main",
+          "url": "https://node-a.cluster.example/"
+        }
+      ]
+    },
+    {
+      "id": "service:cluster-1/node-b",
+      "label": "Node B",
+      "visibility": "private",
+      "roles": [
+        "blob-store",
+        "distributor"
+      ],
+      "endpoints": [
+        {
+          "id": "main",
+          "url": "https://node-b.cluster.example/"
+        }
+      ]
+    },
+    {
+      "id": "service:cluster-1/node-c",
+      "label": "Node C",
+      "visibility": "private",
+      "roles": [
+        "rendezvous",
+        "relay"
+      ],
+      "endpoints": [
+        {
+          "id": "main",
+          "url": "https://node-c.cluster.example/"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "conn:cl-compute",
+      "role": "compute",
+      "provider": "service:cluster-1/node-a",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/text-generation",
+        "version": "0"
+      },
+      "authorityRef": "authority:cluster-1/issuer#2026",
+      "routes": [
+        {
+          "kind": "direct",
+          "endpointId": "main"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": "secret:cluster-1",
+      "label": "Cluster compute",
+      "visibility": "private"
+    },
+    {
+      "id": "conn:cl-feed",
+      "role": "data-feed",
+      "provider": "service:cluster-1/node-a",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/feed-read",
+        "version": "0"
+      },
+      "authorityRef": "authority:cluster-1/issuer#2026",
+      "routes": [
+        {
+          "kind": "direct",
+          "endpointId": "main"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": "secret:cluster-1",
+      "label": "Cluster feed",
+      "visibility": "private"
+    },
+    {
+      "id": "conn:cl-store",
+      "role": "blob-store",
+      "provider": "service:cluster-1/node-b",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/blob-store",
+        "version": "0"
+      },
+      "authorityRef": "authority:cluster-1/issuer#2026",
+      "routes": [
+        {
+          "kind": "direct",
+          "endpointId": "main"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": "secret:cluster-1",
+      "label": "Cluster store",
+      "visibility": "private"
+    },
+    {
+      "id": "conn:cl-distributor",
+      "role": "distributor",
+      "provider": "service:cluster-1/node-b",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/resource-distributor",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "direct",
+          "endpointId": "main"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "Cluster distributor",
+      "visibility": "private"
+    },
+    {
+      "id": "conn:cl-rendezvous",
+      "role": "rendezvous",
+      "provider": "service:cluster-1/node-c",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/rendezvous",
+        "version": "0"
+      },
+      "authorityRef": "authority:cluster-1/issuer#2026",
+      "routes": [
+        {
+          "kind": "direct",
+          "endpointId": "main"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "Cluster rendezvous",
+      "visibility": "private"
+    },
+    {
+      "id": "conn:cl-relay",
+      "role": "relay",
+      "provider": "service:cluster-1/node-c",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/relay",
+        "version": "0"
+      },
+      "authorityRef": "authority:cluster-1/issuer#2026",
+      "routes": [
+        {
+          "kind": "relay",
+          "endpointId": "main"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": "secret:cluster-1",
+      "label": "Cluster relay",
+      "visibility": "private"
+    }
+  ],
+  "selected": {
+    "compute": [
+      "conn:cl-compute",
+      1
+    ],
+    "data-feed": [
+      "conn:cl-feed",
+      1
+    ],
+    "blob-store": [
+      "conn:cl-store",
+      1
+    ],
+    "distributor": [
+      "conn:cl-distributor",
+      1
+    ],
+    "rendezvous": [
+      "conn:cl-rendezvous",
+      1
+    ],
+    "relay": [
+      "conn:cl-relay",
+      1
+    ]
+  }
+}

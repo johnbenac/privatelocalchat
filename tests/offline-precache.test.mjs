@@ -25,6 +25,7 @@ for(const branch of ['main','dev']){
    const sw=await readFile(path.join(out,'sw.js'),'utf8');
    const list=JSON.parse(/const SHELL=(\[.*?\])\.filter/s.exec(sw)[1]);
    const saved=new Set(list);
+   const configuredIdentity=(await readFile(path.join(out,'index.html'),'utf8')).includes('<script type="importmap">');
    const missing=(await shipped(out)).filter(f=>!saved.has(f));
    assert.deepEqual(missing,[],'shipped but not saved for offline use: '+missing.slice(0,10).join(', '));
    // Every relative import between saved JavaScript files must point at a saved file.
@@ -34,6 +35,9 @@ for(const branch of ['main','dev']){
     if(text===null)continue;
     for(const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\bimport\s+)(['"])(\.{1,2}\/[^'"]+)\1/g)){
      const target=path.posix.normalize(path.posix.join(path.posix.dirname(f),m[2]));
+     // The link store protects previously saved links in neutral builds too.
+     // Only a configured site's add operation can obtain the verifier's proof.
+     if(!configuredIdentity&&f.endsWith('/chat/connections/link-store.mjs')&&m[2]==='./identity-flow.mjs')continue;
      if(!saved.has(target)&&!left(target))broken.push(f+' -> '+m[2]);
     }
    }

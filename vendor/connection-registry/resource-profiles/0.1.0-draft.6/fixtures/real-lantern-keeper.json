@@ -1,0 +1,39 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "resource:authored/lantern-keeper",
+    "kind": "inert",
+    "class": "authored-data",
+    "revision": "r1",
+    "label": "Lantern keeper preset, revision r1 (real, Cosmogenitor)"
+  },
+  "artifacts": [
+    {
+      "role": "primary",
+      "sha256": "3ad6b43a19a05c8ec9f59154fc3fceb1a9556faad10a05b0652722835947ac2a",
+      "bytes": 585,
+      "mediaType": "application/json",
+      "name": "lantern-keeper-r1.json"
+    }
+  ],
+  "crosswalk": [
+    {
+      "system": "t452",
+      "ref": "preset-candidate resource entry for lantern-keeper r1",
+      "correspondence": "partial",
+      "note": "digest and size exact; logical id absent in format 2; immutable CDN revision path, single url"
+    }
+  ],
+  "locations": [
+    {
+      "kind": "https-url",
+      "value": "https://cdn.aiofourown.com/cosmogenitor/data/lantern-keeper/r1/lantern-keeper.json",
+      "public": true,
+      "artifact": "3ad6b43a19a05c8ec9f59154fc3fceb1a9556faad10a05b0652722835947ac2a"
+    }
+  ],
+  "rights": {
+    "licence": "AGPL-3.0-only",
+    "attribution": "Cosmogenitor"
+  }
+}

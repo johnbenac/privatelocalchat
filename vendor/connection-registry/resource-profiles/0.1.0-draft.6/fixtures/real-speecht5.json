@@ -1,0 +1,96 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "resource:model/speecht5-cmu-slt-q4-q8",
+    "kind": "inert",
+    "class": "model-resource",
+    "revision": "tts1723781-voccf980c3-stock5c1297a-v1",
+    "label": "SpeechT5 CMU SLT q4/q8 (real Cosmogenitor package)"
+  },
+  "artifacts": [
+    {
+      "role": "manifest",
+      "sha256": "46e729a7bf8c4755e77b100181434fee33912ef786daed62e9d9143dc4cf8358",
+      "bytes": 4291,
+      "mediaType": "application/json",
+      "name": "speecht5-cmu-slt.json"
+    },
+    {
+      "role": "tokenizer",
+      "sha256": "1381e2dfcd93595198d95641e3d39a949a2e4182b9861e4af4f48a7169eff630",
+      "bytes": 5269,
+      "mediaType": "application/json",
+      "name": "tts/tokenizer.json"
+    },
+    {
+      "role": "tokenizer-config",
+      "sha256": "08d5008bb9b6148708903afe05005e07de62c28e4ccbb6bdaa49aa8bfcd2f715",
+      "bytes": 324,
+      "mediaType": "application/json",
+      "name": "tts/tokenizer_config.json"
+    },
+    {
+      "role": "tts-config",
+      "sha256": "0b47e6ea983aff5da32c3350f994b9e18990828e189403f552bf9bb10fb6e2c8",
+      "bytes": 2129,
+      "mediaType": "application/json",
+      "name": "tts/config.json"
+    },
+    {
+      "role": "generation-config",
+      "sha256": "514529d2e14e72ef46f694571b4eb4e4aeb5e5c8f19008b6d03d88dd67ea6eca",
+      "bytes": 185,
+      "mediaType": "application/json",
+      "name": "tts/generation_config.json"
+    },
+    {
+      "role": "text-encoder",
+      "sha256": "5273a0cafe13ec1a6d928efa9d886fa247163198922252bced4a59ef80639913",
+      "bytes": 56078924,
+      "mediaType": "application/octet-stream",
+      "name": "tts/onnx/encoder_model_q4.onnx"
+    },
+    {
+      "role": "speech-decoder",
+      "sha256": "b04e270a668741cbdd5cd58eb6710945b8450bce30802b5e23031cb13c0001c8",
+      "bytes": 42788125,
+      "mediaType": "application/octet-stream",
+      "name": "tts/onnx/decoder_model_merged_q4.onnx"
+    },
+    {
+      "role": "vocoder-config",
+      "sha256": "ac281bbb65c617a3fe7c5c082c8106f5a35b14d236b6a12f99cbbb12e576ab96",
+      "bytes": 636,
+      "mediaType": "application/json",
+      "name": "vocoder/config.json"
+    },
+    {
+      "role": "vocoder",
+      "sha256": "d092ea63bbc7839f7317657b5f531ebb68377ee05ec866ec096dba25911f9feb",
+      "bytes": 18251672,
+      "mediaType": "application/octet-stream",
+      "name": "vocoder/onnx/model_quantized.onnx"
+    },
+    {
+      "role": "stock-conditioning",
+      "sha256": "21719c0414a470561e6d037466fd239ab59c1f9ed4e1b97db557dad6d0223e73",
+      "bytes": 2176,
+      "mediaType": "application/octet-stream",
+      "name": "stock/cmu-slt-arctic-a0001.npy"
+    }
+  ],
+  "crosswalk": [
+    {
+      "system": "t208",
+      "ref": "model id SpeechT5-CMU-SLT-q4-q8, revision tts1723781-voccf980c3-stock5c1297a-v1 in speecht5-cmu-slt.json",
+      "correspondence": "partial",
+      "note": "original id is not lowercase or namespaced; match by this reference or by digest, never by case-folding"
+    },
+    {
+      "system": "runtime-manifest",
+      "ref": "cosmogenitor/browser-model-package/1 files[].role, path, bytes, sha256",
+      "correspondence": "partial",
+      "note": "artifacts are the manifest file and its nine files. The manifest package sha256 (117129440 bytes summed) is a composite over the manifest structure and is not the hash of any bytes, so it is not an artifact here. Shards stay in the manifest."
+    }
+  ]
+}

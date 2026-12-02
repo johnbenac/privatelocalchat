@@ -1,0 +1,35 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "resource:feed/cosmogenitor-discovery-v2",
+    "kind": "inert",
+    "class": "derived-data",
+    "revision": "published-20261118T170324Z",
+    "label": "Cosmogenitor discovery format 2 feed, 17:03 snapshot (real)"
+  },
+  "artifacts": [
+    {
+      "role": "primary",
+      "sha256": "66b16156db9119b50c2f3e33d30567feeb202826253c569583e3f33e8eeb9028",
+      "bytes": 5031,
+      "mediaType": "application/json",
+      "name": "cosmogenitor-v2.json"
+    }
+  ],
+  "crosswalk": [
+    {
+      "system": "t452",
+      "ref": "format 2 snapshot with listings and resources",
+      "correspondence": "partial",
+      "note": "point-in-time copy in snapshots/; the live URL may serve newer bytes; same URL, different digest and revision, so same logical feed and a different resource revision"
+    }
+  ],
+  "locations": [
+    {
+      "kind": "https-url",
+      "value": "https://cosmogenitor.com/discovery/v2.json",
+      "public": true,
+      "artifact": "66b16156db9119b50c2f3e33d30567feeb202826253c569583e3f33e8eeb9028"
+    }
+  ]
+}

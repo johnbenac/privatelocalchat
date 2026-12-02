@@ -1,0 +1,41 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "resource:model/smollm2-135m-instruct-q4-k-m",
+    "kind": "inert",
+    "class": "model-resource",
+    "revision": "09816acd5d99df7be770d85ea30822623dab342c",
+    "label": "SmolLM2 135M Instruct Q4_K_M (real Cosmogenitor preset)"
+  },
+  "artifacts": [
+    {
+      "role": "weights",
+      "sha256": "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d",
+      "bytes": 105454432,
+      "mediaType": "application/octet-stream"
+    },
+    {
+      "role": "preset",
+      "sha256": "9fa61ef5a65a6488db1625dc37e30f887b5f4df848d0e3e42eba9d7b44a0690a",
+      "bytes": 1317,
+      "mediaType": "application/json"
+    }
+  ],
+  "rights": {
+    "licence": "apache-2.0"
+  },
+  "crosswalk": [
+    {
+      "system": "t208",
+      "ref": "model id SmolLM2-135M-Instruct-Q4_K_M, revision 09816acd5d99df7be770d85ea30822623dab342c in smollm2-135m-q4-k-m.json",
+      "correspondence": "partial",
+      "note": "original id is not lowercase or namespaced; match by this reference or by digest, never by case-folding"
+    },
+    {
+      "system": "runtime-manifest",
+      "ref": "smollm2-135m-q4-k-m.json manifest {bytes, sha256, shards[]}",
+      "correspondence": "partial",
+      "note": "weights artifact is the manifest bytes and sha256; shards stay in the preset and are not duplicated here"
+    }
+  ]
+}

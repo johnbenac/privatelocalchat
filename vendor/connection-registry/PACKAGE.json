@@ -1,0 +1,14 @@
+{
+  "name": "connection-registry",
+  "version": "1.0.0",
+  "owner": "platform",
+  "license": "AGPL-3.0-only",
+  "description": "The accepted T784 portable connection registry (a pure state machine for connections, routes, standing grants and decisions) with the T783 resource-profile validator it imports, as one versioned package that applications vendor read-only.",
+  "entry": "index.mjs",
+  "sources": [
+    {"path": "connections/0.1.0-draft.4", "repository": "ssh://git@gitlab.benac.dev:32224/cosmoshot/platform.git", "commit": "1c3222dc4f050bea8234fc9da5e6ff311655f258", "from": "contracts/connections/0.1.0-draft.4", "task": "T784", "status": "accepted by taskboard 2026-11-19 08:08 EST as a provisional, platform-owned draft"},
+    {"path": "resource-profiles/0.1.0-draft.6", "repository": "ssh://git@gitlab.benac.dev:32224/cosmoshot/platform.git", "commit": "1c3222dc4f050bea8234fc9da5e6ff311655f258", "from": "contracts/resource-profiles/0.1.0-draft.6", "task": "T783", "status": "accepted by taskboard 2026-11-19 04:19 EST (draft.6 pin e5cd7b3c96b823f3cb5413b936dcb867da90983a), provisional, platform-owned"}
+  ],
+  "node": ">=22",
+  "task": "T881"
+}

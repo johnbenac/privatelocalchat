@@ -1,0 +1,21 @@
+{
+  "repository": "ssh://git@gitlab.benac.dev:32224/cosmoshot/cosmogenitor.git",
+  "commit": "8590fa806309f2b768b6fa48b695ab011cc4a98a",
+  "note": "origin/main of cosmogenitor on 2026-11-19, named by Cosmogenitor on T784. /cosmoshot/cosmogenitor was 102 commits behind it and is not used. These are the SHA-256 of the files Cosmogenitor said must not change as part of T784.",
+  "guarded": {
+    "site/src/core/provider-settings.mjs": "e3242021d42735039fa3a1cc5fdd1319986a03af649057f564b164458d6daa45",
+    "site/src/core/provider-settings-storage.mjs": "0e3378d8af709ec2981e6871c5f4e4f3f0641dfea8a4e6a3ecfd6baba8659ecd",
+    "site/src/core/providers.mjs": "98332e968e4d09783cb0f88c9d1e9cd12cba731c58feafd97084a76eaa5ab94f",
+    "docs/PROVIDER-SETTINGS.md": "a2ea201d4f67ae629cd3a22a2c2d5d19163a853f6d56ba897de60f99b874894c",
+    "docs/PROVIDERS.md": "99b2439071505764caf182abc7b6db770bc33abc5dcf62b2513fca89be83163d"
+  },
+  "pureTests": [
+    "provider-settings.test.mjs",
+    "provider-settings-legacy.test.mjs",
+    "provider-settings-status.test.mjs",
+    "providers.test.mjs",
+    "own-provider-probe.test.mjs",
+    "provider-device-text.test.mjs"
+  ],
+  "browserTest": "provider-settings.browser.test.mjs (real browser; needs PLAYWRIGHT_MODULE and a Chrome; not run by existing.mjs)"
+}

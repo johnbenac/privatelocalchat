@@ -1,0 +1,26 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "service:discovery/aiofourown-listings",
+    "kind": "inert",
+    "class": "service-capability",
+    "revision": "1",
+    "label": "aiofourown discovery reader output (real endpoint)"
+  },
+  "artifacts": [],
+  "locations": [
+    {
+      "kind": "endpoint",
+      "value": "https://aiofourown.com/api/discovery/v1/listings",
+      "public": true
+    }
+  ],
+  "crosswalk": [
+    {
+      "system": "t452",
+      "ref": "sources, listings, resources served by the reader",
+      "correspondence": "partial",
+      "note": "a service endpoint, not bytes: no artifact is pinned because the output changes whenever a source refreshes; snapshots/discovery-listings.json is only a dated copy"
+    }
+  ]
+}

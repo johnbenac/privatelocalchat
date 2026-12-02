@@ -1,0 +1,24 @@
+{
+  "format": "cosmoshot/resource-profile/0",
+  "resource": {
+    "id": "resource:records/example-contacts",
+    "kind": "inert",
+    "class": "record-checkpoint",
+    "revision": "2026-11-19",
+    "label": "Example contact list (synthetic fixture)"
+  },
+  "artifacts": [
+    {
+      "role": "primary",
+      "sha256": "792ce595319d6a52fa42f715945b8a11083657992ab64653bd308db156ef2a99",
+      "bytes": 2048,
+      "mediaType": "application/json"
+    }
+  ],
+  "catalog": {
+    "private": {
+      "purpose": "known private contacts",
+      "shared": false
+    }
+  }
+}

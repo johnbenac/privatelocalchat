@@ -1,0 +1,125 @@
+{
+  "listings": [
+    {
+      "id": "starter-profiles-and-aspects",
+      "image": null,
+      "kind": "default",
+      "link": "https://cosmogenitor.com/defaults/",
+      "owner": {
+        "name": "ai of our own",
+        "url": "https://aiofourown.com/"
+      },
+      "project": "cosmogenitor",
+      "summary": "Inspect eight starter profiles and twelve creative aspects, then download the full set or a dependency-complete profile: nine JSON definition downloads in all. These definitions are included in Cosmogenitor. Character foundations supports human-led creation; generative defaults are not yet released.",
+      "title": "Starter profiles and creative aspects",
+      "updated_at": "2026-11-16T16:12:40.691Z"
+    },
+    {
+      "id": "character-foundations",
+      "image": null,
+      "kind": "workflow",
+      "link": "https://cosmogenitor.com/workflows/character-foundations/",
+      "owner": {
+        "name": "ai of our own",
+        "url": "https://aiofourown.com/"
+      },
+      "project": "cosmogenitor",
+      "summary": "Use Character foundations in Cosmogenitor: a model-free, human-led workflow for authoring a character, writing continuity notes and reviewing your draft. Inspect or download the reusable definition. Generative defaults are not yet released.",
+      "title": "Character foundations",
+      "updated_at": "2026-11-16T16:12:40.691Z"
+    }
+  ],
+  "project": "cosmogenitor",
+  "published_at": "2026-11-18T17:03:24.000Z",
+  "resources": [
+    {
+      "compatibility": [
+        {
+          "action": "preview",
+          "evidence": "https://cosmogenitor.com/presets/evidence/plc-listing-file-20261118/",
+          "observed_at": "2026-11-18T16:59:28.000Z",
+          "receiver": "plc",
+          "receiver_version": "060242f324c7f4205ff41cd9db326e36c5c39bcc",
+          "route": "listing-file",
+          "state": "tested"
+        },
+        {
+          "action": "admit",
+          "evidence": "https://cosmogenitor.com/presets/evidence/plc-listing-file-20261118/",
+          "observed_at": "2026-11-18T16:59:28.000Z",
+          "receiver": "plc",
+          "receiver_version": "060242f324c7f4205ff41cd9db326e36c5c39bcc",
+          "route": "listing-file",
+          "state": "tested"
+        }
+      ],
+      "content": {
+        "bytes": 585,
+        "media_type": "application/json",
+        "sha256": "3ad6b43a19a05c8ec9f59154fc3fceb1a9556faad10a05b0652722835947ac2a",
+        "url": "https://cdn.aiofourown.com/cosmogenitor/data/lantern-keeper/r1/lantern-keeper.json",
+        "version": "r1"
+      },
+      "family": "preset-candidate",
+      "id": "character-preset-lantern-keeper",
+      "inspect": "https://cosmogenitor.com/presets/lantern-keeper/",
+      "owner": {
+        "name": "ai of our own",
+        "url": "https://aiofourown.com/"
+      },
+      "project": "cosmogenitor",
+      "rights": {
+        "attribution": "Cosmogenitor, part of ai of our own",
+        "license": "AGPL-3.0-only"
+      },
+      "summary": "An imagined harbour lamp-tender who answers slowly and in images of weather and water. A character preset: a name and a block of instruction text, as one small file.",
+      "title": "Lantern Keeper (character preset)",
+      "updated_at": "2026-11-18T16:00:00.000Z"
+    },
+    {
+      "compatibility": [
+        {
+          "action": "preview",
+          "evidence": "https://cosmogenitor.com/presets/evidence/plc-listing-file-20261118/",
+          "observed_at": "2026-11-18T16:59:28.000Z",
+          "receiver": "plc",
+          "receiver_version": "060242f324c7f4205ff41cd9db326e36c5c39bcc",
+          "route": "listing-file",
+          "state": "tested"
+        },
+        {
+          "action": "admit",
+          "evidence": "https://cosmogenitor.com/presets/evidence/plc-listing-file-20261118/",
+          "observed_at": "2026-11-18T16:59:28.000Z",
+          "receiver": "plc",
+          "receiver_version": "060242f324c7f4205ff41cd9db326e36c5c39bcc",
+          "route": "listing-file",
+          "state": "tested"
+        }
+      ],
+      "content": {
+        "bytes": 574,
+        "media_type": "application/json",
+        "sha256": "6bed54ba251c907e84fbc245c9314bb0d00ee70a04255eb450d1f952520943f6",
+        "url": "https://cdn.aiofourown.com/cosmogenitor/data/ferry-clerk/r1/ferry-clerk.json",
+        "version": "r1"
+      },
+      "family": "preset-candidate",
+      "id": "character-preset-ferry-clerk",
+      "inspect": "https://cosmogenitor.com/presets/ferry-clerk/",
+      "owner": {
+        "name": "ai of our own",
+        "url": "https://aiofourown.com/"
+      },
+      "project": "cosmogenitor",
+      "rights": {
+        "attribution": "Cosmogenitor, part of ai of our own",
+        "license": "AGPL-3.0-only"
+      },
+      "summary": "A dry, exact night-ferry ticket clerk who treats every question as a form to be completed. A character preset: a name and a block of instruction text, as one small file.",
+      "title": "Ferry Clerk (character preset)",
+      "updated_at": "2026-11-18T16:00:00.000Z"
+    }
+  ],
+  "version": 2
+}

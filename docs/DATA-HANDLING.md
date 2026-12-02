@@ -70,7 +70,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `user` | what the person wrote or chose to keep (chats, drafts, memory, documents, API keys): goes into the vault |
 | `vault` | the encrypted store itself: nothing in it is readable without the passphrase |
 
-**Keys in local and session storage (43)**
+**Keys in local and session storage (44)**
 
 | Key | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
@@ -87,6 +87,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.feedRegistry.v1` | local storage | `user` | explicit report feed approvals, exact destination, local audience and optional credential reference; no credential | 1 | unreleased |
 | `plc.folders.v1` | local storage | `user` | folder names and which chats are in them | 1 | v0.8.0 |
 | `plc.formats.v1` | local storage | `plain` | the highest format of each store any version has written here, so an older version leaves newer data alone | 1 | v0.57.0 |
+| `plc.identityLinks.v1` | local storage | `user` | optional identity links chosen by the person: opaque issuer and per-app subject, link id and time | 1 | unreleased |
 | `plc.inferenceMode.v1` | local storage | `setting` | on this device or a connected provider | 1 | v0.6.0 |
 | `plc.lock.v1` | local storage | `plain` | lock verifier and auto-lock minutes; replaced by the vault header | 1 | v0.8.0 |
 | `plc.lockSplash.v1` | local storage | `plain` | the not-locked reminder is on or off | 1 | v0.33.0 |
@@ -118,11 +119,12 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.voice.v2` | local storage | `setting` | chosen voice and its settings | 2 | v0.23.0 |
 | `promoDismissed` | session storage | `plain` | the banner was closed | 1 | v0.3.1 |
 
-**Databases (6)**
+**Databases (7)**
 
 | Name | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
 | `plc-characters-coord` | indexedDB | `plain` | one record: the generation and SHA-256 digest of the last complete state of plc.characters.v1 (no payload), the proof that a tab's view of the saved characters is fresh before it writes (chat/characters/write-scope.mjs, chat/encounters/coordination.mjs); derived and rebuildable (a missing record is rebuilt from the exact stored text at the next save), so an older build ignores it and dropping it is always safe; removed while the vault is on and by the erase in chat/lock/lock.mjs | 1 | unreleased |
+| `plc-connections-coord` | indexedDB | `plain` | generation and SHA-256 digest of the plain identity link document, with no link contents; used to confirm freshness across tabs and cleared when erasing saved data | 1 | unreleased |
 | `plc-docs` | indexedDB | `user` | attached and library documents | 1 | v0.8.0 |
 | `plc-encounters-coord` | indexedDB | `plain` | one record: the generation and SHA-256 digests of the last complete state of chatThreads and plc.encounters.v1 (no payload), the proof that a tab's view of them is fresh before it writes; removed while the vault is on | 1 | unreleased |
 | `plc-feeds-coord` | indexedDB | `plain` | freshness record for feed approvals: revision and digest, with no approval or credential payload | 1 | unreleased |
@@ -137,7 +139,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | OPFS model and voice files | `device` | runtime/providers/, chat/voice/voice-engine.mjs |
 | throw-away IndexedDB probe databases | `plain` | chat/connection/connection-glue.mjs, chat/connection/private-mode.mjs |
 
-44 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
+45 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
 <!-- data-handling:storage:end -->
 
 ## 2. What the app sends over the network
@@ -338,32 +340,54 @@ A host named in the source is not a host the app contacts: the provider list and
 | `www.w3.org` | `brand/favicon.svg`, `brand/mark-dark.svg`, `brand/mark-light.svg`, `brand/wordmark-dark.svg`, `brand/wordmark-light.svg`, `chat/call/call.mjs`, `chat/icons.mjs`, `chat/lock/lock.mjs`, `chat/lock/padlock.mjs`, `index.html` |
 | `z.ai` | `chat/provider/endpoint-options.mjs` |
 
-**Hosts named only inside vendored libraries (23)**
+**Hosts named only inside vendored libraries (45)**
 
 | Host | Files that name it |
 | --- | --- |
-| `bugzil.la` | `runtime/providers/vendor/noble-hashes/2.4.0/utils.js` |
-| `caniuse.com` | `runtime/providers/vendor/noble-hashes/2.4.0/utils.js` |
+| `blog.cr.yp.to` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-kem.js` |
+| `brilliant.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/modular.js` |
+| `bugzil.la` | `runtime/providers/vendor/noble-hashes/2.4.0/utils.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/utils.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/utils.js` |
+| `caniuse.com` | `runtime/providers/vendor/noble-hashes/2.4.0/utils.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/utils.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/utils.js` |
 | `cdn.jsdelivr.net` | `chat/vendor/embedding/worker.js`, `runtime/providers/vendor/wllama/v1q/wllama.js` |
+| `cr.yp.to` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/montgomery.js` |
+| `crypto.stackexchange.com` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/der.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha3.js` |
+| `csrc.nist.gov` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/modular.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-dsa.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-kem.js` |
+| `datatracker.ietf.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/frost.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-kem.js` |
 | `developer.chrome.com` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
 | `developer.mozilla.org` | `chat/vendor/embedding/worker.js` |
-| `eprint.iacr.org` | `runtime/providers/vendor/noble-hashes/2.4.0/sha2.js` |
+| `electricdusk.com` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/_crystals.js` |
+| `en.wikipedia.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/edwards.js` |
+| `eprint.iacr.org` | `runtime/providers/vendor/noble-hashes/2.4.0/sha2.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/modular.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/weierstrass.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha2.js` |
+| `frost.zfnd.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/frost.js` |
 | `gist.github.com` | `chat/vendor/embedding/worker.js` |
-| `github.com` | `chat/vendor/embedding/worker.js`, `chat/vendor/voice/worker-kokoro.js`, `chat/vendor/voice/worker.js`, `runtime/providers/vendor/noble-hashes/2.4.0/provenance.json`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js`, `runtime/providers/vendor/wllama/v1q/wllama.js` |
+| `github.com` | `chat/vendor/embedding/worker.js`, `chat/vendor/voice/worker-kokoro.js`, `chat/vendor/voice/worker.js`, `runtime/providers/vendor/noble-hashes/2.4.0/provenance.json`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js`, `runtime/providers/vendor/wllama/v1q/wllama.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/hkdf.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-dsa.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-kem.js` |
+| `groups.google.com` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-kem.js` |
 | `huggingface.co` | `chat/vendor/embedding/worker.js`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js`, `runtime/providers/vendor/wllama/v1q/wllama.js` |
+| `hyperelliptic.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/edwards.js` |
 | `invalid.invalid` | `vendor/resource-profiles-validator/contracts/resource-profiles/0.1.0-draft.7/validate.mjs` |
 | `jackpordi.com` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
+| `keccak.team` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha3.js` |
+| `letsencrypt.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/der.js` |
 | `localhost` | `runtime/providers/vendor/wllama/v1q/wllama.js` |
+| `luca.ntop.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/der.js` |
+| `neuromancer.sk` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/nist.js` |
 | `ns.adobe.com` | `chat/vendor/pdfjs/pdf.worker.min.mjs` |
-| `nvlpubs.nist.gov` | `runtime/providers/vendor/noble-hashes/2.4.0/sha2.js` |
+| `nvlpubs.nist.gov` | `runtime/providers/vendor/noble-hashes/2.4.0/sha2.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/_polyval.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha2.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha3.js` |
 | `raw.githubusercontent.com` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
 | `registry.npmjs.org` | `runtime/providers/vendor/noble-hashes/2.4.0/provenance.json` |
+| `research.kudelskisecurity.com` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/modular.js` |
+| `soatok.blog` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/hkdf.js` |
+| `tches.iacr.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/weierstrass.js` |
 | `web.dev` | `chat/vendor/embedding/worker.js`, `chat/vendor/voice/worker-kokoro.js`, `chat/vendor/voice/worker.js` |
 | `webgpureport.org` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
+| `words.filippo.io` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js` |
 | `www.apache.org` | `chat/vendor/pdfjs/pdf.min.mjs`, `chat/vendor/pdfjs/pdf.worker.min.mjs`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
 | `www.linkedin.com` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
-| `www.rfc-editor.org` | `runtime/providers/vendor/noble-hashes/2.4.0/sha2.js` |
-| `www.w3.org` | `chat/vendor/pdfjs/pdf.min.mjs`, `chat/vendor/pdfjs/pdf.worker.min.mjs`, `chat/vendor/qrcode.js`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
+| `www.pq-crystals.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-dsa.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/post-quantum/ml-kem.js` |
+| `www.rfc-editor.org` | `runtime/providers/vendor/noble-hashes/2.4.0/sha2.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/_polyval.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/hash-to-curve.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/modular.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/montgomery.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/oprf.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/ed25519.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha2.js` |
+| `www.secg.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/weierstrass.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/nist.js` |
+| `www.typescriptlang.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/weierstrass.js` |
+| `www.w3.org` | `chat/vendor/pdfjs/pdf.min.mjs`, `chat/vendor/pdfjs/pdf.worker.min.mjs`, `chat/vendor/qrcode.js`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js` |
 | `www.xfa.org` | `chat/vendor/pdfjs/pdf.worker.min.mjs` |
 
 **Paths the app fetches from its own origin (1)**

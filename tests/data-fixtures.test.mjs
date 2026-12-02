@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {listFixtures,readFixture,PROJECTION,CHARACTERS_KEY,characterProblems} from './data/lib.mjs';
+import {listFixtures,readFixture,PROJECTION,CHARACTERS_KEY,characterProblems,IDENTITY_LINKS_KEY,identityLinkProblems} from './data/lib.mjs';
 import {KEY_CLASSES} from '../chat/vault/key-classes.mjs';
 
 const names=listFixtures();
@@ -45,6 +45,7 @@ test('every format the code supports was written by some snapshot, so each can b
     if(!['user','setting'].includes(info.class))continue;
     const written=new Set(fixtures.map(f=>f.meta.formats[key]).filter(Boolean));
     if(key===CHARACTERS_KEY)assert.ok(fixtures.some(f=>characterProblems(f).length===0),CHARACTERS_KEY+' is listed in snapshot metadata only: no snapshot holds actual saved characters written by a build that writes it (capture one with scripts/data-snapshot.mjs; metadata alone does not count)');
+    else if(key===IDENTITY_LINKS_KEY)assert.ok(fixtures.some(f=>f.meta.formats[key]===info.format&&identityLinkProblems(f).length===0),key+' needs a content-bearing plain and vault fixture captured with --identity-fixture; metadata alone does not count');
     else if(/\.v\d+$/.test(key))assert.ok(written.has(info.format),`${key} (format ${info.format}) is not in any snapshot: capture one with scripts/data-snapshot.mjs`);
     else for(let n=1;n<=info.format;n++)assert.ok(written.has(n),`no snapshot holds ${key} at format ${n}: capture one from a build that writes it (scripts/data-snapshot.mjs), before the format moves on`);
   }
@@ -102,4 +103,20 @@ test('the character witness fails when actual data, ids, bytes or protection are
   expectBad('a changed individual id in the vault projection',c=>{c.vault.expected.local[key].records[0].individualId='individual:00000000-0000-4000-8000-000000000000';});
   expectBad('a raw plain fallback in the vault snapshot',c=>{c.vault.storage.local[key]=c.plain.storage.local[key];});
   expectBad('readable content in the vault snapshot',c=>{c.vault.storage.local.leak=c.plain.expected.local[key].records[0].individualId;});
+});
+
+
+test('identity snapshot witness catches missing and readable links', () => {
+  const good = fixtures.find(f => identityLinkProblems(f).length === 0);
+  if (!good) return; // format coverage reports the missing witness
+  const key = IDENTITY_LINKS_KEY;
+  const expectBad = mutate => {
+    const copy = structuredClone(good);
+    mutate(copy);
+    assert.ok(identityLinkProblems(copy).length);
+  };
+  expectBad(copy => { delete copy.plain.storage.local[key]; });
+  expectBad(copy => { delete copy.plain.storage.idb['plc-connections-coord']; });
+  expectBad(copy => { copy.vault.expected.local[key].links.pop(); });
+  expectBad(copy => { copy.vault.storage.local[key] = copy.plain.storage.local[key]; });
 });

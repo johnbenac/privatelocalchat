@@ -1,0 +1,120 @@
+{
+  "format": "cosmoshot/connection-config/0",
+  "providers": [
+    {
+      "id": "service:me/lan-box",
+      "label": "LAN box",
+      "visibility": "private",
+      "roles": [
+        "compute",
+        "blob-store"
+      ],
+      "endpoints": [
+        {
+          "id": "main",
+          "url": "http://192.168.1.20:8080/v1"
+        },
+        {
+          "id": "files",
+          "url": "http://192.168.1.20:8080/files/"
+        }
+      ]
+    },
+    {
+      "id": "service:me/this-machine",
+      "label": "This machine",
+      "visibility": "private",
+      "roles": [
+        "compute"
+      ],
+      "endpoints": [
+        {
+          "id": "main",
+          "url": "http://localhost:11434/v1"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "conn:lan-compute",
+      "role": "compute",
+      "provider": "service:me/lan-box",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/text-generation",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "lan",
+          "endpointId": "main"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "LAN compute",
+      "visibility": "private",
+      "capability": "text",
+      "format": "chat-completions"
+    },
+    {
+      "id": "conn:lan-store",
+      "role": "blob-store",
+      "provider": "service:me/lan-box",
+      "endpointId": "files",
+      "profile": {
+        "profile": "provisional/cap/blob-store",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "lan",
+          "endpointId": "files"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "LAN store",
+      "visibility": "private"
+    },
+    {
+      "id": "conn:local-compute",
+      "role": "compute",
+      "provider": "service:me/this-machine",
+      "endpointId": "main",
+      "profile": {
+        "profile": "provisional/cap/speech-synthesis",
+        "version": "0"
+      },
+      "authorityRef": null,
+      "routes": [
+        {
+          "kind": "direct",
+          "endpointId": "main"
+        }
+      ],
+      "selectedRoute": 0,
+      "secretRef": null,
+      "label": "Local speech",
+      "visibility": "private",
+      "capability": "speech"
+    }
+  ],
+  "selected": {
+    "compute:text": [
+      "conn:lan-compute",
+      1
+    ],
+    "compute:speech": [
+      "conn:local-compute",
+      1
+    ],
+    "blob-store": [
+      "conn:lan-store",
+      1
+    ]
+  }
+}
