@@ -26,7 +26,9 @@ function for the dialog to call when the turn, record or session becomes stale.
 The model exit is an explicit request for the latest saved user message with the
 already selected local model or configured provider. It uses the receiver-scoped
 composer and the bound scheduled sender, including its ledger-only output and
-audience restrictions. If the latest message cannot be shared with the character,
+audience restrictions. The composer supplies context already permitted for the
+receiver. Admitted lore and writing guidance have their own context integration.
+If the latest message cannot be shared with the character,
 the model is never called. The chat and record versions are checked during the
 asynchronous dispatch and before recording the reply. Cross-tab character changes
 are fenced against the latest record version visible to the sending tab. Storage
@@ -44,3 +46,9 @@ The interpreter tests cover stale steps, cycles, required and optional resources
 and attributed bytes. `node scripts/e2e.mjs prepared-interaction` drives admission,
 choices, reload and generative requests through Chromium. Its loopback provider
 is a protocol fixture for timing, not a model-quality test.
+
+The shared encounter tests exercise two process-kill cuts around each plain
+ledger update with five contenders and 20 repeats per cut. They check clean
+recovery, guarded refusal, deduplicated registration, attribution, and an
+unchanged ordinary transcript. The encrypted coverage uses four actors and a
+cold vault reopen with the memory adapter, also repeated 20 times.

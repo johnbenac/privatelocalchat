@@ -122,11 +122,15 @@ export function createPreparedInteractionUi({ el, openAppDialog, events, current
               if (result.text) output.append(el('p', null, record.preview.name + ' · ' + result.text));
               else if (!offerMedia) output.append(el('p', null, 'Prepared audio is unavailable.'));
               const currentMedia = () => valid() && run.view().turn === view.turn + 1;
-              for (const intent of result.media) {
-                const cleanup = offerMedia?.(intent, mediaOutput, currentMedia);
-                if (typeof cleanup === 'function') mediaCleanups.add(cleanup);
-              }
               showTurn();
+              for (const intent of result.media) {
+                try {
+                  const cleanup = offerMedia?.(intent, mediaOutput, currentMedia);
+                  if (typeof cleanup === 'function') mediaCleanups.add(cleanup);
+                } catch {
+                  status.textContent = 'Prepared audio is unavailable.';
+                }
+              }
               if (result.limited) status.textContent = 'The prepared interaction reached its turn limit.';
             });
           }

@@ -65,9 +65,9 @@ async function sendOrdinary(prompt) {
   await page.locator('#stopGeneration').waitFor({ state: 'visible' });
   await page.locator('#stopGeneration').waitFor({ state: 'hidden' });
 }
-const durableReplies = () => page.evaluate(() => window.plcApp.encounters.events({
-  thread: window.plcApp.currentThreadId()
-}).filter(event => event.occ.source === 'plc:conversation-queue'));
+const durableReplies = threadId => page.evaluate(id => window.plcApp.encounters.events({
+  thread: id || window.plcApp.currentThreadId()
+}).filter(event => event.occ.source === 'plc:conversation-queue'), threadId);
 async function waitForRequest(before) {
   const until = Date.now() + 10000;
   while ((await requests()).length === before && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 25));
@@ -154,6 +154,7 @@ try {
   assert(app.errors.length === 0, app.errors.join('\n'));
   console.log('PASS selected loopback provider, interruption, and stale completion');
 
+  const savedThread = await page.evaluate(() => window.plcApp.currentThreadId());
   await page.click('button[aria-label="Temporary chat"], button[title="Temporary chat"]');
   await page.waitForFunction(() => document.body.classList.contains('view-temp'));
   await page.getByRole('button', { name: 'Prepared interaction', exact: true }).click();
@@ -166,6 +167,6 @@ try {
   await close();
   await page.click('button[aria-label="Leave temporary chat"], button[title="Leave temporary chat"]');
   await page.waitForFunction(() => !document.body.classList.contains('view-temp'));
-  assert((await durableReplies()).length === 1, 'temporary interaction did not write a reply to the saved encounter');
+  assert((await durableReplies(savedThread)).length === 1, 'temporary interaction did not write a reply to the saved encounter');
   console.log('PASS temporary admissions and prepared turns remain session-local');
 } finally { await app.close(); }
