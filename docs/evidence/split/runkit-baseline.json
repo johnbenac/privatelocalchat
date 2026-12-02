@@ -107,8 +107,8 @@
    "sha256": "d833557b2369eade9a0bba9a42a81e2fa27889815584e0e65c85c51797dacb73"
   },
   "index.html": {
-   "bytes": 93154,
-   "sha256": "4d1377fed4608ca9463aeef774098e067382c276fb043fb30b5e13f038b36a14"
+   "bytes": 93234,
+   "sha256": "42dacc3b084d97134f73168761e3a8bc27d678a9421227b69ddca2ab2bf57fa2"
   },
   "manifest.webmanifest": {
    "bytes": 635,
@@ -255,8 +255,8 @@
    "sha256": "22557f0d968c93a2c4f6245f47c5daa257f228770a65ed51aebc92a9be25af4b"
   },
   "releases/0000000000000000000000000000000000000000/chat/core/sender.mjs": {
-   "bytes": 30222,
-   "sha256": "7fd4507b50e1cbfd861a0d47144737e7f9eccbe644b26abcfe68fb7cbf49dcd9"
+   "bytes": 30614,
+   "sha256": "52f5bb2fa8cc555d817613981fa5112433aaa153d0bb9a2cfe09bb7ef4d2834e"
   },
   "releases/0000000000000000000000000000000000000000/chat/core/thread-state.mjs": {
    "bytes": 14723,
@@ -339,8 +339,8 @@
    "sha256": "321e2d87ff40f6881b865d1c1d2194b45f7af706182ea67d17722f14eb32c4ab"
   },
   "releases/0000000000000000000000000000000000000000/chat/encounters/private-report-controller.mjs": {
-   "bytes": 3855,
-   "sha256": "9fea2b66e39344d6d07e38b06a029a10e057ef1ae050578297bdaf3001811476"
+   "bytes": 5404,
+   "sha256": "3aee674ff63ba86e7a7b66ff22abb10bafe2db9e9563d4596c17cb0cdb79b629"
   },
   "releases/0000000000000000000000000000000000000000/chat/encounters/receiver-feed.mjs": {
    "bytes": 3494,
@@ -695,8 +695,8 @@
    "sha256": "4ba0559cc4984a22f81bb7b0f1195c6082ce7b6862fbda47146785c699c6b276"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/key-classes.mjs": {
-   "bytes": 3844,
-   "sha256": "bba75ddc111f61cb75464d28a45b09df9fd739f6d782ffe6dfdac7774a4bb0ae"
+   "bytes": 3928,
+   "sha256": "1940041541bc9f83ba003508842252607a3591a90f8512109ae99a39ad109f6b"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/passkey.mjs": {
    "bytes": 5725,
@@ -868,7 +868,7 @@
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
    "bytes": 46987,
-   "sha256": "157121be4a93a26b31ca258be7c593a5b3305db423bb327977a1aa26ba587f7e"
+   "sha256": "2d8ca99e9f9b793962de4f50fdc21569b043d73bac4ed0a84dd25ec0b4963537"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4920,
