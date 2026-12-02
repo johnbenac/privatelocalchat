@@ -86,6 +86,12 @@ The retained T497 and T498 qualification fixtures and PLC release test logs are 
 `/srv/backups/boiler-plc-gc-20261202`. The verified second copy and its checksum manifest are on Centroid bulk
 storage at `/cosmoshot/store/privatelocalchat/qualification/boiler-plc-gc-20261202`. See board task T1766.
 
+### Browser qualification reports
+
+The T443 Sonalon loopback reports and the T1768 WebKit vault trace are stored under
+`/cosmoshot/store/privatelocalchat/qualification/` in `t443-ed81a39/` and `2026-12-02-webkit-vault-handoff/`.
+Both have checksum manifests and matching copies under `/media/Vivarium/cosmoshot/privatelocalchat/qualification/`.
+
 ### Does the test suite need the working material?
 
 No. `npm test` is `node --test tests/*.test.mjs`. It passed in a clone made from `origin` with nothing but `npm ci` (below), so it
