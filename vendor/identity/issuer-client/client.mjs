@@ -1,4 +1,4 @@
-// The real client of the identity-client contract (contracts/identity-client/0.1.0-draft.1) for the issuer core. Served by the identity origin as /client.mjs.
+// The real client of the identity-client contract (contracts/identity-client/0.1.0-draft.2) for the issuer core. Served by the identity origin as /client.mjs.
 // Errors are Error objects with .code, .status and, on a 429, .retryAfter. A dismissed passkey sheet is the platform's own DOMException (name NotAllowedError)
 // and is passed through UNCHANGED: the page decides it means 'cancelled'. Application bearer authority stays in module memory only. A recognition-only app
 // never receives a token at all. The page-visible handoff result is {version, subject, clientId, expiresAt, assertion}: never the account id, never a token.
@@ -9,12 +9,30 @@ const random=()=>encode(crypto.getRandomValues(new Uint8Array(32)));
 const failure=code=>Object.assign(new Error(code),{code});
 const assert=(ok,code)=>{if(!ok)throw failure(code);};
 const key=state=>'cosmoshot.identity.flow.'+state;
-async function jsonRequest(url,input,{token,credentials='omit'}={}){
+const EXCHANGE_MAX_BYTES = 32768;
+async function exchangeBody(response){
+ const reader=response.body?.getReader(), decoder=new TextDecoder('utf-8',{fatal:true});
+ assert(reader,'identity_response_invalid');
+ let bytes=0,text='';
+ try{
+  for(;;){
+   const {done,value}=await reader.read();
+   if(done)return JSON.parse(text+decoder.decode());
+   bytes+=value.byteLength;
+   assert(bytes<=EXCHANGE_MAX_BYTES,'identity_response_invalid');
+   text+=decoder.decode(value,{stream:true});
+  }
+ }catch{
+  void reader.cancel().catch(()=>{});
+  throw failure('identity_response_invalid');
+ }finally{reader.releaseLock();}
+}
+async function jsonRequest(url,input,{token,credentials='omit',exchange=false}={}){
  const response=await fetch(url,{method:input===undefined?'GET':'POST',credentials,cache:'no-store',redirect:'error',
   referrerPolicy:'no-referrer',headers:{...(input===undefined?{}:{'Content-Type':'application/json'}),
    ...(token?{Authorization:'Bearer '+token}:{})},body:input===undefined?undefined:JSON.stringify(input)});
- const result=await response.json();if(!response.ok){const error=failure(result.error?.code||'request_failed');
-  error.status=response.status;error.details=result.error?.details;
+ const result=await (exchange?exchangeBody(response):response.json());if(!response.ok){const error=failure(result?.error?.code||'request_failed');
+  error.status=response.status;error.details=result?.error?.details;
   error.retryAfter=response.headers.get('Retry-After');throw error;}return result;
 }
 function selectedClient(config){
@@ -51,14 +69,19 @@ export async function continueHandoff(){
  target.searchParams.set('iss',location.origin);location.replace(target.href);
 }
 
-export async function finishHandoff(config){
- const selected=selectedClient(config),intent=++generation,url=new URL(location.href);
+export async function finishHandoff(config,{callbackUrl}={}){
+ const selected=selectedClient(config),intent=++generation,current=new URL(location.href);
  // Clear even malformed/duplicated callback parameters before reporting an error.
  history.replaceState(null,'',selected.redirectUri);
+ let url=current;
+ if(callbackUrl!==undefined){
+  assert(typeof callbackUrl==='string'&&current.origin+current.pathname===selected.redirectUri,'identity_callback_invalid');
+  try{url=new URL(callbackUrl);}catch{throw failure('identity_callback_invalid');}
+ }
  const single=name=>{assert(url.searchParams.getAll(name).length===1,'identity_callback_invalid');return url.searchParams.get(name);};
  const code=single('code'),state=single('state'),issuer=single('iss');
  assert([...url.searchParams.keys()].every(name=>['code','state','iss'].includes(name))&&
-  url.origin+url.pathname===selected.redirectUri&&!url.hash&&issuer===selected.identityOrigin&&
+  url.origin+url.pathname===selected.redirectUri&&!url.username&&!url.password&&!url.hash&&issuer===selected.identityOrigin&&
   /^[A-Za-z0-9_-]{43}$/.test(code)&&/^[A-Za-z0-9_-]{43}$/.test(state),'identity_callback_invalid');
  const raw=sessionStorage.getItem(key(state));sessionStorage.removeItem(key(state));
  assert(raw,'identity_state_invalid');let flow;try{flow=JSON.parse(raw);}catch{throw failure('identity_state_invalid');}
@@ -66,14 +89,20 @@ export async function finishHandoff(config){
   ['identityOrigin','serviceOrigin','redirectUri','clientId','audience'].every(name=>flow[name]===selected[name])&&
   JSON.stringify(flow.scopes)===JSON.stringify(selected.scopes),'identity_state_invalid');
  const result=await jsonRequest(selected.identityOrigin+'/identity/exchange',{
-  clientId:selected.clientId,redirectUri:selected.redirectUri,code,codeVerifier:flow.verifier});
- const withToken=result.accessToken!==undefined;
+  clientId:selected.clientId,redirectUri:selected.redirectUri,code,codeVerifier:flow.verifier},{exchange:true});
+ assert(result&&typeof result==='object'&&!Array.isArray(result),'identity_response_invalid');
+ const withToken=Object.hasOwn(result,'accessToken');
+ const allowsToken=selected.scopes.some(scope=>scope==='account:read'||scope==='work.submit');
  assert(result.version===1&&result.clientId===selected.clientId&&result.audience===selected.audience&&Array.isArray(result.scopes)&&
   selected.scopes.length===result.scopes.length&&new Set(result.scopes).size===result.scopes.length&&
   result.scopes.every(scope=>selected.scopes.includes(scope))&&typeof result.subject==='string'&&result.subject.length>0&&
   typeof result.assertion==='string'&&result.assertion.length>0&&result.accountId===undefined&&result.epoch===undefined&&
-  (!withToken||(result.tokenType==='Bearer'&&/^[A-Za-z0-9_-]{43}$/.test(result.accessToken)))&&
+  (withToken?allowsToken&&result.tokenType==='Bearer'&&typeof result.accessToken==='string'&&/^[A-Za-z0-9_-]{43}$/.test(result.accessToken):!Object.hasOwn(result,'tokenType'))&&
   Number.isSafeInteger(result.expiresAt)&&result.expiresAt>Date.now(),'identity_response_invalid');
+ let assertionExpires;
+ try{assertionExpires=JSON.parse(result.assertion)?.record?.expires;}catch{throw failure('identity_response_invalid');}
+ const expiresAt=Math.min(result.expiresAt,assertionExpires*1000);
+ assert(Number.isSafeInteger(assertionExpires)&&Number.isSafeInteger(expiresAt)&&expiresAt>Date.now(),'identity_response_invalid');
  if(intent!==generation){
   // The exchange may have committed before cancellation. Revoke only that exact returned grant; never touch a newer successfully published flow.
   if(withToken&&application?.token!==result.accessToken)try{
@@ -82,7 +111,7 @@ export async function finishHandoff(config){
   throw failure('identity_flow_cancelled');
  }
  application={...selected,token:withToken?result.accessToken:null,subject:result.subject,expiresAt:result.expiresAt};
- return {version:1,subject:result.subject,clientId:result.clientId,expiresAt:result.expiresAt,assertion:result.assertion};
+ return {version:1,subject:result.subject,clientId:result.clientId,expiresAt,assertion:result.assertion};
 }
 
 export async function applicationAccount(){
@@ -127,7 +156,9 @@ export async function identitySignIn(kind='login'){
 }
 export const logoutIdentity=()=>jsonRequest('/v1/auth/logout',{}, {credentials:'same-origin'});
 export const identitySession=()=>jsonRequest('/identity/session',undefined,{credentials:'same-origin'});
-export const recoverIdentity=(accountId,recoveryCode)=>jsonRequest('/v1/auth/recover',{accountId,recoveryCode},{credentials:'same-origin'});
+// T1689: recovery takes the recovery PHRASE alone (eight words); createRecoveryPhrase creates or replaces it while signed in and returns it once.
+export const recoverIdentity=recoveryPhrase=>jsonRequest('/v1/auth/recover',{recoveryPhrase},{credentials:'same-origin'});
+export const createRecoveryPhrase=()=>jsonRequest('/v1/auth/recovery-phrase',{},{credentials:'same-origin'});
 
 if(typeof document!=='undefined'&&document.documentElement?.dataset?.cosmoshotIdentityFixture==='1'&&
  !document.documentElement.dataset.cosmoshotIdentityBound){
@@ -136,14 +167,16 @@ if(typeof document!=='undefined'&&document.documentElement?.dataset?.cosmoshotId
  const guarded=fn=>async()=>{try{await fn();}catch(error){status(error.code||'Identity operation failed');}};
  for(const kind of ['register','login','enroll'])document.getElementById(kind)?.addEventListener('click',guarded(async()=>{
   const result=await identitySignIn(kind);status('Signed in as '+result.accountId);
-  if(result.recoveryCode)document.getElementById('new-recovery').textContent=result.recoveryCode;
  }));
  document.getElementById('logout')?.addEventListener('click',guarded(async()=>{
   await logoutIdentity();document.getElementById('new-recovery').textContent='';status('Identity signed out');
  }));
  document.getElementById('recover')?.addEventListener('click',guarded(async()=>{
-  await recoverIdentity(document.getElementById('account-id').value,document.getElementById('recovery-code').value);
-  document.getElementById('recovery-code').value='';status('Replace your passkey to complete recovery');
+  const result=await recoverIdentity(document.getElementById('recovery-phrase').value);
+  document.getElementById('recovery-phrase').value='';document.getElementById('new-recovery').textContent=result.recoveryPhrase;status('Replace your passkey to complete recovery');
+ }));
+ document.getElementById('make-phrase')?.addEventListener('click',guarded(async()=>{
+  const result=await createRecoveryPhrase();document.getElementById('new-recovery').textContent=result.recoveryPhrase;status('Recovery phrase created: keep it');
  }));
  document.getElementById('continue')?.addEventListener('click',guarded(continueHandoff));
 }

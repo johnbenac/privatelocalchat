@@ -26,3 +26,5 @@ jobs:
         run: node tests/e2e/model-sources.e2e.mjs
       - name: The site identity decides whether the app offers to share an address
         run: node tests/e2e/site-identity.e2e.mjs
+      - name: Configured identity assets, callback and settings
+        run: node tests/e2e/identity-assets.e2e.mjs

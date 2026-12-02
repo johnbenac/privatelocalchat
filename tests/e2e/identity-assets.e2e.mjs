@@ -157,15 +157,16 @@ try {
   console.log('PASS Settings shows and unlinks a saved connection without an issuer request');
 
   assert.equal(new URL(callback.url()).pathname, '/');
-  assert.equal(new URL(callback.url()).search, '', 'an inactive client still clears the return query');
+  assert.equal(new URL(callback.url()).search, '', 'an unmatched callback still clears the return query');
   const validReturn = new URL('/connect/return', origin);
   validReturn.search = new URLSearchParams({ code: 'c'.repeat(43), state: 's'.repeat(43), iss: provider.issuer });
   await context.route(validReturn.href, async route => {
     const original = await route.fetch();
     const html = await original.text();
     const testClient = 'const identityClientModule = "fixture-identity-client.mjs";';
-    assert.ok(html.includes('const identityClientModule = null;'));
-    await route.fulfill({ response: original, body: html.replace('const identityClientModule = null;', testClient) });
+    const liveClient = "const identityClientModule = 'vendor/identity/issuer-client/client.mjs';";
+    assert.ok(html.includes(liveClient));
+    await route.fulfill({ response: original, body: html.replace(liveClient, testClient) });
   });
   const fixtureResult = JSON.stringify(signHandoff());
   await context.route(origin + '/releases/' + commit + '/fixture-identity-client.mjs', route =>

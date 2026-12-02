@@ -25,11 +25,11 @@ test('the lock pins every component by an exact version and a package SHA-256',(
     assert.match(c.package.sha256,/^[0-9a-f]{64}$/);
     assert.equal(c.package.file,`${name}-${c.version}.tar.gz`);
   }
-  for (const name of ['issuer-client', 'issuer-verifier']) {
+  for (const [name, version] of [['issuer-client', '0.1.0-draft.2'], ['issuer-verifier', '0.1.0-draft.1']]) {
     const issuer = byName[name];
     assert.equal(issuer.owner, 'platform');
     assert.equal(issuer.path, `vendor/identity/${name}`);
-    assert.equal(issuer.version, '0.1.0-draft.1');
+    assert.equal(issuer.version, version);
     assert.equal(issuer.license, 'AGPL-3.0-only');
     assert.equal(issuer.package.file, `${name}-${issuer.version}.tar.gz`);
     assert.match(issuer.package.sha256, /^[0-9a-f]{64}$/);

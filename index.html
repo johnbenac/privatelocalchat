@@ -479,9 +479,7 @@
       const modulesAt = window.APP_BUILD?.commit ? '/releases/' + window.APP_BUILD.commit + '/' : '/';
       /* IDENTITY_SETTINGS_START */
       const identityProviders = window.SITE_CONFIG?.identityProviders || [];
-      // Activate only after the published client accepts a captured callback URL
-      // and enforces recognition-only exchange response limits.
-      const identityClientModule = null;
+      const identityClientModule = 'vendor/identity/issuer-client/client.mjs';
       const loadIdentityClient = () => import(modulesAt + identityClientModule);
       let identitySettings;
       const loadIdentitySettings = async () => {
@@ -502,7 +500,6 @@
         plcIdentityCallback = null;
         if (!callback) return null;
         window.addEventListener('pagehide', () => { identityReturnAbandoned = true; }, { once: true });
-        if (!identityClientModule) return Promise.resolve({ ok: false, code: 'identity-return-unavailable' });
         return Promise.all([
           loadIdentityClient(),
           import(modulesAt + 'chat/connections/identity-return.mjs')
@@ -1333,7 +1330,7 @@
         /* IDENTITY_SETTINGS_START */
         ...(identityProviders?.length ? { identityConnections: {
           providers: identityProviders.map(({ id, label }) => ({ id, label })),
-          ...(identityClientModule ? { async begin(id) {
+          async begin(id) {
             const provider = identityProviders.find(item => item.id === id);
             const { identityHandoffConfig } = await import(modulesAt + 'chat/connections/identity-flow.mjs');
             const selected = identityHandoffConfig(provider, location.origin);
@@ -1341,7 +1338,7 @@
             const client = await loadIdentityClient();
             await client.logoutApplication();
             return client.beginHandoff(selected.config);
-          } } : {}),
+          },
           async read() { return (await loadIdentitySettings()).links.read(); },
           async remove(id) {
             const { links, cache } = await loadIdentitySettings();

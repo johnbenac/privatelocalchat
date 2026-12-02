@@ -76,7 +76,8 @@ provenance notice are in `vendor/connector-browser-esm/`.
 
 ## Identity provider packages
 
-This source tree includes `issuer-client` and `issuer-verifier` 0.1.0-draft.1,
+This source tree includes `issuer-client` 0.1.0-draft.2 and
+`issuer-verifier` 0.1.0-draft.1,
 pinned in `vendor.lock.json`. Both packages carry their AGPL-3.0-only licence
 and notices under `vendor/identity/`. The verifier includes Noble Ciphers,
 Curves and Hashes 2.4.0 and Noble Post-Quantum 0.7.1 under the MIT licence.
