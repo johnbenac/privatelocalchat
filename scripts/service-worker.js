@@ -59,6 +59,7 @@ self.addEventListener('message',event=>{
 });
 self.addEventListener('fetch',event=>{
  const url=new URL(event.request.url);
+ /* IDENTITY_RETURN_BYPASS */
  /* DEV_DIAGNOSTICS_START */
  if(location.hostname==='dev.privatelocal.chat'){
   event.respondWith((async()=>await developmentOfflineResponse(event,url)||normalResponse(event,url))());return;

@@ -9,6 +9,12 @@
 // - sw.js, build-info.js and version.json must never be answered from a cache: they are how a copy finds out that a newer build exists.
 import {fileURLToPath} from 'node:url';
 
+export const IDENTITY_RETURN_PATH = '/connect/return';
+export const IDENTITY_RETURN_HEADERS = {
+  path: IDENTITY_RETURN_PATH,
+  headers: [['Cache-Control', 'no-store'], ['Referrer-Policy', 'no-referrer']]
+};
+
 export const HEADER_RULES = Object.freeze([
   {path: '/*', headers: [
     ['Cross-Origin-Opener-Policy', 'same-origin'],

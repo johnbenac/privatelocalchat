@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { parse } from 'acorn';
+import { runInNewContext } from 'node:vm';
+import { startServer } from '../scripts/serve.mjs';
 import { identitySiteConfig } from './helpers/identity-site.mjs';
 
 const entryPaths = ['vendor/identity/issuer-client/client.mjs', 'vendor/identity/issuer-verifier/issuer.mjs'];
@@ -78,6 +80,31 @@ test('a configured site ships exactly the verified identity import closure and s
     const pins = new Map(components.filter(({ path }) => path.startsWith('vendor/identity/'))
       .flatMap(({ path, files }) => Object.entries(files).map(([file, digest]) => [release + path + '/' + file, digest])));
     const sw = await readFile(path.join(out, 'sw.js'), 'utf8');
+    assert.equal(await readFile(path.join(out, '_redirects'), 'utf8'), '/connect/return /index.html 200\n');
+    const { server, port } = await startServer({ dir: out, quiet: true });
+    try {
+      const origin = 'http://127.0.0.1:' + port;
+      const url = origin + '/connect/return?code=synthetic-code&state=synthetic-state';
+      const response = await fetch(url, { redirect: 'manual', headers: { 'If-None-Match': '*' } });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('location'), null);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+      assert.equal(await response.text(), html);
+
+      let fetchListener;
+      runInNewContext(sw, {
+        URL,
+        location: { origin },
+        self: { addEventListener(type, listener) { if (type === 'fetch') fetchListener = listener; } }
+      });
+      fetchListener({
+        request: { url, method: 'GET', mode: 'navigate' },
+        respondWith() { assert.fail('callback must bypass the service worker'); }
+      });
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
     const saved = new Set(JSON.parse(/const SHELL=(\[.*?\])\.filter/s.exec(sw)[1]));
     const releaseManifest = JSON.parse(await readFile(path.join(out, release, 'release.json'), 'utf8'));
     const retained = new Map(releaseManifest.files.map(({ path, sha256 }) => [release + path, sha256]));
@@ -111,6 +138,8 @@ test('neutral builds omit the identity map and packages even with a configured l
         stdio: 'pipe'
       });
       const html = await readFile(path.join(out, 'index.html'), 'utf8');
+      await assert.rejects(readFile(path.join(out, '_redirects')), { code: 'ENOENT' });
+      assert.doesNotMatch(await readFile(path.join(out, 'sw.js'), 'utf8'), /\/connect\/return/);
       assert.doesNotMatch(html, /type="importmap"|identityProviders|issuer\.example\.test/);
       const manifest = JSON.parse(await readFile(path.join(out, 'releases', commit, 'release.json'), 'utf8'));
       const paths = manifest.files.map(({ path }) => path);

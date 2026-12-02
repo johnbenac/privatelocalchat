@@ -8,7 +8,7 @@ import {checkSiteJson,normalizedSiteLinks} from '../chat/site/site-links.mjs';
 import {buildAppConfig} from '../runtime/providers/app-config.mjs';
 import {CATALOG_DATA} from '../runtime/providers/catalog-data.mjs';
 import {resolveTarget} from './targets.mjs';
-import {toPagesHeaders} from './headers.mjs';
+import {HEADER_RULES, IDENTITY_RETURN_HEADERS, IDENTITY_RETURN_PATH, toPagesHeaders} from './headers.mjs';
 import {buildIdentityAssets} from './identity-assets.mjs';
 const LICENCE_FILES=['LICENSE','THIRD-PARTY-NOTICES.md'];
 // Where the source of a build is offered: the project's repository on the programme forge (the per-release archive URL is used by a release; the repository root is valid for every commit).
@@ -178,7 +178,9 @@ for(const file of LICENCE_FILES)await cp(file,path.join(out,file));
 if(!existsSync(path.join(out,'404.html')))await writeFile(path.join(out,'404.html'),'<!doctype html><title>Not found</title><h1>Page not found</h1><a href="/">Open Private Local Chat</a>');   // a site that brings its own 404.html (public-site.mjs) keeps it
 await writeFile(path.join(out,'version.json'),JSON.stringify(build,null,2)+'\n');
 await writeFile(path.join(out,'manifest.webmanifest'),JSON.stringify({name:'Private Local Chat',short_name:'Private Local',description:'Free AI chat on your device. Choose a supported model, keep on-device conversations local, or connect a provider when you choose.',start_url:'/',scope:'/',display:'standalone',background_color:'#F6F8FB',theme_color:'#F6F8FB',categories:['productivity','utilities'],icons:[{src:'/brand/app-icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},{src:'/brand/app-icon-512.png',sizes:'512x512',type:'image/png',purpose:'any'},{src:'/brand/app-icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}]}));
-await writeFile(path.join(out,'_headers'),toPagesHeaders()); // the rules are in scripts/headers.mjs, and scripts/serve.mjs applies this file
+const headerRules = identityConfigured ? [...HEADER_RULES, IDENTITY_RETURN_HEADERS] : HEADER_RULES;
+if (identityConfigured) await writeFile(path.join(out, '_redirects'), IDENTITY_RETURN_PATH + ' /index.html 200\n');
+await writeFile(path.join(out,'_headers'),toPagesHeaders(headerRules)); // the rules are in scripts/headers.mjs, and scripts/serve.mjs applies this file
 // Pages control files at the root (_headers, _worker.js, _redirects) are not part of the app. Matched by exact name: a file such as
 // vendor/noble-hashes/_md.js is an ordinary module that the app imports and must be saved for offline use.
 const privateModelNative=targetInfo.devTooling?developmentNative:productionNative;
@@ -205,5 +207,5 @@ let template=await readFile('scripts/service-worker.js','utf8');
 if(!targetInfo.devTooling)template=template.replace(/\/\* DEV_DIAGNOSTICS_START \*\/[\s\S]*?\/\* DEV_DIAGNOSTICS_END \*\//g,'');
 template=template.replace('__DEV_OFFLINE_FAULT__',targetInfo.devTooling?await readFile('dev-tools/offline-fault-sw.js','utf8'):'');
 // the service worker is told which pages this build has: offline, a path of a page it does not have opens the app
-await writeFile(path.join(out,'sw.js'),template.replace('__CACHE_NAME__',JSON.stringify('plc-shell-'+commit)).replace('__SHELL_FILES__',JSON.stringify(shell)).replace('__PUBLIC_PAGES__','['+publicSite.pages.map(page=>"'"+page+"'").join(',')+']').replace('__DEVELOPMENT_NATIVE__',JSON.stringify(targetInfo.devTooling)));
+await writeFile(path.join(out,'sw.js'),template.replace('__CACHE_NAME__',JSON.stringify('plc-shell-'+commit)).replace('__SHELL_FILES__',JSON.stringify(shell)).replace('__PUBLIC_PAGES__','['+publicSite.pages.map(page=>"'"+page+"'").join(',')+']').replace('__DEVELOPMENT_NATIVE__',JSON.stringify(targetInfo.devTooling)).replace(' /* IDENTITY_RETURN_BYPASS */\n',identityConfigured ? ' if (url.pathname === '+JSON.stringify(IDENTITY_RETURN_PATH)+' && url.origin === location.origin) return;\n' : ''));
 console.log(JSON.stringify({...build,files:shell.length}));

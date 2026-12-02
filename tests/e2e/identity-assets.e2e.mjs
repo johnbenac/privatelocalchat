@@ -77,6 +77,26 @@ try {
   });
   assert.deepEqual(remote, [], 'the configured page and module load use only the loopback site');
   console.log('PASS identity recognition verifies synthetic signed documents on the configured local site');
+
+  const callback = await context.newPage();
+  const requests = [];
+  callback.on('request', request => {
+    if (!request.isNavigationRequest()) requests.push(request);
+  });
+  const response = await callback.goto(origin + '/connect/return?code=synthetic-return-code');
+  assert.equal(response.status(), 200);
+  assert.equal(response.headers()['cache-control'], 'no-store');
+  assert.equal(response.headers()['referrer-policy'], 'no-referrer');
+  await callback.waitForFunction(() => window.__plcBooted);
+  assert.ok(requests.length > 0);
+  const entry = requests.find(request => request.url().endsWith('/local-models.js'));
+  assert.equal((await entry.allHeaders()).referer, undefined);
+  for (const request of requests) {
+    const referrer = (await request.allHeaders()).referer ?? '';
+    assert.doesNotMatch(referrer, /connect\/return|synthetic-return-code/);
+  }
+  assert.deepEqual(remote, [], 'opening the return shell does not contact an issuer');
+  console.log('PASS the configured return shell is no-store and its URL never appears in asset referrers');
 } finally {
   if (browser) await browser.close();
   if (server) await new Promise(resolve => server.close(resolve));
