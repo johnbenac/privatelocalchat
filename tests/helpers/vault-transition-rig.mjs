@@ -96,7 +96,10 @@ export function buildModules(dir, kind = 'new') {
       text = replaceOnce(text, '(replaceDiffering && e.status === "conflict")', '(e.status === "conflict" && LEGACY_VAULT_KEYS.includes(e.key))', 'legacy exception');
       text = replaceOnce(text, 'reconcileRaw, plaintextRemains', 'reconcileRaw, LEGACY_VAULT_KEYS, plaintextRemains', 'legacy import');
     }
-    if (kind === 'new-undecoded-is-complete' && file === 'vault.mjs') text = replaceOnce(text, 'damaged.push({ seq: rec.seq, reason: "no-key" }); gap = true; continue; }', 'damaged.push({ seq: rec.seq, reason: "no-key" }); if (rec.keyId === KEY_DEK || !/^[cd]:/.test(String(rec.keyId))) gap = true; continue; }', 'undecoded complete');
+    if (kind === 'new-undecoded-is-complete' && file === 'vault.mjs') text = replaceOnce(text,
+      'if (!key) {\n        gap = true;',
+      'if (!key) {\n        if (rec.keyId === KEY_DEK || !/^[cd]:/.test(String(rec.keyId))) gap = true;',
+      'undecoded complete');
     if (kind === 'new-no-detached-fence' && file === 'vault-control.mjs') {
       text = replaceOnce(text, 'const afterDetach = () => { if (!stillOurs()) throw changed(); };', 'const afterDetach = () => {};', 'no detached fence');
       text = replaceOnce(text, 'await store().clear({ guard: stillOurs });', 'await store().clear();', 'no clear guard');

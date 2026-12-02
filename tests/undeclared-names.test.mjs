@@ -27,6 +27,8 @@ test("the page's own script uses no name it never declares", () => {
   const a = html.indexOf("<script>\n    /*\n     * Private Chat Client");
   assert.ok(a > 0, "the page script is where this test expects it");
   const code = html.slice(a + "<script>".length, html.indexOf("</script>", a));
-  const problems = undeclaredNames(code).map((u) => "index.html script, line " + u.line + " of the script: " + u.name);
+  const bootstrap = html.match(/<script>\s*\/\* IDENTITY_SETTINGS_START \*\/([\s\S]*?)<\/script>/);
+  assert.ok(bootstrap, "the configured callback capture is a separate classic script");
+  const problems = undeclaredNames(bootstrap[1] + "\n" + code).map((u) => "index.html script, line " + u.line + " of the script: " + u.name);
   assert.deepEqual(problems, [], "used but never declared:\n" + problems.join("\n"));
 });
