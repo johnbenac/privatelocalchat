@@ -1,8 +1,9 @@
 // Build the Platform registry view from the app-owned approval. Its grant is
 // reconstructed only while the saved selection still matches this feed session.
+import { CONFIG_FORMAT } from '../../vendor/connector-browser-esm/contracts/connections/0.1.0-draft.4/registry.mjs';
+
 export function createRegisteredReportFeed({ registry, createRegistry, apply, registeredHttpFeed, resolveSecret }) {
-  const configFormat = 'cosmoshot/connection-config/0';
-  const empty = createRegistry({ format: configFormat, providers: [], connections: [], selected: {} });
+  const empty = createRegistry({ format: CONFIG_FORMAT, providers: [], connections: [], selected: {} });
   if (!empty.ok) throw new Error('The feed registry could not be initialized.');
 
   return function openFeed({ feed, revision }) {
@@ -12,7 +13,7 @@ export function createRegisteredReportFeed({ registry, createRegistry, apply, re
     const provider = 'service:plc/receiver-report';
     const connection = 'conn:receiver-report';
     const configured = createRegistry({
-      format: configFormat,
+      format: CONFIG_FORMAT,
       providers: [{ id: provider, label, visibility: 'private', roles: ['data-feed'],
         endpoints: [{ id: 'main', url: baseUrl }] }],
       connections: [{ id: connection, label, visibility: 'private', role: 'data-feed', provider,

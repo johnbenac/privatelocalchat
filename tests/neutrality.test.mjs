@@ -126,6 +126,13 @@ test('negative control: the family name, in any spelling, and our hosts are caug
   const second = await problemsFor({'index.html': '<script>window.APP_CONFIG={"base":"https://cdn.aiofourown.com/models/"};</script> <a href="https://cdn.aiofourown.com/other/">x</a>'});
   assert.match(second, /cdn\.aiofourown\.com/); assert.ok(!/models\//.test(second), 'the covered default is not reported: ' + second);
 });
+test('the registry format exception applies only to the exact pinned vendor file and tokens', async () => {
+  const registry = 'releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/vendor/connector-browser-esm/contracts/connections/0.1.0-draft.4/registry.mjs';
+  const format = 'export const config = "cosmoshot/connection-config/0";';
+  assert.equal(await problemsFor({ [registry]: format }), '');
+  assert.match(await problemsFor({ [registry]: format.replace('/0"', '/1"') }), /programme-internal-name/);
+  assert.match(await problemsFor({ 'chat/encounters/registered-report-feed.mjs': format }), /programme-internal-name/);
+});
 test('negative control: putting the development-site hostname test back into sw.js fails the scan', async () => {
   const sw = readFileSync(path.join(built.app || build('app'), 'sw.js'), 'utf8');
   assert.equal(await problemsFor({'sw.js': sw}), '');

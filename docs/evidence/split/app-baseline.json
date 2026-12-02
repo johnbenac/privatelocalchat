@@ -343,8 +343,8 @@
    "sha256": "bb90dcea139f61a83fdb9aa6bf5a6538afd29a89ce2151ddb5869b9becfcf2cb"
   },
   "releases/0000000000000000000000000000000000000000/chat/encounters/registered-report-feed.mjs": {
-   "bytes": 2572,
-   "sha256": "ad078cd02aed8fd1d764d3977747e9139dc82a8cf8e9bcd783da58089335e197"
+   "bytes": 2636,
+   "sha256": "ff1952865029fb6428441568249e3979747eb228ed6922a9f572651f9e438f9f"
   },
   "releases/0000000000000000000000000000000000000000/chat/encounters/report-feed-settings-ui.mjs": {
    "bytes": 12879,
@@ -860,7 +860,7 @@
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
    "bytes": 46987,
-   "sha256": "2d8ca99e9f9b793962de4f50fdc21569b043d73bac4ed0a84dd25ec0b4963537"
+   "sha256": "ccfcdb179ff6f4d7b3efa8778da2abb08c2183dbb1f49262e550f3ea7979ce17"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4920,
