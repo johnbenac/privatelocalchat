@@ -10,12 +10,16 @@ import { encounterId } from '../encounters/records.mjs';
 
 export function createReceiverContext(host) {
   const { encounters, memory = () => null, prefs = () => null, designs = () => [], reports = () => [], documents = () => [], policy = () => ({}), stages } = host;
-  return async function receiverContext({ thread, view, receiver }) {
+  return async function receiverContext({ thread, view, receiver, scheduledScope }) {
     const shown = {};
     for (const [id, info] of Object.entries(encounters.project(thread.id) || {})) if (info && !info.legacy && info.event) shown[id] = info.event;
+    const known = scheduledScope && new Set(scheduledScope.events);
+    const events = encounters.events({ thread: thread.id }).filter(event => !known || known.has(event.id)
+      || (event.speaker === receiver && event.occ.source === 'plc:conversation-queue'
+        && event.occ.id.startsWith(scheduledScope.run + '-')));
     const ledger = {
       participants: Object.fromEntries(encounters.participants({ thread: thread.id }).map((p) => [p.id, p])),
-      events: Object.fromEntries(encounters.events({ thread: thread.id }).map((e) => [e.id, e])),
+      events: Object.fromEntries(events.map((e) => [e.id, e])),
     };
     const result = await composeContext({
       receiver, encounter: { id: encounterId(thread.id), msgs: shown }, ledger, thread: { id: thread.id, temporary: Boolean(thread.temporary), systemPrompt: thread.systemPrompt },
@@ -24,6 +28,7 @@ export function createReceiverContext(host) {
     });
     const pending = (result.items ?? []).map(item => item.provenance?.eventId).filter(Boolean);
     const checked = new Set();
+    let scheduledRestricted = false;
     while (pending.length) {
       const id = pending.pop();
       if (checked.has(id)) continue;
@@ -31,10 +36,11 @@ export function createReceiverContext(host) {
       const event = ledger.events[id];
       const source = event?.occ?.source;
       if (source?.startsWith('connector:') || source === 'plc:scoped-receiver-reply') {
-        return { ...result, feedRestricted: true };
+        return { ...result, feedRestricted: true, scheduledRestricted };
       }
+      if (source === 'plc:conversation-queue') scheduledRestricted = true;
       pending.push(...(event?.derivedFrom ?? []));
     }
-    return { ...result, feedRestricted: false };
+    return { ...result, feedRestricted: false, scheduledRestricted };
   };
 }

@@ -241,6 +241,7 @@ export function createEncounters(host) {
       const snap = snapshot().ledger, sp = snap.participants[spec.speaker];
       const role = spec.role || (sp && sp.kind === 'human' ? 'user' : 'assistant');
       const message = { id: newId(), role, content: spec.text == null ? '' : spec.text, at: now() };
+      if (role === 'assistant' && typeof spec.runtime === 'string') message.model = spec.runtime.slice(0, 160);
       thread.messages.push(message); thread.updatedAt = now();
       const shown = () => { try { host.onTranscriptChanged?.(thread); } catch { /* the screen must not stop receiving */ } };
       commit.plan(message.id, tref, { speaker: spec.speaker, expression: spec.expression, modality: spec.modality, standing: spec.standing || 'reported', text: spec.text == null ? null : spec.text, occurrence: spec.occurrence, audience: spec.audience,

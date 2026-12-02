@@ -133,9 +133,9 @@ export function anthropicText(data) {
   return (data?.content || []).filter((b) => b?.type === "text").map((b) => b.text || "").join("");
 }
 
-async function readEventStream(response, { signal, onEvent, onText }) {
+async function readEventStream(response, { signal, onEvent, onText, requireTerminal }) {
   let text = "";
-  const state = { text: "", finishReason: null };
+  const state = { text: "", finishReason: null, terminal: false };
   const parser = createSseParser((data) => {
     if (data.trim() === "[DONE]") return;
     let json; try { json = JSON.parse(data); } catch { return; }
@@ -155,19 +155,27 @@ async function readEventStream(response, { signal, onEvent, onText }) {
     if (signal?.aborted || error?.name === "AbortError") throw Object.assign(new DOMException("Generation stopped.", "AbortError"), { partialText: state.text });
     throw Object.assign(error, { partialText: state.text });
   } finally { try { reader.releaseLock(); } catch { /* already released */ } }
+  if (requireTerminal && !state.terminal) throw new Error("The provider stream ended before confirming the reply.");
   return { text: state.text, finishReason: state.finishReason || "stop", streamed: true };
 }
 
 const isStream = (response) => Boolean(response.body) && /event-stream|ndjson/i.test(response.headers?.get?.("content-type") || "");
 
 /** Read a provider's reply, streamed or not, in the format it was asked for: { text, finishReason }. onDelta(delta, fullText) is called as text arrives. */
-export async function readApiStream(format, response, { signal, onDelta } = {}) {
-  if (format === "chat") return readChatStream(response, { signal, onDelta });
+export async function readApiStream(format, response, { signal, onDelta, requireTerminal = false } = {}) {
+  if (format === "chat") return readChatStream(response, { signal, onDelta, requireTerminal });
   const onText = (full, previous) => onDelta?.(full.slice(previous.length), full);
   if (!isStream(response)) {
     const raw = await response.text(); let data;
-    try { data = JSON.parse(raw); } catch { return { text: raw, finishReason: "stop", streamed: false }; }
+    try { data = JSON.parse(raw); } catch {
+      if (requireTerminal) throw new Error("The provider did not confirm a completed reply.");
+      return { text: raw, finishReason: "stop", streamed: false };
+    }
     if (data?.error) throw fail(data.error.message || data.error);
+    if (requireTerminal && (format === "responses"
+        ? !["completed", "incomplete"].includes(data?.status) : !data?.stop_reason)) {
+      throw new Error("The provider did not confirm a completed reply.");
+    }
     const text = (format === "responses" ? responsesText(data) : anthropicText(data)) || JSON.stringify(data);
     onDelta?.(text, text);
     const finish = format === "responses" ? RESPONSES_FINISH[data?.incomplete_details?.reason] : ANTHROPIC_FINISH[data?.stop_reason];
@@ -176,21 +184,22 @@ export async function readApiStream(format, response, { signal, onDelta } = {}) 
   let previous = "";
   const emit = (full) => { onText(full, previous); previous = full; };
   if (format === "responses") {
-    return readEventStream(response, { signal, onText: emit, onEvent(event, state) {
+    return readEventStream(response, { signal, onText: emit, requireTerminal, onEvent(event, state) {
       switch (event?.type) {
         case "response.output_text.delta": case "response.refusal.delta": if (typeof event.delta === "string") state.text += event.delta; break;
-        case "response.completed": if (!state.text) state.text = responsesText(event.response); state.finishReason = state.finishReason || "stop"; break;
-        case "response.incomplete": state.finishReason = RESPONSES_FINISH[event.response?.incomplete_details?.reason] || "length"; break;
+        case "response.completed": if (!state.text) state.text = responsesText(event.response); state.finishReason = state.finishReason || "stop"; state.terminal = true; break;
+        case "response.incomplete": state.finishReason = RESPONSES_FINISH[event.response?.incomplete_details?.reason] || "length"; state.terminal = true; break;
         case "response.failed": throw fail(event.response?.error?.message);
         case "error": throw fail(event.message || event.error?.message);
         default: break;
       }
     } });
   }
-  return readEventStream(response, { signal, onText: emit, onEvent(event, state) {
+  return readEventStream(response, { signal, onText: emit, requireTerminal, onEvent(event, state) {
     switch (event?.type) {
       case "content_block_delta": if (event.delta?.type === "text_delta" && typeof event.delta.text === "string") state.text += event.delta.text; break;
       case "message_delta": if (event.delta?.stop_reason) state.finishReason = ANTHROPIC_FINISH[event.delta.stop_reason] || "stop"; break;
+      case "message_stop": state.terminal = true; break;
       case "error": throw fail(event.error?.message);
       default: break; // message_start, content_block_start/stop, ping, message_stop, thinking deltas
     }

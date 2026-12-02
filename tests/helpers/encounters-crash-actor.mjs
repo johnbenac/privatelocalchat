@@ -100,6 +100,10 @@ async function operate() {
     if (!p.ok) return { ok: false, code: p.code };
     const r = await enc.facade.receive({ thread: 't1', speaker: op.participant, expression: 'external', modality: 'text', text: op.text, occurrence: { source: 'surface:test', id: op.id }, transcript: true });
     return { ok: r.ok, code: r.code ?? null, status: 'received' };
+  } else if (op.kind === 'scheduled') {
+    const received = await enc.facade.receive(op.spec);
+    const { ok, code, duplicate } = received;
+    return { ok, code, duplicate };
   } else if (op.kind === 'holder') { const r = await enc.facade.mapHolder({ participant: op.participant, holder: op.holder }); return { ok: r.ok, code: r.code ?? null, status: 'mapped' }; }
   else if (op.kind === 'clear') { const r = await enc.clearAll(); return { ok: r.ok, code: r.code ?? null, status: 'cleared' }; }
   if (cfg.legacy) {            // control: b's whole-list write from this tab's memory

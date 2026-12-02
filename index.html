@@ -392,6 +392,7 @@
           <div class="composer-bar">
             <div id="composerTools" class="composer-tools"></div>
             <div class="composer-actions">
+              <button type="button" id="replySequence" class="secondary" hidden>Reply sequence</button>
               <button type="button" id="stopGeneration" class="stop-btn" hidden><span class="emoji-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></span><span class="btn-label">Stop</span></button>
               <button type="submit" id="sendBtn" class="send-btn">
                 <span class="emoji-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span>
@@ -1088,12 +1089,45 @@
         openFeed: createRegisteredReportFeed({ registry: feedRegistry, createRegistry, apply, registeredHttpFeed,
           resolveSecret: privateReports.resolveSecret }) });
       const scopedReceiverReply = createScopedReceiverReply({ encounters: encounters.facade, receiverFeed, receiverContext });
+      const [{ createConversationSchedule }, { createConversationQueueUi }, { CONVERSATION_QUEUE_LIMITS }, { assistantId, personId }] = await Promise.all([
+        'chat/core/conversation-schedule.mjs', 'chat/core/conversation-queue-ui.mjs', 'chat/core/conversation-queue.mjs',
+        'chat/encounters/records.mjs'
+      ].map(file => import(moduleBase() + file)));
+      const schedule = createConversationSchedule({
+        currentThread, getThread, generationBusy: () => Boolean(gen || generationBusy),
+        captureEvents: thread => encounters.facade.events({ thread }).map(event => event.id),
+        participants: thread => encounters.facade.participants({ thread: thread.id })
+          .filter(participant => participant.kind === 'agent' && participant.individualId && participant.id !== assistantId(thread.id))
+          .map(participant => ({ id: participant.id, individualId: participant.individualId, label: participant.name || 'Unnamed agent' })),
+        replies: thread => {
+          const names = new Map(encounters.facade.participants({ thread: thread.id }).map(p => [p.id, p.name]));
+          return encounters.facade.events({ thread: thread.id })
+            .filter(event => event.occ.source === 'plc:conversation-queue' && event.state === 'final'
+              && event.audience.scope === 'list' && event.audience.participants.includes(personId(thread.id)))
+            .slice(-12).map(event => ({ id: event.id, label: names.get(event.speaker) || 'Agent', text: event.content.text }));
+        },
+        captureExecution: () => sender.captureExecution(),
+        dispatch: (...args) => sender.runScheduledReply(...args)
+      });
       sender = createSender({
         g: gstate, M: () => M, moduleBase, currentThreadId: () => currentThreadId, saveThreads, persistThreads, updateChatAvailability, updateSendButtonDisabled, getThread, STATUS, messagesView, providerName,
         events, modelLabel, provider, updateAuthGuidance, isAuthError, buildAuthErrorMessage, renderThreadList: () => renderThreadList(), CONTINUE_PROMPT, getChatState, triggerEndpointGuidance,
         messageInput, docsUi, currentThread, threadTitleInput, growComposer, persistDraftNow, authTokenFor, deriveChatCompletionsUrl, showToast, el, copyText, downloadText, messageActionHandlers, offline,
+        schedule, receiveScheduledReply: (...args) => encounters.facade.receive(...args),
+        scheduledEvents: thread => encounters.facade.events({ thread }),
+        scheduledParticipant: (thread, id) => encounters.facade.participants({ thread }).find(participant => participant.id === id),
         receiverContext, scopedReceiverReply, selectedReceiver: privateReports.selected
       });
+      const scheduleUi = createConversationQueueUi({ ...schedule, limits: CONVERSATION_QUEUE_LIMITS, el, openAppDialog, showToast });
+      const sequenceButton = document.getElementById('replySequence');
+      sequenceButton.addEventListener('click', scheduleUi.open);
+      function updateSequenceButton() {
+        const state = schedule.read();
+        sequenceButton.hidden = !schedule.available() && !state.active && !state.pending.length;
+      }
+      schedule.subscribe(updateSequenceButton);
+      events.on('thread:selected', updateSequenceButton);
+      events.on('reply:end', updateSequenceButton);
 
       // ---- search ----------------------------------------------------------------------------------------------------
       let searchModule = null;
@@ -1375,8 +1409,10 @@
               return { ok: false, message: 'Enter a name for a receiving individual in this chat.' };
             }
             const id = crypto.randomUUID();
-            return encounters.facade.registerParticipant({ thread, id: 'p:local:' + id, name: label,
+            const registered = await encounters.facade.registerParticipant({ thread, id: 'p:local:' + id, name: label,
               kind: 'agent', individualId: 'ind:local:' + id });
+            updateSequenceButton();
+            return registered;
           }
         },
         receiverPolicy: {

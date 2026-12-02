@@ -6,7 +6,7 @@
 // host: g (the running answer: gen, controller, busy, with setters), M(), moduleBase(), currentThreadId(), and the page capabilities named in the destructure below
 // (threads, the messages view, the provider settings, documents, the event list)
 import { buildApiRequest, readApiStream, errorDetail } from '../provider/api-formats.mjs';
-import { assistantId, personId } from '../encounters/records.mjs';
+import { assistantId, audienceWithin, digestOf, personId } from '../encounters/records.mjs';
 
 export function createSender(host) {
   const { saveThreads, persistThreads: persist, updateChatAvailability, updateSendButtonDisabled, getThread, STATUS, messagesView, providerName, renderMessages, events,
@@ -14,6 +14,35 @@ export function createSender(host) {
     triggerEndpointGuidance, messageInput, docsUi, currentThread, threadTitleInput, growComposer, persistDraftNow, authTokenFor,
     deriveChatCompletionsUrl, showToast, el, copyText, downloadText, messageActionHandlers, offline } = host;
   const g = host.g;
+  function captureExecution() {
+    const models = window.localModels;
+    const label = modelLabel();
+    if (!models || models.mode === 'local') {
+      const tier = models?.selectedTier;
+      const info = models?.state?.tiers?.[tier]?.info;
+      return Object.freeze({ kind: 'local', models, tier, model: info?.modelId,
+        artifact: tier ? models.artifactFor?.(tier) : null, label });
+    }
+    const { endpoint, model } = provider.config;
+    const { format, authStyle } = endpoint && model ? provider.apiSettings() : {};
+    return Object.freeze({ kind: 'api', endpoint, model, format, authStyle, label,
+      providerName: providerName(), token: endpoint && model ? authTokenFor(endpoint) : null });
+  }
+
+  function verifyLocalExecution(binding) {
+    const models = window.localModels;
+    if (!models) throw new Error('Inference controls have not initialized. Reload the app before sending.');
+    const tier = models.selectedTier;
+    const info = models.state?.tiers?.[tier]?.info;
+    if (models !== binding.models || models.mode !== 'local'
+        || (binding.tier != null && tier !== binding.tier)
+        || (binding.model != null && info?.modelId !== binding.model)
+        || (binding.artifact != null && models.artifactFor?.(tier) !== binding.artifact)) {
+      throw Object.assign(new Error('The on-device model changed. Nothing was sent to another model.'), { code: 'local-model-changed' });
+    }
+    return models;
+  }
+
   let saveTimer = null;
   const scheduleSave = () => { if (saveTimer) return; saveTimer = window.setTimeout(async () => { saveTimer = null; try { await saveThreads(); } catch { /* save failure is reported via onResult */ } }, 800); };
   const flushSave = async () => { if (saveTimer) { window.clearTimeout(saveTimer); saveTimer = null; } try { await saveThreads(); } catch { /* save failure is reported via onResult */ } };
@@ -32,7 +61,7 @@ export function createSender(host) {
    *  retry       the same request again, in place (nothing was produced the first time)
    *  continue    append to a stopped, cut-off or failed answer
    */
-  async function runReply(threadId, { mode = 'new', message = null, receiver = null, feedId = null, prompt = null, localOnly = false } = {}) {
+  async function runReply(threadId, { mode = 'new', message = null, receiver = null, feedId = null, prompt = null, localOnly = false, execution = null } = {}) {
     const thread = getThread(threadId);
     if (!thread || g.gen) return { ok: false, code: 'busy' };
     if (feedId !== null) {
@@ -51,6 +80,9 @@ export function createSender(host) {
         setGenerating(false);
       }
     }
+    execution ??= captureExecution();
+    if (localOnly && execution.kind !== 'local') return { ok: false, code: 'local-model-required' };
+    const local = execution.kind === 'local';
     const S = STATUS();
     contextSources = [];
     let msg = message, baseText = '';
@@ -59,7 +91,7 @@ export function createSender(host) {
     else if (mode === 'regenerate') host.M().model.beginNewVersion(msg);
     else if (mode === 'retry') { msg.content = ''; host.M().model.syncActiveVersion(msg); }
     else { msg = host.M().model.makeMessage('assistant', '', { status: S.STREAMING }); thread.messages.push(msg); }
-    const needsPrep = window.localModels?.mode === 'local' && !window.localModels.ready;
+    const needsPrep = local && execution.models && !execution.models.ready;
     msg.status = needsPrep ? S.PREPARING : S.STREAMING; delete msg.error;
     if (needsPrep) messagesView.prep = { messageId: msg.id, progress: { phase: 'starting' }, card: null, question: thread.messages[thread.messages.indexOf(msg) - 1]?.content || '' };
     const controller = new AbortController();
@@ -67,7 +99,7 @@ export function createSender(host) {
     g.controller = controller;
     const generationStatus = document.getElementById('generationStatus');
     generationStatus.hidden = false;
-    generationStatus.textContent = needsPrep ? 'Getting on-device chat ready…' : window.localModels?.mode === 'local' ? messagesView.generatingLabel() : 'Waiting for ' + providerName() + '…';
+    generationStatus.textContent = needsPrep ? 'Getting on-device chat ready…' : local ? messagesView.generatingLabel() : 'Waiting for ' + execution.providerName + '…';
     setGenerating(true);
     host.M().model.touch(thread);
     // The start of an answer is a mutation of the stored chat (a placeholder, a new version, a cleared answer). Nothing is dispatched to the model unless it was actually stored: a refused or
@@ -92,7 +124,7 @@ export function createSender(host) {
       streamed = full;
       msg.content = baseText + join(full) + full;
       host.M().model.syncActiveVersion(msg);
-      generationStatus.textContent = (window.localModels?.mode === 'local' ? (messagesView.generatingLabel() + ' ') : 'Receiving the response… ') + full.length + ' characters written';
+      generationStatus.textContent = (local ? (messagesView.generatingLabel() + ' ') : 'Receiving the response… ') + full.length + ' characters written';
       messagesView.schedulePaint(threadId, msg);
       scheduleSave();
       events.emit('reply:text', thread, streamed);
@@ -100,7 +132,7 @@ export function createSender(host) {
     try {
       if (needsPrep) {
         // First message on this device: get a model (download once, load) while showing what is happening, then answer.
-        await window.localModels.ensureReady({ signal: controller.signal, onProgress: p => {
+        await verifyLocalExecution(execution).ensureReady({ signal: controller.signal, onProgress: p => {
           if (!messagesView.prep) return;
           messagesView.prep.progress = p; messagesView.prep.card?.update(p);
           generationStatus.textContent = p.phase === 'download' ? 'Downloading the chat model' + (p.modelName ? ' ' + p.modelName : '') + '… ' + Math.round((p.fraction || 0) * 100) + '%' : p.phase === 'load' ? 'Loading the chat model' + (p.modelName ? ' ' + p.modelName : '') + ' into memory…' : 'Getting on-device chat ready…';
@@ -110,28 +142,25 @@ export function createSender(host) {
         generationStatus.textContent = messagesView.generatingLabel();
         if (threadId === host.currentThreadId()) messagesView.renderMessages(thread, { keepScroll: false });
       }
-      const context = await buildInferenceMessages(thread, index, mode, { receiver, sharedReply: true });
+      const context = structuredClone(await buildInferenceMessages(thread, index, mode, { receiver, sharedReply: true }));
       let result;
       for (let attempt = 0; ; attempt++) {
-        if (localOnly && window.localModels?.mode !== 'local') {
-          throw new Error('The on-device model changed. Nothing was sent to an external provider.');
-        }
-        try { result = await sendToApi(context, controller.signal, onText); break; }
+        try { result = await sendToApi(context, controller.signal, onText, execution); break; }
         catch (err) {
           // A model that was only just loaded can fail its very first request. That is the app's problem to retry, not the person's.
-          const transient = window.localModels?.mode === 'local' && attempt === 0 && !streamed && err?.name !== 'AbortError' && !['context-overflow', 'invalid-request', 'aborted'].includes(err?.class);
+          const transient = local && err?.code !== 'local-model-changed' && attempt === 0 && !streamed && err?.name !== 'AbortError' && !['context-overflow', 'invalid-request', 'aborted'].includes(err?.class);
           if (!transient) throw err;
           console.warn('Retrying the first request once:', err);
           generationStatus.textContent = 'Getting the model ready again…';
-          await window.localModels.ensureReady({ signal: controller.signal });
+          await verifyLocalExecution(execution).ensureReady({ signal: controller.signal });
         }
       }
       msg.content = baseText + join(result.text) + result.text;
       if (result.finishReason === 'length') msg.status = S.LENGTH; else delete msg.status;
       generationStatus.textContent = msg.status === S.LENGTH ? 'The response reached the context limit.' : 'Response complete.';
-      msg.model = modelLabel();
-      provider.authErrors = 0;
-      if (window.localModels?.mode === 'api') offline?.noteRequest(true);
+      msg.model = execution.label;
+      if (!local && provider.config.endpoint === execution.endpoint) provider.authErrors = 0;
+      if (!local && provider.config.endpoint === execution.endpoint) offline?.noteRequest(true);
       updateAuthGuidance();
     } catch (err) {
       if (err?.name !== 'AbortError' && err?.code !== 'cancelled') console.error(err);
@@ -142,17 +171,18 @@ export function createSender(host) {
         generationStatus.textContent = err?.code === 'cancelled' ? 'The download was stopped. Your message is still here.' : 'Response stopped. The partial response has been kept.';
       } else {
         msg.status = S.FAILED;
-        if (window.localModels?.mode === 'local' && ['out-of-memory', 'load-failed'].includes(err?.class)) window.plcMemoryReady?.().then(m => m.offerFailure?.('chat', 'the chat model')).catch(() => {});
+        if (local && ['out-of-memory', 'load-failed'].includes(err?.class)) window.plcMemoryReady?.().then(m => m.offerFailure?.('chat', 'the chat model')).catch(() => {});
         const errorText = err && typeof err.message === 'string' && err.message ? err.message : 'Unknown error';
         // A request that never got an answer is the connection, not the provider: say so in words, and tell the connection layer. Only when the
         // connection layer agrees that the app is offline is it called "offline"; a stream that dropped on a working connection is "could not reach".
-        const networkFailure = window.localModels?.mode === 'api' && offline?.isNetworkError(err);
+        const sameEndpoint = !local && provider.config.endpoint === execution.endpoint;
+        const networkFailure = sameEndpoint && offline?.isNetworkError(err);
         if (networkFailure) offline.noteRequest(false, err);
         const isOffline = networkFailure && offline.connection.state === 'offline' && offline.providerPlace() === 'internet';
         msg.error = isOffline ? offline.reason('provider') : networkFailure ? offline.reason('unreachable') : isAuthError(err) ? buildAuthErrorMessage(errorText) : errorText;
         if (isOffline) msg.errorKind = 'offline'; else delete msg.errorKind;
         generationStatus.textContent = 'The response was interrupted. ' + (networkFailure ? msg.error : errorText);
-        provider.authErrors = isAuthError(err) ? Math.min(provider.authErrors + 1, 3) : 0;
+        if (sameEndpoint) provider.authErrors = isAuthError(err) ? Math.min(provider.authErrors + 1, 3) : 0;
       }
       updateAuthGuidance();
       // A stop that produced nothing leaves nothing behind.
@@ -188,7 +218,7 @@ export function createSender(host) {
   // options.receiver: the participant id of a receiving individual OTHER than the conversation's default assistant (or the person). Then, and only then, the request is composed for that receiver
   // (chat/context/composer.mjs: filtered before anything is retrieved, summarised or projected) and the global collectors (memory, preferences, folder text, documents) are NOT asked.
   // No receiver, or the default assistant: exactly the request this function has always built.
-  async function buildInferenceMessages(thread, index, mode, { receiver = null, sharedReply = false } = {}) {
+  async function buildInferenceMessages(thread, index, mode, { receiver = null, sharedReply = false, captureInputs, scheduledScope } = {}) {
     const { messagesForInference } = await import(host.moduleBase() + 'conversation-messages.mjs');
     const view = { ...thread, messages: thread.messages.slice(0, mode === 'continue' ? index + 1 : index) };
     // the answer being continued is already written: it is context, not a reply in progress
@@ -196,11 +226,15 @@ export function createSender(host) {
     if (receiver != null && receiver !== assistantId(thread.id) && receiver !== personId(thread.id)) {
       // fail closed: a request for a receiving individual is never built without the composer
       if (typeof host.receiverContext !== 'function') throw Object.assign(new Error('No context composer is available, so nothing was sent for this receiver.'), { code: 'composer-unavailable' });
-      const composed = await host.receiverContext({ thread, view, receiver });
+      const composed = await host.receiverContext({ thread, view, receiver, scheduledScope });
       if (composed.error) throw Object.assign(new Error(composed.error.message), { code: composed.error.code });
       if (sharedReply && composed.feedRestricted) {
         throw new Error('Private feed material needs a reply saved for the selected recipient.');
       }
+      if (sharedReply && !captureInputs && composed.scheduledRestricted) {
+        throw new Error('A scoped sequence reply can only be used in another scoped turn.');
+      }
+      captureInputs?.(composed.items);
       contextSources = composed.options.sources;
       const composedMessages = messagesForInference(composed.view, composed.options);
       if (mode === 'continue') composedMessages.push({ role: 'user', content: CONTINUE_PROMPT });
@@ -242,7 +276,12 @@ export function createSender(host) {
     if (!text && !docsUi.attachments.count()) { messageInput.focus(); return; }
     const thread = currentThread();
     if (!thread) return;
+    const plan = host.schedule?.planFor(thread);
     const receiverChoice = host.selectedReceiver?.(thread) ?? {};
+    if (plan && (receiverChoice.localOnly || receiverChoice.feedId != null || text.startsWith('/'))) {
+      showToast('Clear the single reply selection or disarm the reply sequence before sending.');
+      return;
+    }
     if (receiverChoice.invalid) {
       showToast('The selected reply route could not be verified. Your draft is still here.');
       return;
@@ -261,6 +300,7 @@ export function createSender(host) {
     }
     sending = true;
     try {
+      const execution = !plan && receiverChoice.feedId == null ? captureExecution() : null;
       if (!receiverChoice.localOnly && await events.intercept('send:intercept', text, thread)) return;
       // The person's input is NOT taken from the screen until the message is stored: the composer text, the attachments and the title stay as they are while the save is awaited,
       // so a refusal has nothing to put back and newer typing is never overwritten.
@@ -300,7 +340,12 @@ export function createSender(host) {
       }
       renderThreadList();
       messagesView.renderMessages(thread);
-      const result = await runReply(thread.id, { ...receiverChoice, prompt: userMessage });
+      if (plan) {
+        const started = host.schedule.start(plan, userMessage);
+        if (!started.ok) showToast(started.message);
+        return;
+      }
+      const result = await runReply(thread.id, { ...receiverChoice, prompt: userMessage, execution });
       if (result?.ok) receiverChoice.consume?.();
       if (receiverChoice.feedId != null) {
         showToast(result?.ok ? 'Reply saved for the selected recipient.' : 'The private feed reply was not saved.');
@@ -309,27 +354,36 @@ export function createSender(host) {
   }
 
   /** Send the conversation to the chosen engine and resolve with { text, finishReason }. */
-  async function sendToApi(messages, signal, onText) {
-    if (!window.localModels) throw new Error('Inference controls have not initialized. Reload the app before sending.');
-    if (window.localModels?.mode === 'local') {
+  async function sendToApi(messages, signal, onText, execution = captureExecution(), markDispatched = null) {
+    const scheduled = markDispatched !== null;
+    if (execution.kind === 'local') {
       let finishReason = 'stop';
-      const text = await window.localModels.generate(messages, { signal, onToken: onText, onFinish: info => { finishReason = info?.finishReason || 'stop'; } });
+      const models = scheduled ? execution.models : verifyLocalExecution(execution);
+      const loaded = models.state?.load;
+      if (loaded?.state === 'ready' && execution.tier != null && loaded.tier !== execution.tier) {
+        throw Object.assign(new Error('The selected on-device model is no longer loaded.'), { code: 'local-model-changed' });
+      }
+      markDispatched?.();
+      const text = await models.generate(messages, { signal, onToken: onText,
+        ...(scheduled ? { binding: execution } : {}),
+        onFinish: info => { finishReason = info?.finishReason || 'stop'; } });
       return { text, finishReason };
     }
-    if (!provider.config.endpoint) throw new Error('Endpoint is not configured.');
-    if (!provider.config.model) throw new Error('Model is not selected.');
+    const { endpoint, model, format, authStyle, token } = execution;
+    if (!endpoint) throw new Error('Endpoint is not configured.');
+    if (!model) throw new Error('Model is not selected.');
     // The provider's API format (Chat Completions, Responses or Anthropic Messages) decides the address, the key header, the body and how the answer is read: chat/provider/api-formats.mjs
-    const api = provider.apiSettings();
-    const requestToken = authTokenFor(provider.config.endpoint);
     const payloadMessages = await docsUi.apiMessages(messages);
     const post = stream => {
       let request;
-      try { request = buildApiRequest({ format: api.format, endpoint: provider.config.endpoint, model: provider.config.model, messages: payloadMessages, token: requestToken, authStyle: api.authStyle, stream, base: window.location.href }); }
+      try { request = buildApiRequest({ format, endpoint, model, messages: payloadMessages, token, authStyle, stream, base: window.location.href }); }
       catch (err) { throw new Error('Invalid endpoint: ' + err.message); }
+      signal?.throwIfAborted();
+      markDispatched?.();
       return fetch(request.url, { ...request.init, signal });
     };
     let response = await post(true);
-    if (!response.ok && (response.status === 400 || response.status === 422)) response = await post(false); // a provider that rejects streaming
+    if (!scheduled && !response.ok && (response.status === 400 || response.status === 422)) response = await post(false); // a provider that rejects streaming
     if (!response.ok) {
       let detail = '';
       try { detail = errorDetail(await response.clone().json()); } catch { /* body is not JSON */ }
@@ -338,8 +392,105 @@ export function createSender(host) {
       if (response.status === 401 || response.status === 403) error.isAuthError = true;
       throw error;
     }
-    const result = await readApiStream(api.format, response, { signal, onDelta: (delta, full) => onText(full) });
+    const result = await readApiStream(format, response, { signal, requireTerminal: scheduled, onDelta: (delta, full) => onText(full) });
     return { text: result.text, finishReason: result.finishReason };
+  }
+
+  async function runScheduledReply({ id, threadId, receiver, individualId, signal }, execution, prompt, scheduledScope) {
+    const thread = getThread(threadId);
+    if (!thread || thread.mind || thread.temporary || g.gen || g.busy) return { status: 'failed', code: 'conversation-unavailable' };
+    if (!receiver || receiver === assistantId(threadId) || receiver === personId(threadId)) {
+      return { status: 'failed', code: 'participant-changed' };
+    }
+    if (signal.aborted) return { status: 'cancelled' };
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    signal.addEventListener('abort', cancel, { once: true });
+    g.gen = { threadId, controller };
+    g.controller = controller;
+    setGenerating(true);
+    let dispatched = false, saving = false, memoryLease;
+    try {
+      if (execution.kind === 'local') {
+        if (window.localModels !== execution.models) return { status: 'failed', code: 'local-model-changed' };
+        memoryLease = await execution.models.prepareBoundModel(execution, controller.signal);
+      }
+      const position = thread.messages.findIndex(message => message.id === prompt.id);
+      const current = thread.messages[position];
+      if (!current || current.role !== 'user' || current.content !== prompt.content
+          || JSON.stringify(current.attachments ?? []) !== JSON.stringify(prompt.attachments ?? [])) {
+        return { status: 'failed', code: 'prompt-changed' };
+      }
+      const settled = new Set(scheduledScope.events);
+      let inputs = [];
+      const context = structuredClone(await buildInferenceMessages(thread, position + 1, 'new', {
+        receiver, sharedReply: true, scheduledScope, captureInputs: items => { inputs = items; }
+      }));
+      if (!inputs.some(item => item.provenance?.messageId === prompt.id)) {
+        return { status: 'failed', code: 'prompt-not-permitted' };
+      }
+      const derivedFrom = [...new Set(inputs.flatMap(item => [
+        item.provenance?.eventId, ...(item.provenance?.derivedFrom ?? [])
+      ]).filter(Boolean))];
+      const person = personId(threadId);
+      const eventsById = new Map(host.scheduledEvents(threadId).map(event => [event.id, event]));
+      if (derivedFrom.some(id => !eventsById.has(id))) return { status: 'failed', code: 'context-changed' };
+      const together = { scope: 'list', participants: [receiver, person] };
+      const receiverOnly = { scope: 'list', participants: [receiver] };
+      if (inputs.some(item => {
+        const eventId = item.provenance?.eventId;
+        return eventId && eventsById.get(eventId)?.content?.digest !== digestOf(item.text);
+      })) return { status: 'failed', code: 'context-changed' };
+      const canShowPerson = derivedFrom.every(id => audienceWithin(together, eventsById.get(id).audience))
+        && inputs.every(({ provenance }) => {
+          const audience = provenance?.audience;
+          if (provenance?.eventId || audience === 'encounter' || audience === 'chosen-by-owner') return true;
+          if (Array.isArray(audience)) return audience.includes(person);
+          if (audience && typeof audience === 'object') return audienceWithin(together, audience);
+          return audience === 'follows-message';
+        });
+      const eventProof = event => JSON.stringify([event.content?.digest, event.state, event.standing, event.audience, event.supersedes]);
+      const inputProof = derivedFrom.map(id => [id, eventProof(eventsById.get(id))]);
+      const inputIds = new Set(derivedFrom);
+      const corrected = events => events.some(event => event.state === 'final' && !settled.has(event.id)
+        && (inputIds.has(event.corrects) || inputIds.has(event.supersedes))
+        && audienceWithin(receiverOnly, event.audience));
+      if (host.scheduledParticipant(threadId, receiver)?.individualId !== individualId
+          || corrected([...eventsById.values()])) return { status: 'failed', code: 'context-changed' };
+      controller.signal.throwIfAborted();
+      const result = await sendToApi(context, controller.signal, () => {}, execution, () => { dispatched = true; });
+      controller.signal.throwIfAborted();
+      if (typeof result.text !== 'string' || !result.text.trim() || !['stop', 'length'].includes(result.finishReason)) {
+        return { status: 'failed', code: 'no-final-reply' };
+      }
+      saving = true;
+      const saved = await host.receiveScheduledReply({
+        thread: threadId, speaker: receiver, expression: 'model', modality: 'text', standing: 'recorded',
+        authority: 'none', observed: false,
+        text: result.text, outcome: result.finishReason === 'length' ? 'length' : 'complete',
+        derivedFrom, audience: canShowPerson ? [receiver, person] : [receiver], runtime: execution.label,
+        occurrence: { source: 'plc:conversation-queue', id }
+      }, { guard: ledger => !controller.signal.aborted && ledger.participants[receiver]?.individualId === individualId
+        && !corrected(Object.values(ledger.events)) && inputProof.every(([eventId, proof]) =>
+          ledger.events[eventId] && eventProof(ledger.events[eventId]) === proof) });
+      return saved.ok ? { status: 'completed' } : { status: 'uncertain', code: saved.code || 'reply-save-unconfirmed' };
+    } catch (error) {
+      if (saving) return { status: 'uncertain', code: 'reply-save-unconfirmed' };
+      if (controller.signal.aborted) {
+        return dispatched && execution.kind === 'api'
+          ? { status: 'uncertain', code: 'provider-cancel-unconfirmed' } : { status: 'cancelled' };
+      }
+      if (dispatched && execution.kind === 'api' && (!error.status || error.status >= 500 || [408, 409].includes(error.status))) {
+        return { status: 'uncertain', code: 'provider-outcome-unconfirmed' };
+      }
+      return { status: 'failed', code: error.code || 'reply-failed' };
+    } finally {
+      memoryLease?.release();
+      signal.removeEventListener('abort', cancel);
+      g.gen = null;
+      g.controller = null;
+      setGenerating(false);
+    }
   }
 
   const EXT = { javascript: 'js', js: 'js', typescript: 'ts', ts: 'ts', python: 'py', py: 'py', html: 'html', css: 'css', json: 'json', bash: 'sh', sh: 'sh', shell: 'sh', markdown: 'md', md: 'md', csv: 'csv', sql: 'sql', c: 'c', cpp: 'cpp', java: 'java', go: 'go', rust: 'rs', yaml: 'yml', yml: 'yml', xml: 'xml', text: 'txt' };
@@ -443,5 +594,5 @@ export function createSender(host) {
       default: if (messageActionHandlers[action]) await messageActionHandlers[action](thread, msg, btn, node);
     }
   }
-  return { scheduleSave, flushSave, setGenerating, runReply, buildInferenceMessages, contextOptions, handleSendMessage, sendToApi, beginEdit, handleMessageAction, extensionFor };
+  return { scheduleSave, flushSave, setGenerating, runReply, buildInferenceMessages, contextOptions, handleSendMessage, sendToApi, beginEdit, handleMessageAction, extensionFor, captureExecution, runScheduledReply };
 }

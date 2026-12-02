@@ -131,6 +131,41 @@ test('the provider is handed exactly this request: runReply for a receiver under
   for (const secret of ['MEMORY-ITEM', 'SYSTEM-PROMPT', 'ONLY-SOL']) assert.equal(sent.includes(secret), false, secret);
 });
 
+test('switching local model during a selected receiver’s context read cannot dispatch to the new model', async () => {
+  const w = await world();
+  const models = window.localModels;
+  const context = w.r.host.receiverContext;
+  try {
+    models.selectedTier = 'first';
+    w.r.host.receiverContext = async args => {
+      const result = await context(args);
+      models.selectedTier = 'second';
+      return result;
+    };
+    provider.length = 0;
+    await w.r.sender.runReply('room', { receiver: 'p:rin' });
+    assert.equal(provider.length, 0);
+    assert.match(w.t.messages.at(-1).error, /on-device model changed/);
+  } finally {
+    delete models.selectedTier;
+  }
+});
+
+test('a named reply cannot copy a private sequence answer into the ordinary transcript', async () => {
+  const w = await world();
+  const stored = await w.r.f.receive({
+    thread: 'room', speaker: 'p:rin', expression: 'model', modality: 'text',
+    text: 'PRIVATE-SEQUENCE-ANSWER', audience: ['p:rin', 'p:room:person'],
+    occurrence: { source: 'plc:conversation-queue', id: 'test-run-1' }
+  });
+  assert.equal(stored.ok, true);
+  assert.ok(flat(await w.ask('p:rin')).includes('PRIVATE-SEQUENCE-ANSWER'));
+  provider.length = 0;
+  await w.r.sender.runReply('room', { receiver: 'p:rin' });
+  assert.equal(provider.length, 0);
+  assert.match(w.t.messages.at(-1).error, /scoped sequence reply/);
+});
+
 test('an unreadable or newer saved policy falls back to the safe default at the boundary', async () => {
   const w = await world();
   assert.equal((await w.policyStore.update({ kind: 'personal', name: 'memory', value: true })).ok, true);

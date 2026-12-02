@@ -391,6 +391,15 @@ window.plcUpdateGuard={
   },
   prepare(){const input=document.querySelector('#messageInput');try{if(input&&input.value)appSession.setItem('plc.draft',input.value);}catch{/* the reload still works */}}
 };
+function modelArtifact(state, tier) {
+  const info = state?.tiers?.[tier]?.info;
+  if (!info) return null;
+  const variant = tier === 'default' ? info.quantization : modelCatalog.defaultVariant;
+  const files = modelCatalog.tierFiles(tier, undefined, variant);
+  return JSON.stringify([info.modelId, info.engine, info.quantization, info.runtime,
+    files.map(file => [file.path, file.bytes, file.sha256])]);
+}
+
 window.localModels={
   importPrivateModel,
   inspectOwnerModel,
@@ -438,7 +447,29 @@ window.localModels={
   get backend(){return state&&isWllama(state.selection.tier)&&onCpu(state)?'cpu':'gpu';},
   get canPrepare(){return env&&state?Boolean(preparer.choice().tier):undefined;},
   prepareInfo(){return preparer.info();},
+  artifactFor(tier) { return modelArtifact(host.getState(), tier); },
   async ensureReady(options){await initFinished;userFreed=false;const lease=await memoryLease({signal:options?.signal});try{return await preparer.ensureReady(options);}finally{lease.release();}},
+  async prepareBoundModel(binding, signal) {
+    await initFinished;
+    signal?.throwIfAborted();
+    const initial = host.getState();
+    const info = initial.tiers[binding.tier]?.info;
+    if (!info || info.modelId !== binding.model || !binding.artifact || modelArtifact(initial, binding.tier) !== binding.artifact) {
+      throw Object.assign(new Error('The assigned on-device model is unavailable.'), { code: 'local-model-changed' });
+    }
+    userFreed = false;
+    const lease = await memoryLease({ signal });
+    try {
+      signal?.throwIfAborted();
+      if (host.getState().selection.tier !== binding.tier) await preparer.switchTier(binding.tier);
+      signal?.throwIfAborted();
+      if (preparer.choice().tier !== binding.tier) {
+        throw Object.assign(new Error('The assigned on-device model could not be selected.'), { code: 'local-model-changed' });
+      }
+      await preparer.ensureReady({ signal });
+      return lease;
+    } catch (error) { lease.release(); throw error; }
+  },
   async switchTier(tier){await initFinished;return preparer.switchTier(tier);},
   cancelDownload(){downloadRecovery.cancel();},
   get gpuHelp(){return env&&state?explainGpu(env,{tier:state.selection.tier}):null;},
@@ -467,12 +498,18 @@ window.localModels={
   async removeTier(tier){await initFinished;downloadRecovery.cancel();for(let i=0;i<1200&&host.getState().busy;i++)await new Promise(r=>setTimeout(r,100));/* the engine refuses to delete files while any model is in memory, so memory is freed first (the next message loads it again) */if(host.getState().load.state!=='unloaded'){userFreed=true;await host.unload();}await host.remove(tier,{confirmed:true});return host.getState();},
   async refreshStorage(){await host.refreshStorage();return state?.storage;},
   async requestPersist(){return host.requestPersist();},
-  async generate(messages,{signal,onToken,onFinish}={}) {
-    if(mode!=='local'||state?.load.state!=='ready') throw new Error('Load an on-device model before sending.');
+  async generate(messages,{signal,onToken,onFinish,binding}={}) {
+    const loaded = host.getState();
+    if ((!binding && mode !== 'local') || loaded.load.state !== 'ready') throw new Error('Load an on-device model before sending.');
+    if (binding && (loaded.selection.tier !== binding.tier || loaded.load.tier !== binding.tier
+        || loaded.load.info?.modelId !== binding.model || modelArtifact(loaded, binding.tier) !== binding.artifact)) {
+      throw Object.assign(new Error('The assigned on-device model changed before dispatch.'), { code: 'local-model-changed' });
+    }
+    signal?.throwIfAborted();
     activeGeneration=true; render(state);
     try {
       let streamed="";
-      const call=host.provider().generate({attemptId:crypto.randomUUID(),messages:messages.filter(m=>m.role!=='system'||m.content).map(m=>({role:m.role,content:m.content})),temperature:0.6,sampling:state.tiers[state.selection.tier].info.sampling,cachePrompt:!resetPromptAfterAbort},{signal,onToken:ev=>{streamed+=ev.text;onToken?.(streamed);}});
+      const call=host.provider().generate({attemptId:crypto.randomUUID(),messages:messages.filter(m=>m.role!=='system'||m.content).map(m=>({role:m.role,content:m.content})),temperature:0.6,sampling:loaded.tiers[loaded.selection.tier].info.sampling,cachePrompt:!resetPromptAfterAbort},{signal,onToken:ev=>{streamed+=ev.text;onToken?.(streamed);}});
       resetPromptAfterAbort=false;
       const end=await call.done;
       if(end.type==='attempt-aborted') throw Object.assign(new DOMException('Generation stopped.','AbortError'),{partialText:streamed});

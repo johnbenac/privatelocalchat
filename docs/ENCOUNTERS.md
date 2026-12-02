@@ -146,3 +146,30 @@ a source read. Turning encryption on retires that authority under the vault
 writer claim. Turning it off may restore saved approval information, which
 does not authorize secret resolution, source reads, or admission.
 Approving a new source establishes authority for that one source and audience.
+
+## Reply sequences
+
+In a saved conversation, **Reply sequence** lets the person assign the current
+model or connected provider to each chosen receiving agent. The person can
+reorder the agents and choose up to three rounds. A sequence can contain up to
+eight distinct agents and twelve turns. Arming it applies to the next saved
+prompt in that conversation.
+
+The scheduler runs one turn at a time. Each turn uses its assigned model and
+the context allowed for that agent at dispatch. Replies are attributed in the
+scoped ledger. **Reply sequence** shows the person the replies they may see.
+Ordinary chat and other agents do not receive those replies. Private feed
+choices use their existing single-reply action.
+
+Pause holds pending turns, Stop pending clears them, and Cancel current asks
+the active adapter to stop. An unconfirmed provider result or save pauses the
+sequence without repeating the attempt. Pending turns and credentials stay in
+the tab. Confirmed replies use the conversation's existing record format and
+vault protections.
+
+`chat/core/conversation-schedule.mjs` binds the plan to the actual send.
+`chat/core/conversation-queue.mjs` checks a supplied allowance before dispatch.
+An allowance supplier uses the occurrence ID as its idempotency key, including
+when a pending check finishes during pause.
+The local route uses the existing model memory policy. Hosted allowance
+reservation and room acceptance belong to T458.

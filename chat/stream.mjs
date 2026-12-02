@@ -23,11 +23,15 @@ export const answerOf = (data) => {
   return choice?.message?.content ?? choice?.text ?? (typeof data?.answer === "string" ? data.answer : "");
 };
 
-export async function readChatStream(response, { onDelta, signal } = {}) {
+export async function readChatStream(response, { onDelta, signal, requireTerminal = false } = {}) {
   const type = response.headers?.get?.("content-type") || "";
   if (!response.body || !/event-stream|ndjson/i.test(type)) {
     const raw = await response.text(); let data;
-    try { data = JSON.parse(raw); } catch { return { text: raw, finishReason: "stop", streamed: false }; }
+    try { data = JSON.parse(raw); } catch {
+      if (requireTerminal) throw new Error("The provider did not confirm a completed reply.");
+      return { text: raw, finishReason: "stop", streamed: false };
+    }
+    if (requireTerminal && !data?.choices?.[0]?.finish_reason) throw new Error("The provider did not confirm a completed reply.");
     const text = answerOf(data) || JSON.stringify(data);
     if (text) onDelta?.(text, text);
     return { text, finishReason: data?.choices?.[0]?.finish_reason || "stop", streamed: false };
@@ -55,5 +59,6 @@ export async function readChatStream(response, { onDelta, signal } = {}) {
     if (signal?.aborted || error?.name === "AbortError") throw Object.assign(new DOMException("Generation stopped.", "AbortError"), { partialText: text });
     throw Object.assign(error, { partialText: text });
   } finally { try { reader.releaseLock(); } catch { /* already released */ } }
+  if (requireTerminal && !finishReason) throw new Error("The provider stream ended before confirming the reply.");
   return { text, finishReason: finishReason || "stop", streamed: true };
 }

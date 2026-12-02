@@ -11,6 +11,19 @@ const convo=[
 ];
 const sse=(events,{type='text/event-stream'}={})=>new Response(new ReadableStream({start(c){const enc=new TextEncoder();for(const [name,data] of events)c.enqueue(enc.encode((name?'event: '+name+'\n':'')+'data: '+(typeof data==='string'?data:JSON.stringify(data))+'\n\n'));c.close();}}),{headers:{'content-type':type}});
 
+test('scheduled streams require a terminal event in each provider format', async () => {
+  const cases = [
+    ['chat', { choices: [{ delta: { content: 'part' } }] }, { choices: [{ finish_reason: 'stop' }] }],
+    ['responses', { type: 'response.output_text.delta', delta: 'part' }, { type: 'response.completed' }],
+    ['anthropic', { type: 'content_block_delta', delta: { type: 'text_delta', text: 'part' } }, { type: 'message_stop' }]
+  ];
+  for (const [format, delta, terminal] of cases) {
+    await assert.rejects(readApiStream(format, sse([['', delta]]), { requireTerminal: true }), /before confirming/);
+    const done = await readApiStream(format, sse([['', delta], ['', terminal]]), { requireTerminal: true });
+    assert.equal(done.text, 'part');
+  }
+});
+
 test('the three formats exist, and the format used is the explicit one, else the provider default, else chat',()=>{
   assert.deepEqual(FORMAT_IDS,['chat','responses','anthropic']);for(const f of FORMAT_IDS)assert.ok(API_FORMATS[f].label&&API_FORMATS[f].note);
   assert.equal(effectiveFormat('responses',{format:'chat'}),'responses');
