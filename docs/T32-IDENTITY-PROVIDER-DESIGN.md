@@ -143,9 +143,10 @@ the provider name and the per-application id are data.
 * **Serving.** A static rule, not a new page: the build writes a rewrite so `/connect/return` serves the app shell (`_redirects`, which the build already lists beside
   `_headers`; the exact rule is a build change in `scripts/build.mjs` and `scripts/headers.mjs`). The header block for that path adds `Cache-Control: no-store` and
   `Referrer-Policy: no-referrer`. `serve.mjs` applies the same file, so local and Pages behave alike.
-* **The service worker.** Navigations go to the network first (`scripts/service-worker.js` lines 77-80) and the saved fallback is keyed by path only, so `/connect/return?code=...`
-  is never saved: `offlinePage('/connect/return')` returns `/index.html` and `cache.put` happens only under `/releases/` and `/brand/`. A test asserts the code never appears in
-  any cache key (section 5, R4).
+* **The service worker.** Configured builds bypass the worker on the exact
+  return pathname. The request goes to the server and the response is
+  `no-store`. There is no offline shell fallback or cache entry for a return
+  request. The neutral builds omit the rewrite and the worker bypass.
 * **The code is read first and cleared first.** The shell's inline script checks `location.pathname === '/connect/return'` **before any vault or storage read** and calls
   `finishHandoff`, which does `history.replaceState` to the bare redirect before anything else (client.mjs line 57) and validates `code`, `state`, `iss` strictly
   (exact set of three parameters, 43-char values, `iss` equals the configured identity origin). Nothing logs the URL: dev diagnostics (`DEV_DIAGNOSTICS` blocks) must not capture
@@ -195,8 +196,9 @@ and accepts a bearer when it has the expected format even under a
 recognition-only request. The pure flow receives the public projection after
 those operations. Resolve body-size enforcement and bearer refusal before
 calling the client from the callback. The callback also owns URL clearing and
-state and code replay checks. No callback or network path is wired by this
-checkpoint.
+state and code replay checks. The configured return route and controller
+are available on the work branch with a synthetic exchange fixture. App
+startup and the live exchange remain unwired.
 
 
 ### 2.6 Linked state with the issuer unreachable

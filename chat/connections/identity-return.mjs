@@ -67,19 +67,22 @@ export async function receiveIdentityReturn({
 
   const urls = identityDocumentUrls(provider);
   const signal = AbortSignal.timeout(10000);
+  const [discoveryRead, keySetRead] = await Promise.allSettled([
+    readSignedDocument(fetchDocument, urls.discovery, signal),
+    readSignedDocument(fetchDocument, urls.keySet, signal)
+  ]);
   let discovery, keySet;
-  let fromCache = false;
-  try {
-    [discovery, keySet] = await Promise.all([
-      readSignedDocument(fetchDocument, urls.discovery, signal),
-      readSignedDocument(fetchDocument, urls.keySet, signal)
-    ]);
-  } catch (error) {
-    if (error instanceof InvalidIdentityDocument) return refuse('identity-documents-unavailable');
+  const fromCache = discoveryRead.status !== 'fulfilled' || keySetRead.status !== 'fulfilled';
+  if (fromCache) {
+    if ([discoveryRead, keySetRead].some(read => read.reason instanceof InvalidIdentityDocument)) {
+      return refuse('identity-documents-unavailable');
+    }
     const cached = await cache?.read(provider);
     if (!cached) return refuse('identity-documents-unavailable');
     ({ discovery, keySet } = cached);
-    fromCache = true;
+  } else {
+    discovery = discoveryRead.value;
+    keySet = keySetRead.value;
   }
   let proof;
   try { proof = await verifyIdentityHandoff({ provider, handoff, discovery, keySet, now: now() }); }

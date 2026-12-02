@@ -81,7 +81,7 @@ qualification remain subsequent T32 work.
 
 ## Private browser storage witness
 
-Data fixture 013 (`013-v0.95.0-9c7023b`) came from the clean private build
+Data fixture 014 (`014-v0.95.0-9c7023b`) came from the clean private build
 `9c7023ba0212ab418a92862452cb2991cff81ef0` in Chromium on Boiler. Capture
 used `scripts/data-snapshot.mjs capture --identity-fixture` with a local
 configured fixture issuer. The capture verifies signed synthetic documents

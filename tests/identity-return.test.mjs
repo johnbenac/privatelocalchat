@@ -118,3 +118,12 @@ test('oversized online documents do not fall back to a cache entry', async () =>
   const received = await rig({ cache, fetchDocument: async () => new Response('x'.repeat(32769)) }).receive();
   assert.deepEqual(received, { ok: false, code: 'identity-documents-unavailable' });
 });
+
+test('an unavailable key endpoint cannot hide an oversized discovery response', async () => {
+  const cache = { async read() { assert.fail('oversized discovery prompted a cache read'); } };
+  const received = await rig({ cache, fetchDocument: async address => {
+    if (address.endsWith('/identity/keys')) return new Response(null, { status: 503 });
+    return new Response('x'.repeat(32769));
+  } }).receive();
+  assert.deepEqual(received, { ok: false, code: 'identity-documents-unavailable' });
+});

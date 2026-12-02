@@ -51,6 +51,27 @@ test('every format the code supports was written by some snapshot, so each can b
   }
 });
 
+test('the discovery cache has a writer-generated witness in both storage modes', () => {
+  const key = 'plc.identityDiscovery.v1';
+  const witness = fixtures.find(f => f.meta.formats[key] === 1 && f.plain.expected.local[key]?.entries?.length);
+  assert.ok(witness, 'capture actual verified issuer documents in a real browser');
+  const raw = witness.plain.storage.local[key];
+  assert.equal(typeof raw, 'string');
+  const expected = JSON.parse(raw);
+  assert.equal(expected.format, 1);
+  assert.deepEqual(witness.plain.expected.local[key], expected);
+  const sealed = witness.vault.expected.local[key];
+  assert.ok(!(key in witness.vault.storage.local));
+  assert.equal(sealed?.format, 1);
+  assert.equal(sealed.entries.length, expected.entries.length);
+  const claims = ({ discovery, keySet, ...entry }) => {
+    assert.ok(entry.expiresAt > entry.fetchedAt);
+    return { ...entry, discovery: JSON.parse(discovery).record, keySet: JSON.parse(keySet).record };
+  };
+  // Each writer run signs the same documents with fresh signature randomness.
+  assert.deepEqual(sealed.entries.map(claims), expected.entries.map(claims));
+});
+
 test('a format-1 report feed approval survives migration without a readable copy', () => {
   const key = 'plc.feedRegistry.v1';
   const witness = fixtures.find(f => f.meta.formats[key] === 1 &&
