@@ -48,7 +48,7 @@
     let plcIdentityCallback = (() => {
       if (location.pathname !== '/connect/return') return null;
       const callback = new URL(location.href);
-      history.replaceState(null, '', '/');
+      history.replaceState(null, '', callback.pathname);
       return callback;
     })();
     /* IDENTITY_SETTINGS_END */
@@ -1413,6 +1413,7 @@
         .catch(err => { console.error('The app shell failed to start.', err); showToast('Part of the app did not load. Reload the page; if it happens again, see Help.'); });
       /* IDENTITY_SETTINGS_START */
       if (pendingIdentityReturn) void pendingIdentityReturn.then(async result => {
+        if (!identityReturnAbandoned) history.replaceState(null, '', '/');
         if (identityReturnAbandoned) {
           result.cancel?.();
           return;

@@ -175,7 +175,7 @@ try {
       '  document.body.dataset.fixtureIdentityIssuer = config.identityOrigin;',
       '}',
       'export async function finishHandoff(config, { callbackUrl }) {',
-      '  if (location.search || location.pathname !== "/" || callbackUrl !== ' + JSON.stringify(validReturn.href) + ') throw Error("callback ordering");',
+      '  if (location.search || location.pathname !== "/connect/return" || callbackUrl !== ' + JSON.stringify(validReturn.href) + ') throw Error("callback ordering");',
       '  if (config.scopes.join() !== "recognise") throw Error("wrong scope");',
       '  return ' + fixtureResult + ';',
       '}'
