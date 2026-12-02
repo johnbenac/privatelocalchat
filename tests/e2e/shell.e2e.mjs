@@ -24,6 +24,7 @@ try{
  ok('send');
 
  await page.click('#modelPill');
+ await page.locator('.shell-pop').filter({ hasText: /Qwen3\.5-2B/ }).waitFor({ timeout: 15000 });
  { const t=await page.locator('.shell-pop').innerText(); assert(t.includes('fake-model'),'picker lists the connected model'); assert(/LFM2\.5-2\.6B/.test(t)&&/Granite 4\.0 H 1B/.test(t)&&/Qwen3\.5-2B/.test(t),'picker lists the on-device models: '+t); }
  await page.keyboard.press('Escape');
  ok('model picker');

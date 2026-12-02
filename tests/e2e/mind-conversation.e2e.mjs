@@ -403,7 +403,7 @@ try {
   ok('deleting the chat removes her words from every store');
 
   // ---- a phone: the entry is there and can be opened (a relay reaches a mind from anywhere); "On this computer" cannot be chosen there, with its sentence, and the network is never tried ----------
-  const phoneCtx = await t.browser.newContext({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 800 }, serviceWorkers: 'block' });
+  const phoneCtx = await t.browser.newContext({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 800 }, serviceWorkers: 'block', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1' }); // an explicit phone user agent: WebKit's isMobile keeps the desktop one, and the page tells a phone by its user agent
   const phone = await phoneCtx.newPage(); extras.push(phone);
   await phone.addInitScript(() => localStorage.setItem('plc.lockSplash.v1', 'off'));
   const hostLog = host.log.length;

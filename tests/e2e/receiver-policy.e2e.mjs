@@ -45,7 +45,7 @@ try{
   assert(/Your memory: not shared\./.test(summary)&&/left out/.test(summary),'the summary says nothing personal is shared: '+summary);
   assert(await page.evaluate(k=>localStorage.getItem(k),KEY)===null,'nothing is saved until the person chooses');
   assert(await box.locator('#rpReceiver').isDisabled(),'no receiver in a conversation with only the assistant');
-  assert((await box.locator('#rpReceiver').innerText()).includes('No one else is in this conversation'));
+  assert((await box.locator('#rpReceiver').textContent()).includes('No one else is in this conversation')); // textContent: WebKit's innerText of a <select> is empty
   ok('the safe defaults, said in words, and nothing saved until a choice is made');
 
   // ---- a choice is saved at once, in words, and kept across a reload ----

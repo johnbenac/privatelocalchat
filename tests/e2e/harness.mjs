@@ -22,7 +22,7 @@ export async function launch({build=true,port:basePort=18271,viewport={width:128
  const browser=profileDir?null:await browserType.launch({args:launchArgs});
  const context=profileDir?await browserType.launchPersistentContext(profileDir,{...contextOptions,args:launchArgs}):await browser.newContext(contextOptions);
  const page=profileDir?(context.pages()[0]||await context.newPage()):await context.newPage();
- const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource|WebGPU|webgpu/i.test(m.text()))errors.push(m.text());});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource|WebGPU|webgpu|^Viewport argument key "interactive-widget" not recognized and ignored/i.test(m.text()))errors.push(m.text());});
  await page.addInitScript(({endpoint,storage})=>{
   if(!sessionStorage.getItem('chatConfig'))sessionStorage.setItem('chatConfig',JSON.stringify({endpoint,token:'',model:'fake-model',theme:'light'}));
   if(!sessionStorage.getItem('chatModels'))sessionStorage.setItem('chatModels',JSON.stringify(['fake-model']));
