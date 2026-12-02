@@ -73,6 +73,13 @@ They held an earlier Private Local Chat (the April 2026 "integration kit"), not 
 * The old folders were deleted from the owner's list on 2026-11-15, except `/srv/privatelocalchat/node_modules`, which stays
   because a Sonalon tool defaults to its Playwright (`PLAYWRIGHT_MODULE` overrides it; see `docs/SERVICE-MOVE.md`).
 
+### T908 iPhone qualification model files
+
+The T908 iPhone qualification fixtures share one checksum-verified SpeechT5 payload at
+`/cosmoshot/store/privatelocalchat/qualification/t908/speecht5-q4-models`. The second copy is at
+`/media/Vivarium/cosmoshot/privatelocalchat/qualification/t908/speecht5-q4-models`.
+The original fixture paths still resolve to the payload for manifest verification. See board task T908.
+
 ### Does the test suite need the working material?
 
 No. `npm test` is `node --test tests/*.test.mjs`. It passed in a clone made from `origin` with nothing but `npm ci` (below), so it
