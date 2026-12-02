@@ -393,6 +393,7 @@
             <div id="composerTools" class="composer-tools"></div>
             <div class="composer-actions">
               <button type="button" id="replySequence" class="secondary" hidden>Reply sequence</button>
+              <button type="button" id="preparedInteraction" class="secondary">Prepared interaction</button>
               <button type="button" id="stopGeneration" class="stop-btn" hidden><span class="emoji-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></span><span class="btn-label">Stop</span></button>
               <button type="submit" id="sendBtn" class="send-btn">
                 <span class="emoji-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span>
@@ -1089,7 +1090,7 @@
         openFeed: createRegisteredReportFeed({ registry: feedRegistry, createRegistry, apply, registeredHttpFeed,
           resolveSecret: privateReports.resolveSecret }) });
       const scopedReceiverReply = createScopedReceiverReply({ encounters: encounters.facade, receiverFeed, receiverContext });
-      const [{ createConversationSchedule }, { createConversationQueueUi }, { CONVERSATION_QUEUE_LIMITS }, { assistantId, personId }] = await Promise.all([
+      const [{ createConversationSchedule }, { createConversationQueueUi }, { CONVERSATION_QUEUE_LIMITS }, { assistantId, personId, tupleDigest }] = await Promise.all([
         'chat/core/conversation-schedule.mjs', 'chat/core/conversation-queue-ui.mjs', 'chat/core/conversation-queue.mjs',
         'chat/encounters/records.mjs'
       ].map(file => import(moduleBase() + file)));
@@ -1128,6 +1129,38 @@
       schedule.subscribe(updateSequenceButton);
       events.on('thread:selected', updateSequenceButton);
       events.on('reply:end', updateSequenceButton);
+      const { createPreparedInteractionUi } = await import(moduleBase() + 'chat/characters/prepared-interaction-ui.mjs');
+      const preparedUi = createPreparedInteractionUi({
+        el, openAppDialog, events, currentThread, characters: characters.preparedCharacters,
+        captureExecution() {
+          const binding = sender.captureExecution();
+          if (binding.kind === 'api' ? !binding.endpoint || !binding.model : !binding.tier || !binding.artifact) {
+            return { ok: false, message: 'Choose a model before requesting a model reply.' };
+          }
+          return { ok: true, binding };
+        },
+        async generate({ thread, record, execution, prompt, signal, current }) {
+          const live = () => !signal.aborted && current();
+          if (!live()) return { status: 'cancelled' };
+          if (gen || generationBusy || schedule.read().active) {
+            return { status: 'failed', message: 'Wait for the current reply before requesting another.' };
+          }
+          const id = 'p:prepared:' + tupleDigest('plc-prepared', thread.id, record.individualId);
+          const registered = encounters.facade.participants({ thread: thread.id })
+            .find(item => item.id === id && item.individualId === record.individualId)
+            || await encounters.facade.registerParticipant({
+              thread: thread.id, id, storedCharacterId: record.individualId
+            }, { guard: live });
+          if (!live()) return { status: 'cancelled' };
+          if (registered.ok === false) return { status: 'failed', message: registered.message };
+          const run = crypto.randomUUID();
+          const events = encounters.facade.events({ thread: thread.id }).map(event => event.id);
+          return sender.runScheduledReply({ id: run + '-1', threadId: thread.id, receiver: id,
+            individualId: record.individualId, signal, current: live }, execution, prompt, { run, events });
+        }
+      });
+      document.getElementById('preparedInteraction').addEventListener('click', preparedUi.open);
+
 
       // ---- search ----------------------------------------------------------------------------------------------------
       let searchModule = null;

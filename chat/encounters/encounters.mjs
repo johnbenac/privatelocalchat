@@ -182,7 +182,7 @@ export function createEncounters(host) {
   const isTemp = (id) => Boolean(threadOf(typeof id === 'object' && id ? id.thread : id)?.temporary);
   const ledgerFor = (ref) => (isTemp(ref) ? memory : snapshot().ledger);
 
-  async function registerParticipant(spec = {}) {
+  async function registerParticipant(spec = {}, { guard = null } = {}) {
     const tref = spec.thread ?? null, eref = spec.encounter ?? null;
     if (spec.storedCharacterId != null) {
       const stored = host.getStoredCharacter?.(spec.storedCharacterId);
@@ -196,7 +196,7 @@ export function createEncounters(host) {
       const r = addParticipant(memory, { thread: tref }, spec, now()); return r.ok ? { ok: true, participant: clone(r.participant), existing: Boolean(r.existing), memoryOnly: true } : failed(r);
     }
     if (tref) await commit.request();
-    const r = await commit.mutateLedger((l) => { const x = addParticipant(l, eref != null ? { encounter: eref } : { thread: tref }, spec, now()); return x.ok ? { result: x } : { refuse: x.code, message: x.message }; }, { thread: tref });
+    const r = await commit.mutateLedger((l) => { const x = addParticipant(l, eref != null ? { encounter: eref } : { thread: tref }, spec, now()); return x.ok ? { result: x } : { refuse: x.code, message: x.message }; }, { thread: tref, guard });
     return r.ok ? { ok: true, participant: clone(r.result.participant), existing: Boolean(r.result.existing) } : failed(r);
   }
   async function mapHolder({ participant, holder }) {

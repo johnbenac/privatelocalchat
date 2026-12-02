@@ -396,13 +396,13 @@ export function createSender(host) {
     return { text: result.text, finishReason: result.finishReason };
   }
 
-  async function runScheduledReply({ id, threadId, receiver, individualId, signal }, execution, prompt, scheduledScope) {
+  async function runScheduledReply({ id, threadId, receiver, individualId, signal, current = () => true }, execution, prompt, scheduledScope) {
     const thread = getThread(threadId);
     if (!thread || thread.mind || thread.temporary || g.gen || g.busy) return { status: 'failed', code: 'conversation-unavailable' };
     if (!receiver || receiver === assistantId(threadId) || receiver === personId(threadId)) {
       return { status: 'failed', code: 'participant-changed' };
     }
-    if (signal.aborted) return { status: 'cancelled' };
+    if (signal.aborted || !current()) return { status: 'cancelled' };
     const controller = new AbortController();
     const cancel = () => controller.abort();
     signal.addEventListener('abort', cancel, { once: true });
@@ -416,9 +416,9 @@ export function createSender(host) {
         memoryLease = await execution.models.prepareBoundModel(execution, controller.signal);
       }
       const position = thread.messages.findIndex(message => message.id === prompt.id);
-      const current = thread.messages[position];
-      if (!current || current.role !== 'user' || current.content !== prompt.content
-          || JSON.stringify(current.attachments ?? []) !== JSON.stringify(prompt.attachments ?? [])) {
+      const currentPrompt = thread.messages[position];
+      if (!currentPrompt || currentPrompt.role !== 'user' || currentPrompt.content !== prompt.content
+          || JSON.stringify(currentPrompt.attachments ?? []) !== JSON.stringify(prompt.attachments ?? [])) {
         return { status: 'failed', code: 'prompt-changed' };
       }
       const settled = new Set(scheduledScope.events);
@@ -458,7 +458,12 @@ export function createSender(host) {
       if (host.scheduledParticipant(threadId, receiver)?.individualId !== individualId
           || corrected([...eventsById.values()])) return { status: 'failed', code: 'context-changed' };
       controller.signal.throwIfAborted();
-      const result = await sendToApi(context, controller.signal, () => {}, execution, () => { dispatched = true; });
+      if (!current()) return { status: 'cancelled' };
+      const result = await sendToApi(context, controller.signal, () => {}, execution, () => {
+        if (!current()) controller.abort();
+        controller.signal.throwIfAborted();
+        dispatched = true;
+      });
       controller.signal.throwIfAborted();
       if (typeof result.text !== 'string' || !result.text.trim() || !['stop', 'length'].includes(result.finishReason)) {
         return { status: 'failed', code: 'no-final-reply' };
@@ -470,10 +475,11 @@ export function createSender(host) {
         text: result.text, outcome: result.finishReason === 'length' ? 'length' : 'complete',
         derivedFrom, audience: canShowPerson ? [receiver, person] : [receiver], runtime: execution.label,
         occurrence: { source: 'plc:conversation-queue', id }
-      }, { guard: ledger => !controller.signal.aborted && ledger.participants[receiver]?.individualId === individualId
+      }, { guard: ledger => !controller.signal.aborted && current() && ledger.participants[receiver]?.individualId === individualId
         && !corrected(Object.values(ledger.events)) && inputProof.every(([eventId, proof]) =>
           ledger.events[eventId] && eventProof(ledger.events[eventId]) === proof) });
-      return saved.ok ? { status: 'completed' } : { status: 'uncertain', code: saved.code || 'reply-save-unconfirmed' };
+      return saved.ok ? { status: 'completed', ...(canShowPerson ? { text: result.text } : {}) }
+        : { status: 'uncertain', code: saved.code || 'reply-save-unconfirmed' };
     } catch (error) {
       if (saving) return { status: 'uncertain', code: 'reply-save-unconfirmed' };
       if (controller.signal.aborted) {

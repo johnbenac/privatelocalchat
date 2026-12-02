@@ -400,7 +400,7 @@ export function createCharactersUi(host) {
     const button = (label, run, cls = 'secondary') => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', run); return b; };
     function render() {
       root.textContent = '';
-      root.append(note(where(temporary)), note(BACKUP_LIMIT), note('Saving a character does not put it in any chat yet: chats do not use these characters.'));
+      root.append(note(where(temporary)), note(BACKUP_LIMIT), note('Choose Prepared interaction in a chat to use an admitted prepared profile.'));
       const listed = store.list();
       const status = el('p', 'char-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
       if (!listed.ok) { root.append(el('p', 'char-library-problem', listed.message)); return; }
@@ -490,5 +490,13 @@ export function createCharactersUi(host) {
     return { ok: true, individualId: found.record.individualId, name: found.record.preview.name };
   }
 
-  return { chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, get temporaryStore() { return temp?.store || null; } };
+  const preparedCharacters = {
+    list: () => currentStore().store.list(),
+    open: (individualId) => currentStore().store.open(individualId),
+    version: (individualId) => {
+      const found = currentStore().store.get(individualId);
+      return found.ok ? found.record.recordVersion : null;
+    }
+  };
+  return { chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, preparedCharacters, get temporaryStore() { return temp?.store || null; } };
 }
