@@ -46,6 +46,48 @@ test('the key holds receipts and ids but never a word, and loading brings the wo
   assert.equal(view.words, 'SECRET-person-words'); assert.deepEqual(view.states, ['accepted']);
 });
 
+test('persisted recovery keeps the original frame and never transfers to another binding', async () => {
+  for (let round = 0; round < 20; round++) {
+    const storage = memoryStorage();
+    const thread = mkThread();
+    const lockTable = createLockTable();
+    const id = uuid(round + 1);
+    thread.messages.push({ id, role: 'user', content: 'Original words' });
+    const frames = [];
+    const open = (binding, available) => createChannelClient({
+      binding, source: 'plc:t1', encounter: 'enc:one', resident: { individualId: 'i' },
+      participant: { id: 'p' }, newId: () => id,
+      store: createMindStore({ threadId: thread.id, source: 'plc:t1', thread: () => thread,
+        storage, locks: lockTable.page(binding) }),
+      transport: {
+        async request(frame) {
+          frames.push(structuredClone(frame));
+          if (!available) throw new Error('unreachable');
+          if (frame.kind === 'status-query') return [{ kind: 'status', messageId: id, known: false, states: [] }];
+          return [{ kind: 'receipt', state: 'accepted', messageId: id }];
+        },
+        subscribe() { return { close() {} }; }
+      }
+    });
+    const original = open('original-binding', false);
+    assert.equal((await original.send('Original words', { occId: 'occ:original', after: [uuid(999)] })).state, 'unknown');
+    await original.flush();
+    const reopened = open('original-binding', true);
+    const changed = open('changed-binding', true);
+    const [originalStatus, changedStatus] = await Promise.all([reopened.checkStatus(id), changed.checkStatus(id)]);
+    assert.equal(originalStatus, 'resend');
+    assert.equal(changedStatus, 'unknown');
+    await Promise.all([changed.retry(id), reopened.retry(id), reopened.retry(id)]);
+    const sends = frames.filter(frame => frame.kind === 'message');
+    assert.equal(sends.length, 2);
+    assert.equal(JSON.stringify(sends[0]), JSON.stringify(sends[1]));
+    assert.equal(changed.view().messages[0].state, 'unknown');
+    assert.equal(reopened.view().messages[0].state, 'accepted');
+    await reopened.flush();
+    assert.equal(JSON.parse(storage.getItem(MIND_KEY)).chats.t1.messages[id].binding, 'original-binding');
+  }
+});
+
 test('I1 parallel tabs saving one chat: nothing either knew is lost, the cursor only grows (20 repeats)', async () => {
   for (let rep = 0; rep < 20; rep += 1) {
     const storage = memoryStorage(); const table = createLockTable(); const r = rnd(rep + 1);

@@ -144,6 +144,39 @@ test('a poll that gets a refusal or a status passes it on as a record (the host 
   } finally { await srv.close(); }
 });
 
+test('a poll can settle only the original ID it asked about and never resends it', async () => {
+  const id = '00000000-0000-4000-8000-0000000000a1';
+  const otherId = '00000000-0000-4000-8000-0000000000a2';
+  let mode = 'mismatched';
+  const srv = await server((frame, res) => {
+    res.writeHead(200, { 'Content-Type': ND });
+    const positive = { kind: 'status', messageId: mode === 'mismatched' ? otherId : frame.messageId,
+      known: true, states: ['accepted', 'delivered'] };
+    res.end(lines(mode === 'ambiguous' ? [positive, { ...positive, known: false, states: [] }] : [positive]));
+  });
+  const transport = createHttpTransport({ url: srv.url, pollMs: 20 });
+  try {
+    const client = createChannelClient({ transport, resident: { individualId: 'i' },
+      encounter: 'enc:test', participant: { id: 'p:t' }, source: 'plc:test', newId: () => id });
+    client.adopt({ id, words: 'Awaiting recovery' });
+    client.adopt({ id: otherId, words: 'Another unresolved message' });
+    transport.track(id);
+    client.connect();
+    await until(() => srv.seen.length >= 2);
+    assert.deepEqual(client.view().messages.map(message => message.state), ['unknown', 'unknown']);
+    mode = 'ambiguous';
+    await until(() => srv.seen.length >= 4);
+    assert.deepEqual(client.view().messages.map(message => message.state), ['unknown', 'unknown']);
+    mode = 'matching';
+    await until(() => client.view().messages[0].state === 'delivered');
+    assert.equal(client.view().messages[1].state, 'unknown');
+    assert.ok(srv.seen.every(({ frame }) => frame.kind === 'status-query' && frame.messageId === id));
+  } finally {
+    transport.stop();
+    await srv.close();
+  }
+});
+
 // ---- the poll schedule: fast while something just happened, then the wait doubles to a ceiling; a hidden tab is not polled ------------------------------------------------------------------
 function fakeClock() {
   let t = 0, id = 0; const q = new Map();

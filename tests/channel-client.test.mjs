@@ -84,7 +84,10 @@ for (const doc of fixtures) {
             await client.send(m.words, { audience: m.audience, expression: m.expression, after: m.after, corrects: m.corrects ?? null, occId: m.occ.id });
             const wire = sent.at(-1); const expected = JSON.parse(JSON.stringify(m)); if (expected.from) delete expected.from.aliases;
             assert.deepEqual(wire, expected, `the wire message of step ${i} (${st.note})`);
-          } else if (same) await client.retry(m.id, { force: true });   // a repeat with identical content
+          } else if (same && client.view().messages.find(entry => entry.id === m.id)?.state === 'unavailable') {
+            assert.equal(await client.checkStatus(m.id), 'resend');
+            await client.retry(m.id);
+          } else if (same) await transport.request(m);   // endpoint replay fixture, outside the guarded recovery path
           else step(endpoint, m);   // a message no client of ours would build (a digest that does not cover the words, an id reused for other content): the endpoint alone must refuse it
         } else if (m.kind === 'status-query') step(endpoint, m);   // the question itself is the endpoint's to answer here; the client's own use of it is tested below
         else if (m.kind === 'revocation') await client.revoke();
@@ -162,6 +165,7 @@ test('a closed tab is shown as unavailable, nothing is queued, nothing answers, 
   assert.equal(lp.endpoint.log.size, 0, 'the endpoint holds nothing: it was not queued');
   assert.deepEqual(shown, []); assert.deepEqual(v.replies, [], 'no reply of any kind appeared');
   step(lp.endpoint, { kind: 'tab-opened' });
+  assert.equal(await lp.client.checkStatus(m.id), 'resend');
   const again = await lp.client.retry(m.id);
   assert.equal(again.state, 'delivered'); assert.equal(lp.sent.at(-1).id, m.id, 'the same id is sent again, unchanged');
   assert.equal(lp.endpoint.log.size, 1);
@@ -180,6 +184,7 @@ test('a host that cannot be reached is shown as unreachable and the message is u
   let v = lp.client.view();
   assert.equal(v.availability.state, 'unreachable'); assert.equal(v.messages[0].state, 'unknown'); assert.equal(lp.endpoint.log.size, 0);
   lp.control.failRequests = false;
+  assert.equal(await lp.client.checkStatus(m.id), 'resend');
   const settled = await lp.client.retry(m.id);
   assert.equal(settled.state, 'delivered'); assert.equal(lp.endpoint.log.size, 1);
 });
@@ -192,14 +197,139 @@ test('the answer was lost after the endpoint accepted: the client asks, learns i
   assert.equal(m.state, 'delivered'); assert.equal(lp.endpoint.log.size, 1);
   assert.deepEqual(lp.sent.map((f) => f.kind), ['message', 'status-query'], 'one message, one question, no second message');
 });
-test('the message never arrived: the status says unknown and the SAME message is sent again, unchanged, once', async () => {
+test('an explicitly unrecorded message is sent again only on deliberate retry and the full frame is unchanged', async () => {
   const lp = loop(INIT);
+  const previous = await lp.client.send('First');
   const real = lp.transport.request; let first = true;
   lp.transport.request = async (frame) => { if (first && frame.kind === 'message') { first = false; lp.sent.push(frame); throw new Error('lost on the way'); } return real(frame); };
-  const m = await lp.client.send('Hello');
-  assert.equal(m.state, 'delivered'); assert.equal(lp.endpoint.log.size, 1);
-  const messages = lp.sent.filter((f) => f.kind === 'message'); assert.equal(messages.length, 2);
-  assert.deepEqual(messages[0], messages[1], 'the retry is byte for byte the same message');
+  const m = await lp.client.send('Hello', { expression: 'typed', after: [previous.id], occId: 'occ:original' });
+  const messages = () => lp.sent.filter((frame) => frame.kind === 'message' && frame.id === m.id);
+  assert.equal(m.state, 'unknown');
+  assert.equal(await lp.client.checkStatus(m.id), 'resend');
+  assert.equal(messages().length, 1);
+  assert.equal(lp.endpoint.log.size, 1);
+
+  assert.equal((await lp.client.retry(m.id)).state, 'delivered');
+  assert.equal(lp.endpoint.log.size, 2);
+  assert.equal(messages().length, 2);
+  assert.equal(JSON.stringify(messages()[1]), JSON.stringify(messages()[0]));
+});
+
+test('empty, missing, mismatched and malformed status answers leave the send unknown', async () => {
+  const status = (messageId, extra = {}) => ({ kind: 'status', messageId, known: true, states: ['accepted'], ...extra });
+  for (const reply of [
+    () => [],
+    () => null,
+    () => [null],
+    () => [status('different-id')],
+    id => [status(id, { known: 'true' })],
+    id => [status(id, { known: undefined })],
+    id => [status(id, { states: undefined })],
+    id => [status(id, { states: 'accepted' })],
+    id => [status(id, { states: ['delivered'] })],
+    id => [status(id, { known: false })],
+    id => [status(id), status(id, { known: false, states: [] })]
+  ]) {
+    const lp = loop(INIT);
+    lp.transport.request = async frame => {
+      lp.sent.push(frame);
+      if (frame.kind === 'message') throw new Error('lost message');
+      return reply(frame.messageId);
+    };
+    const message = await lp.client.send('Hello');
+    assert.equal(message.state, 'unknown');
+    assert.equal(await lp.client.checkStatus(message.id), 'unknown');
+    await lp.client.retry(message.id);
+    assert.deepEqual(lp.client.view().messages[0].states, []);
+    assert.deepEqual(lp.sent.map(frame => frame.kind), ['message', 'status-query', 'status-query']);
+  }
+});
+
+test('an unavailable status inquiry changes only availability and never grants resend', async () => {
+  const lp = loop(INIT);
+  lp.transport.request = async frame => {
+    lp.sent.push(frame);
+    if (frame.kind === 'message') throw new Error('initial reply lost');
+    return [{ kind: 'refusal', class: 'unavailable', messageId: frame.messageId }];
+  };
+  const { id } = await lp.client.send('Hello');
+  assert.equal(await lp.client.checkStatus(id), 'unavailable');
+  await lp.client.retry(id);
+  const view = lp.client.view();
+  assert.equal(view.messages[0].state, 'unknown');
+  assert.equal(view.messages[0].canRetry, false);
+  assert.equal(view.availability.state, 'unavailable');
+  assert.equal(lp.sent.filter(frame => frame.kind === 'message').length, 1);
+});
+
+test('retired connection ignores late replies and never follows a failed send with an inquiry', async () => {
+  let current = true;
+  const replies = [];
+  const lp = loop(INIT, { clientOptions: { isCurrent: () => current, onReply: reply => replies.push(reply) } });
+  let rejectSend;
+  lp.transport.request = frame => {
+    lp.sent.push(frame);
+    return new Promise((_, reject) => { rejectSend = reject; });
+  };
+  lp.client.connect();
+  const pending = lp.client.send('Old connection');
+  const [{ id }] = lp.client.view().messages;
+  current = false;
+  lp.push([
+    { kind: 'status', messageId: id, known: true, states: ['accepted'] },
+    { kind: 'reply', encounter: 'enc:ext:3f2a', occ: { source: 'host', id: 'old-reply' }, delivered: 'Late' }
+  ]);
+  rejectSend(new Error('late transport failure'));
+  await pending;
+  assert.equal(await lp.client.checkStatus(id), 'unknown');
+  await lp.client.retry(id);
+  assert.equal(lp.sent.length, 1);
+  assert.deepEqual(lp.client.view().messages[0].states, []);
+  assert.deepEqual(replies, []);
+});
+
+test('a configured transport starts at its own cursor and revocation requires a bound cutoff', async () => {
+  const id = 'prior-id';
+  for (const oldBinding of [undefined, 'another-binding', 'current-binding']) {
+    const store = {
+      load: () => ({ cursor: 900, order: [id], messages: { [id]: { id, state: 'accepted',
+        states: ['accepted'], binding: oldBinding } }, lastAccepted: { 'p:ext:3f2a:person': id } })
+    };
+    const lp = loop(INIT, { store, clientOptions: { binding: 'current-binding' } });
+    lp.client.connect();
+    assert.deepEqual(lp.subscribeCalls, [0]);
+    lp.push([{ kind: 'receipt', messageId: id, state: 'delivered' }]);
+    assert.equal(lp.client.cursor(), 1);
+    lp.client.connect();
+    assert.deepEqual(lp.subscribeCalls, [0, 1]);
+    assert.equal((await lp.client.revoke()).sent, oldBinding === 'current-binding');
+    assert.equal(lp.sent.length, Number(oldBinding === 'current-binding'));
+  }
+});
+
+test('a passive positive status wins over overlapping late negative or incomplete status checks', async () => {
+  for (let round = 0; round < 20; round++) {
+    const lp = loop(INIT);
+    const pending = [];
+    lp.transport.request = frame => {
+      lp.sent.push(frame);
+      if (frame.kind === 'message') return Promise.reject(new Error('reply lost'));
+      return new Promise(resolve => pending.push(resolve));
+    };
+    lp.client.connect();
+    const sent = lp.client.send('Hello');
+    const [{ id }] = lp.client.view().messages;
+    const checks = Array.from({ length: 3 }, () => lp.client.checkStatus(id));
+    await tick();
+    lp.push([{ kind: 'status', messageId: id, known: true, states: ['accepted', 'delivered'] }]);
+    const negative = [{ kind: 'status', messageId: id, known: false, states: [] }];
+    for (const [index, finish] of pending.entries()) finish(index % 2 ? negative : []);
+    assert.equal((await sent).state, 'delivered');
+    assert.ok((await Promise.all(checks)).every(outcome => outcome !== 'resend'));
+    assert.equal(lp.client.view().messages[0].state, 'delivered');
+    assert.deepEqual(lp.client.view().messages[0].states, ['accepted', 'delivered']);
+    assert.equal(lp.sent.filter(frame => frame.kind === 'message').length, 1);
+  }
 });
 
 // ---- order, causation and revocation --------------------------------------------------------------------------------------------------------------------------------------------------
@@ -239,8 +369,8 @@ test('concurrent sends and racing resends of one id: one acceptance each, ids un
   const results = await Promise.all(Array.from({ length: 20 }, (_, i) => lp.client.send('message ' + i)));
   assert.equal(new Set(results.map((r) => r.id)).size, 20, 'every send has its own id');
   const one = results[0].id;
-  await Promise.all(Array.from({ length: 10 }, () => lp.client.retry(one, { force: true })));
-  assert.equal(lp.endpoint.log.size, 20, 'the racing resends of one id did not create a second acceptance');
+  await Promise.all(Array.from({ length: 10 }, () => lp.client.retry(one)));
+  assert.equal(lp.sent.filter(f => f.kind === 'message' && f.id === one).length, 1, 'a settled message is never resent');
   await lp.client.flush();
   assert.deepEqual(kept.order, lp.client.view().messages.map((m) => m.id), 'the last save is the final state');
   const chain = lp.sent.filter((f) => f.kind === 'message').slice(0, 20);
@@ -270,12 +400,12 @@ test('control: without the occurrence check a replayed reply is shown twice, and
   const shown = await replyTwice(await broken('if (st.seen.has(key)) { changed(); return; }', 'if (false) { return; }'));
   assert.notDeepEqual(shown, ['Yes.'], 'the break made it show twice: ' + JSON.stringify(shown));
 });
-test('control: an answer lost after acceptance without the status query would send the message twice', async () => {
-  const createChannelClient = await broken("const outcome = await resolve(id);\n        if (outcome === 'known' || outcome === 'unavailable') return;", "const outcome = 'resend';\n        if (outcome === 'known' || outcome === 'unavailable') return;");
+test('control: without the status query an answer lost after acceptance remains unknown', async () => {
+  const createChannelClient = await broken('const outcome = await resolve(id);\n      if', "const outcome = 'unknown';\n      if");
   const lp = loop(INIT, { createChannelClient });
   lp.control.dropNextReply = 1;
-  await lp.client.send('Hello');
-  assert.notDeepEqual(lp.sent.map((f) => f.kind), ['message', 'status-query'], 'the break resent without asking');
+  assert.equal((await lp.client.send('Hello')).state, 'unknown');
+  assert.deepEqual(lp.sent.map((f) => f.kind), ['message'], 'the break never asked');
 });
 test('control: if a refusal as unavailable were swallowed the person would not be told', async () => {
   const createChannelClient = await broken("availability = { state: 'unavailable', reason: frame.reason || 'no resident is running' };", "/* swallowed */");
@@ -303,7 +433,7 @@ test('adopt: a message the client has no record of is UNKNOWN, never assumed; ch
   assert.equal(lp.client.view().messages[0].state, 'unknown'); assert.equal(lp.sent.length, 0, 'adopting sends nothing');
   assert.equal(await lp.client.checkStatus(id), 'resend', 'the endpoint never recorded it');
   assert.equal(lp.sent.filter((f) => f.kind === 'message').length, 0, 'asking is not sending');
-  await lp.client.retry(id, { force: true });
+  await lp.client.retry(id);
   assert.ok(lp.client.view().messages[0].states.length > 0);
 });
 test('a message that was in flight when the page went away comes back as unknown, and every receipt carries the time it was learned', async () => {

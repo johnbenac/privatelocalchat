@@ -10,7 +10,9 @@
 
 * **Sends** words as contract messages: one id per attempt group, reused unchanged on every retry; the occurrence digest covers the words only; `after` is the previous message that was not refused.
 * **Shows five states** (accepted, delivered, exposed, interpreted, persisted), each reached once and in order. A held message shows `waitingFor`.
-* **Resolves an uncertain outcome by asking** (`status-query`): known means do not resend; not known means send the SAME message again, unchanged.
+* **Resolves an uncertain outcome by asking** (`status-query`) about the original ID. A valid matching positive status can settle the outcome during polling or a deliberate check. A deliberate check that reports the original ID as unrecorded enables one use of **Send again**, with the unchanged frame. Silence, unavailability and empty, malformed, mismatched or conflicting status replies confer no resend authority.
+* **Keeps recovery on the originating connection.** A per-message digest in the existing bookkeeping binds the original ID to its transport, endpoint, relay channel, participant, encounter and recipient. It holds no credential. Messages with missing provenance or a different binding stay in the conversation without status queries or resend actions on the selected connection.
+* HTTP and relay sequence numbers apply within one transport instance. A fresh transport starts its own cursor. Local occurrence records still prevent duplicate replies across reloads.
 * **Receives replies** from a stream resumed from the last sequence number. Every reply has an occurrence identity (`occ.source` + `occ.id`); one seen is never shown again, also after a reconnect
   or a reload (the seen keys, the cursor and the messages are kept by the caller's `store`). Only the delivered text is shown.
 * **Says when she cannot be reached.** `unavailable`: a closed tab or a stopped host (a refusal; nothing was queued). `unreachable`: no answer at all. A message that got no answer is `unknown`,
@@ -38,7 +40,7 @@ known before the first message).
 * Every non-reply record a poll brings (a status, a refusal) is passed to the client (`onRecord`), so later receipts arrive and a host that is back makes her available again.
 * **Unasked words can only be received through polling of tracked ids on this binding.** A word she says with no message of the person's behind it reaches the page only if a poll's answer carries a reply whose
   `causes` are not messages of the person; the screen shows exactly that case as an unasked word. A binding with a subscription would not have this limit.
-* `client.adopt(...)` takes over a message the page holds but the client has no record of (its outcome is unknown, never assumed); `client.checkStatus(id)` asks once.
+* `client.checkStatus(id)` asks once. A configured mind conversation checks only IDs whose persisted binding matches the selected connection.
 * A page served over https cannot call a plain http address on this computer (see the loopback matrix of the UI team); the screen says BLOCKED, never unreachable, when it can tell.
 
 ## The poll schedule (T953)

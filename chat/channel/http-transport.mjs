@@ -66,7 +66,9 @@ export function createHttpTransport({ url, fetch: fetchImpl = globalThis.fetch?.
         try { records = await post({ kind: 'status-query', messageId: id }); } catch { if (!stopped) onCloseFn?.('unreachable'); break; }   // no answer: the others would only wait as long
 
         if (stopped) return;
+        const statuses = records.filter(frame => frame.kind === 'status' && frame.messageId === id);
         for (const frame of records) {
+          if (frame.kind === 'status' && (frame.messageId !== id || statuses.length !== 1)) continue;
           if (frame.kind !== 'reply') { try { onRecordFn?.(frame); } catch { /* a listener must not stop the poll */ } continue; }
           const key = occKey(frame);
           if (key === null || seen.has(key)) continue;

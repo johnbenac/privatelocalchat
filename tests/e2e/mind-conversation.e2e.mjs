@@ -203,10 +203,10 @@ try {
   await sleep(4500);
   assert((await status()) === S.unknown, 'with the host still silent, the answer is still unknown');
   host.setMode('ok');
-  await page.waitForFunction(() => !document.querySelector('#mindLog .mind-msg[data-marker="unknown"]'), null, { timeout: 15000 }).catch(async () => { await page.click('#mindStatus button:has-text("Check status")'); });
+  await page.waitForFunction(() => !document.querySelector('#mindLog .mind-msg[data-marker="unknown"]'), null, { timeout: 20000 });
   await waitStatus(S.available);
   assert(host.received.filter((m) => m.words === 'ZEBRA-are you there').length === 1, 'the host had it once: nothing was sent twice');
-  ok('OUTCOME UNKNOWN: hatched marker on the message, Check status, resolves to known with no resend');
+  ok('OUTCOME UNKNOWN: a silent Check status keeps the marker, then polling recovers with no resend');
 
   // ---- NOT ADMITTED --------------------------------------------------------------------------------------------------------------------------------------------------------------
   host.setMode('not-admitted');
@@ -225,12 +225,17 @@ try {
   ok('NOT ADMITTED: sentence, refused marker, Change connection opens the setup, saving clears it');
 
   // ---- two tabs polling the same thread never duplicate a word ------------------------------------------------------------------------------------------------------------------------
+  await sendText('ZEBRA-two tabs question');
+  await page.waitForFunction(() => [...document.querySelectorAll('#mindLog .mind-msg.person')].some(row =>
+    row.textContent.includes('ZEBRA-two tabs question') && row.querySelectorAll('.mind-meter i[data-on="1"]').length >= 2));
+  const twoTabsMessage = host.received.at(-1);
+  assert(twoTabsMessage.words === 'ZEBRA-two tabs question' && twoTabsMessage.from.participant.id === 'p:e2e-2',
+    'the two-tab reply is addressed to the new connection');
   const second = await context.newPage(); extras.push(second);
   await second.goto(t.origin + '/');
   await second.waitForSelector('#mindScreen:not([hidden])', { timeout: 20000 });
   await waitStatus(S.available, second);
-  const mid2 = host.lastMessageId();
-  host.say(mid2, 'ZEBRA-two tabs word', { occId: 'occ-two' });
+  host.say(twoTabsMessage.id, 'ZEBRA-two tabs word', { occId: 'occ-two' });
   await page.waitForFunction(() => [...document.querySelectorAll('#mindLog .mind-msg.mind .mind-text')].some((n) => n.textContent === 'ZEBRA-two tabs word'));
   await second.waitForFunction(() => [...document.querySelectorAll('#mindLog .mind-msg.mind .mind-text')].some((n) => n.textContent === 'ZEBRA-two tabs word'));
   await sleep(4000);
@@ -352,6 +357,9 @@ try {
   const uncertain = page.locator('#mindLog .mind-msg.person[data-marker="unknown"]');
   assert(await uncertain.count() === 1, 'the message is marked unknown');
   assert(/may or may not have arrived/.test(await status()) && !/fail/i.test(await uncertain.innerText()), 'it is not called failed: ' + await uncertain.innerText());
+  assert(await uncertain.getByRole('button', { name: 'Send again' }).count() === 0, 'silence grants no resend');
+  await page.reload();
+  await waitStatus(S.unknown);
   host.setMode('ok');
   await page.click('#mindStatus button:has-text("Check status")');
   await uncertain.locator('button:has-text("Send again")').waitFor({ timeout: 15000 });
@@ -375,6 +383,29 @@ try {
   const shown = [...(await lane('mind')), ...(await lane('unasked'))];
   assert(shown.every((x) => sentByHost.has(x)) && shown.length === 6, 'her lane holds only what the host sent: ' + JSON.stringify(shown));
   ok('nothing appears in her lane that the host did not send');
+
+  host.setMode('silent');
+  await sendText('ZEBRA-old connection');
+  await waitStatus(S.unknown);
+  const oldId = host.log.find(frame => frame.kind === 'message' && frame.words === 'ZEBRA-old connection').id;
+  const replacement = await startFakeHost({ origin: t.origin, encounterOf: 'enc:e2e-alternate' });
+  extras.push(replacement);
+  await page.click('#mindConnection');
+  await fill({ address: replacement.address, participant: 'p:e2e-new', encounter: 'enc:e2e-alternate', resident: 'individual:fake-2' });
+  await page.click('.app-dialog button:has-text("Save")');
+  await waitStatus(S.available);
+  const earlier = page.locator('#mindLog .mind-msg.person').filter({ hasText: 'ZEBRA-old connection' });
+  assert(await earlier.getAttribute('data-marker') === 'unknown' && await earlier.getByRole('button').count() === 0,
+    'old unknown message offers no recovery actions on a different connection');
+  await page.reload();
+  await waitStatus(S.available);
+  await sendText('ZEBRA-new connection');
+  await page.waitForFunction(() => [...document.querySelectorAll('#mindLog .mind-msg.person')]
+    .some(row => row.textContent.includes('ZEBRA-new connection') && row.querySelectorAll('.mind-meter i[data-on="1"]').length >= 2));
+  assert(await earlier.getByRole('button').count() === 0 && !replacement.log.some(frame =>
+    frame.messageId === oldId || frame.id === oldId || frame.after?.includes(oldId)),
+  'changed endpoint receives no old message, status query or causal predecessor, including after reload');
+  ok('connection edit and reload preserve old history without carrying its IDs or resend authority to the new host');
 
   // ---- deleting the chat leaves none of her words anywhere in storage -----------------------------------------------------------------------------------------------------------------
   const wordsOf = ['ZEBRA-reply from the host', 'ZEBRA-unasked word', 'ZEBRA-two tabs word', 'ZEBRA-first question', 'ZEBRA-are you there', 'ZEBRA-let me in', 'ZEBRA-tell me about the river', 'ZEBRA-did you hear me', 'A cup, I think.', 'The river is wide and', 'ZEBRA-I heard you'];

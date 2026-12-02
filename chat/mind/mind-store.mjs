@@ -13,7 +13,7 @@ import { digestOf } from '../encounters/records.mjs';
 import { threadOccKeys } from './mind-model.mjs';
 
 export const MIND_KEY = 'plc.mind.v1';
-const KEEP = ['id', 'state', 'states', 'times', 'audience', 'expression', 'after', 'corrects', 'waitingFor', 'refusal', 'worldSeq'];
+const KEEP = ['id', 'state', 'states', 'times', 'audience', 'expression', 'after', 'corrects', 'waitingFor', 'refusal', 'worldSeq', 'binding'];
 const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 function readAll(storage) {
@@ -35,7 +35,11 @@ export function stripWords(state) {
 export function mergeEntries(stored, fresh) {
   if (!stored) return fresh;
   const messages = { ...stored.messages };
-  for (const [id, m] of Object.entries(fresh.messages)) { const old = messages[id]; messages[id] = !old || (m.states?.length || 0) >= (old.states?.length || 0) ? m : old; }
+  for (const [id, m] of Object.entries(fresh.messages)) {
+    const old = messages[id];
+    if (old?.binding && old.binding !== m.binding) continue;   // an old tab or different connection cannot replace original provenance
+    messages[id] = !old || (m.states?.length || 0) >= (old.states?.length || 0) ? m : old;
+  }
   const order = [...stored.order.filter((id) => id in messages)];
   for (const id of fresh.order) if (!order.includes(id)) order.push(id);
   return { messages, order, cursor: Math.max(stored.cursor || 0, fresh.cursor || 0), lastAccepted: { ...stored.lastAccepted, ...fresh.lastAccepted } };
