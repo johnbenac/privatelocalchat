@@ -96,7 +96,17 @@ try {
   await feeds.getByRole('button', { name:'Approve report text' }).click();
   await feeds.getByRole('button', { name:/Use Beacon report for the next message/ }).click();
   await closeSettings();
-  await send('What is the operator test beacon color? Reply with only the color.');
+  const question = 'What is the operator test beacon color? Reply with only the color.';
+  await page.evaluate(() => window.localModels.setMode('api'));
+  await send(question);
+  await page.locator('#sendBtn').click();
+  assert(await page.locator('#messageInput').inputValue() === question, 'both API-mode clicks retain the local-only draft');
+  assert(app.api.requests.length === 0 && requests.length === 0, 'both refused clicks do not contact a provider or a feed');
+  await page.evaluate(async () => {
+    window.localModels.setMode('local');
+    await window.localModels.ensureReady();
+  });
+  await send(question);
   await page.waitForFunction(() => window.plcApp.encounters.events({thread:window.plcApp.currentThreadId()})
     .some(event => event.occ.source === 'plc:scoped-receiver-reply'), null, {timeout:60000});
   let state = await evidence();

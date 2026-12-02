@@ -1031,7 +1031,7 @@
       ].map(file => import(moduleBase() + file)));
       const feedRegistry = createFeedRegistryStore({ storage: appLocal, vault: vaultApp });
       const privateReports = createPrivateReportController({
-        registry: feedRegistry, encounters: encounters.facade, currentThread, newId: () => crypto.randomUUID()
+        registry: feedRegistry, encounters: encounters.facade, currentThread, session: appSession, newId: () => crypto.randomUUID()
       });
       const receiverFeed = createReceiverFeed({ registry: feedRegistry, encounters: encounters.facade,
         openFeed: createRegisteredReportFeed({ registry: feedRegistry, createRegistry, apply, registeredHttpFeed,
@@ -1041,7 +1041,7 @@
         g: gstate, M: () => M, moduleBase, currentThreadId: () => currentThreadId, saveThreads, persistThreads, updateChatAvailability, updateSendButtonDisabled, getThread, STATUS, messagesView, providerName,
         events, modelLabel, provider, updateAuthGuidance, isAuthError, buildAuthErrorMessage, renderThreadList: () => renderThreadList(), CONTINUE_PROMPT, getChatState, triggerEndpointGuidance,
         messageInput, docsUi, currentThread, threadTitleInput, growComposer, persistDraftNow, authTokenFor, deriveChatCompletionsUrl, showToast, el, copyText, downloadText, messageActionHandlers, offline,
-        receiverContext, scopedReceiverReply, selectedReceiver: privateReports.take
+        receiverContext, scopedReceiverReply, selectedReceiver: privateReports.selected
       });
 
       // ---- search ----------------------------------------------------------------------------------------------------
@@ -1282,7 +1282,7 @@
         privateReport: {
           read: privateReports.read, participants: privateReports.participants,
           approve: privateReports.approve, revoke: privateReports.revoke, choose: privateReports.choose,
-          chooseRecipient: privateReports.chooseRecipient,
+          chooseRecipient: privateReports.chooseRecipient, clearSelection: () => privateReports.clearSelection(),
           async registerRecipient(name, { thread: expectedThread } = {}) {
             const { thread } = privateReports.participants();
             const label = typeof name === 'string' ? name.trim() : '';

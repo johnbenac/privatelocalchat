@@ -70,7 +70,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `user` | what the person wrote or chose to keep (chats, drafts, memory, documents, API keys): goes into the vault |
 | `vault` | the encrypted store itself: nothing in it is readable without the passphrase |
 
-**Keys in local and session storage (42)**
+**Keys in local and session storage (43)**
 
 | Key | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
@@ -104,6 +104,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.presets.v1` | local storage | `user` | the person's own prompt presets | 1 | v0.8.0 |
 | `plc.privateGguf.v1` | local storage | `setting` | locally verified manifest for the registered private GGUF model | 1 | unreleased |
 | `plc.privateGguf.v2` | local storage | `setting` | verified owner GGUF registration with pinned terms acceptance | 2 | unreleased |
+| `plc.privateReplyChoice.v1` | session storage | `transient` | the local-only recipient and optional feed for the pending send in this tab; contains no credentials | 1 | unreleased |
 | `plc.receiverPolicy.v1` | local storage | `setting` | what a receiving individual may be told: personal items, older lines, kinds of recorded line, and the names reports use; the safe default shares nothing personal | 1 | unreleased |
 | `plc.shell.collapsed` | local storage | `plain` | side panel open or closed | 1 | v0.15.0 |
 | `plc.shell.pins.v1` | local storage | `user` | pinned items; may name chats | 1 | v0.15.0 |
@@ -136,7 +137,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | OPFS model and voice files | `device` | runtime/providers/, chat/voice/voice-engine.mjs |
 | throw-away IndexedDB probe databases | `plain` | chat/connection/connection-glue.mjs, chat/connection/private-mode.mjs |
 
-43 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
+44 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
 <!-- data-handling:storage:end -->
 
 ## 2. What the app sends over the network

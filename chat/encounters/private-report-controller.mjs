@@ -1,8 +1,35 @@
 // The shell may select a saved report for one send in the current chat.
-// Feed credentials and the pending send choice remain in this tab.
-export function createPrivateReportController({ registry, encounters, currentThread, newId }) {
+// The credential remains in memory. Routing survives a reload through the supplied sessionStorage interface.
+const CHOICE_KEY = 'plc.privateReplyChoice.v1';
+
+export function createPrivateReportController({ registry, encounters, currentThread, newId, session }) {
   const secrets = new Map();
-  let choice = null;
+  const invalid = { localOnly: true, invalid: true };
+
+  function readChoices() {
+    const raw = session.getItem(CHOICE_KEY);
+    if (raw === null) return [];
+    const choices = JSON.parse(raw);
+    if (!Array.isArray(choices) || choices.some(item => !item || typeof item.thread !== 'string'
+        || typeof item.receiver !== 'string' || typeof item.ticket !== 'string'
+        || (item.feedId !== null && typeof item.feedId !== 'string'))
+        || new Set(choices.map(item => item.thread)).size !== choices.length) throw new Error('Invalid choice.');
+    return choices;
+  }
+
+  function writeChoices(choices) {
+    const text = JSON.stringify(choices);
+    session.setItem(CHOICE_KEY, text);
+    return session.getItem(CHOICE_KEY) === text;
+  }
+
+  function remember(thread, receiver, feedId) {
+    try {
+      const choices = readChoices().filter(item => item.thread !== thread);
+      const ticket = newId();
+      return writeChoices([...choices, { thread, receiver, feedId, ticket }]) ? { ok: true } : { ok: false };
+    } catch { return { ok: false }; }
+  }
 
   function participants() {
     const thread = currentThread();
@@ -36,7 +63,7 @@ export function createPrivateReportController({ registry, encounters, currentThr
     };
     if (replaceRetired && typeof registry.reapprove !== 'function') return { ok: false, code: 'feed-not-approved' };
     const result = await (replaceRetired ? registry.reapprove(feed) : registry.approve(feed));
-    if (result.ok && replaceRetired) { secrets.clear(); choice = null; }
+    if (result.ok && replaceRetired) secrets.clear();
     if (result.ok && secretRef) secrets.set(secretRef, token);
     return result;
   }
@@ -45,7 +72,6 @@ export function createPrivateReportController({ registry, encounters, currentThr
     const saved = await registry.withFeed(id, feed => feed.secretRef);
     const result = await registry.revoke(id);
     if (result.ok && saved.ok) secrets.delete(saved.value);
-    if (result.ok && choice?.feedId === id) choice = null;
     return result;
   }
 
@@ -56,8 +82,7 @@ export function createPrivateReportController({ registry, encounters, currentThr
     if (!saved.ok || !saved.value || currentThread()?.id !== roster.thread) {
       return { ok: false, message: 'This feed is not available for that recipient.' };
     }
-    choice = { thread: roster.thread, feedId: id, receiver };
-    return { ok: true };
+    return remember(roster.thread, receiver, id);
   }
 
   function chooseRecipient(receiver) {
@@ -66,19 +91,29 @@ export function createPrivateReportController({ registry, encounters, currentThr
     if (person?.kind !== 'agent' || !person.individualId) {
       return { ok: false, message: 'Choose a receiving individual in this conversation.' };
     }
-    choice = { thread: roster.thread, feedId: null, receiver };
-    return { ok: true };
+    return remember(roster.thread, receiver, null);
   }
 
-  function take(thread) {
-    if (!choice || choice.thread !== thread.id) return null;
-    const { feedId, receiver } = choice;
-    choice = null;
-    return { feedId, receiver, localOnly: true };
+  function clearSelection(threadId = currentThread()?.id, ticket = null) {
+    if (!threadId) return { ok: false };
+    try {
+      const choices = readChoices();
+      const next = choices.filter(item => item.thread !== threadId || (ticket !== null && item.ticket !== ticket));
+      return { ok: choices.length === next.length || writeChoices(next) };
+    } catch { return { ok: false }; }
+  }
+
+  function selected(thread) {
+    try {
+      const choice = readChoices().find(item => item.thread === thread.id);
+      if (!choice) return null;
+      const { feedId, receiver, ticket } = choice;
+      return { feedId, receiver, localOnly: true, consume: () => clearSelection(thread.id, ticket) };
+    } catch { return invalid; }
   }
 
   return {
-    read, participants, approve, revoke, choose, chooseRecipient, take,
+    read, participants, approve, revoke, choose, chooseRecipient, clearSelection, selected,
     resolveSecret: reference => secrets.get(reference)
   };
 }

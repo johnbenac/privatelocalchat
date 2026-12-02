@@ -245,6 +245,15 @@
       "since": "unreleased"
     },
     {
+      "key": "plc.privateReplyChoice.v1",
+      "store": "sessionStorage",
+      "class": "transient",
+      "owner": "chat/encounters/private-report-controller.mjs",
+      "note": "the local-only recipient and optional feed for the pending send in this tab; contains no credentials",
+      "format": 1,
+      "since": "unreleased"
+    },
+    {
       "key": "plc.receiverPolicy.v1",
       "store": "localStorage",
       "class": "setting",
@@ -534,6 +543,7 @@
       "chat/encounters/coordination.mjs",
       "chat/encounters/encounters.mjs",
       "chat/encounters/feed-registry.mjs",
+      "chat/encounters/private-report-controller.mjs",
       "chat/encounters/ledger-store.mjs",
       "chat/history/history-io.mjs",
       "chat/list/conversation-list.mjs",

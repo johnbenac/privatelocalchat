@@ -27,7 +27,7 @@ const provider = [];                       // every messages array the (stand-in
 globalThis.window = { localModels: { mode: 'local', ready: true, generate: async (messages, o) => { provider.push(JSON.parse(JSON.stringify(messages))); o?.onFinish?.({ finishReason: 'stop' }); return 'fixed reply'; } }, setTimeout: globalThis.setTimeout.bind(globalThis), clearTimeout: globalThis.clearTimeout.bind(globalThis) };
 const CONTINUE = 'Please continue exactly where your previous reply stopped.';
 
-function rig({ threads = [], memory = { enabled: true, items: [{ text: 'likes tea' }] }, prefs = { instructions: 'be brief' }, withComposer = true, policy = null, documents = null } = {}) {
+function rig({ threads = [], memory = { enabled: true, items: [{ text: 'likes tea' }] }, prefs = { instructions: 'be brief' }, withComposer = true, policy = null, documents = null, overrides = {} } = {}) {
   const storage = memStorage(); let n = 0;
   const live = threads;
   const writes = []; const raw = storage.setItem; storage.setItem = (k, v) => { writes.push(k); raw(k, v); };
@@ -43,7 +43,7 @@ function rig({ threads = [], memory = { enabled: true, items: [{ text: 'likes te
     // the parts runReply needs, with stand-ins: a save that is stored (the encounters commit is exercised by its own suites), a thread lookup, the thread model, no DOM
     persistThreads: async () => ({ saved: true }), saveThreads: async () => ({ ok: true }), getThread: (id) => live.find((t) => t.id === id), STATUS: () => model.STATUS, M: () => ({ model }), currentThreadId: () => null,
     messagesView, updateChatAvailability: noop, updateSendButtonDisabled: noop, providerName: () => 'x', modelLabel: () => 'stand-in', provider: { authErrors: 0, config: {} }, updateAuthGuidance: noop, isAuthError: () => false,
-    renderThreadList: noop, renderMessages: noop, offline: null, schedulePaint: noop };
+    renderThreadList: noop, renderMessages: noop, offline: null, schedulePaint: noop, ...overrides };
   if (withComposer) host.receiverContext = createReceiverContext({ encounters: enc.facade, memory: () => memory, prefs: () => prefs, ...(policy ? { policy } : {}), ...(documents ? { documents } : {}) });
   const sender = createSender(host);
   return { enc, f: enc.facade, sender, host, storage, writes, live };
@@ -153,7 +153,7 @@ test('the page wiring is the documented one: the saved policy and the documents 
   assert.ok(page.includes('createReceiverPolicyStore({ storage: appLocal })'));
   assert.ok(page.includes('createReceiverDocuments({ store: vaultDocs })'));
   assert.ok(/const receiverContext = createReceiverContext\(\{ encounters: encounters\.facade, memory: \(\) => assistant\.memory, prefs: \(\) => prefs, documents: receiverDocuments\.documents,\s*policy:/.test(page));
-  assert.ok(/sender = createSender\(\{[\s\S]*?\n\s+receiverContext, scopedReceiverReply, selectedReceiver: privateReports\.take\s*\n\s*\}\);/.test(page));
+  assert.ok(/sender = createSender\(\{[\s\S]*?\n\s+receiverContext, scopedReceiverReply, selectedReceiver: privateReports\.selected\s*\n\s*\}\);/.test(page));
 });
 
 test('a private feed cannot be read or handed to a model without a scoped reply writer', async () => {
@@ -198,4 +198,31 @@ test('an ordinary named reply cannot write a shared answer from admitted feed ma
   await w.r.sender.runReply('room', {receiver:'p:sol'});
   assert.equal(provider.length, 1);
   assert.ok(!flat(provider[0]).includes('PRIVATE-FEED-SENTINEL'));
+});
+
+test('a failed prompt save keeps the local-only choice armed for retry', async () => {
+  const t = thread('retry-room', [msg('old', 'user', 'Existing message')]);
+  const input = {value:'Preserve this local draft', focus:noop};
+  let armed = true, saves = 0, scoped = 0;
+  const r = rig({ threads:[t], overrides: {
+    messageInput:input, getChatState:()=>({ready:true}), currentThread:()=>t, currentThreadId:()=>t.id,
+    docsUi:{attachments:{count:()=>0}}, growComposer:noop, persistDraftNow:noop, showToast:noop,
+    persistThreads:async()=>({saved:++saves > 1}),
+    selectedReceiver:()=>armed ? {receiver:'p:rin',feedId:'private',localOnly:true,consume:()=>{armed=false;}} : null,
+    scopedReceiverReply:async ({message})=>{
+      scoped += 1;
+      assert.equal(message.content,'Preserve this local draft');
+      return {ok:true};
+    }
+  } });
+  provider.length = 0;
+  const event = {preventDefault:noop};
+  await r.sender.handleSendMessage(event);
+  assert.equal(input.value,'Preserve this local draft');
+  assert.equal(armed,true);
+  assert.equal(scoped,0);
+  await r.sender.handleSendMessage(event);
+  assert.equal(scoped,1);
+  assert.equal(provider.length,0);
+  assert.equal(armed,false);
 });

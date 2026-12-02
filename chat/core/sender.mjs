@@ -243,6 +243,14 @@ export function createSender(host) {
     const thread = currentThread();
     if (!thread) return;
     const receiverChoice = host.selectedReceiver?.(thread) ?? {};
+    if (receiverChoice.invalid) {
+      showToast('The selected reply route could not be verified. Your draft is still here.');
+      return;
+    }
+    if (receiverChoice.localOnly && text.startsWith('/')) {
+      showToast('Commands need the ordinary chat route. Your draft is still here.');
+      return;
+    }
     if (receiverChoice.localOnly && window.localModels?.mode !== 'local') {
       showToast('Choose an on-device model before sending to a receiving individual.');
       return;
@@ -253,7 +261,7 @@ export function createSender(host) {
     }
     sending = true;
     try {
-      if (await events.intercept('send:intercept', text, thread)) return;
+      if (!receiverChoice.localOnly && await events.intercept('send:intercept', text, thread)) return;
       // The person's input is NOT taken from the screen until the message is stored: the composer text, the attachments and the title stay as they are while the save is awaited,
       // so a refusal has nothing to put back and newer typing is never overwritten.
       const taken = docsUi.attachments.count() ? docsUi.attachments.take() : [];
@@ -293,6 +301,7 @@ export function createSender(host) {
       renderThreadList();
       messagesView.renderMessages(thread);
       const result = await runReply(thread.id, { ...receiverChoice, prompt: userMessage });
+      if (result?.ok) receiverChoice.consume?.();
       if (receiverChoice.feedId != null) {
         showToast(result?.ok ? 'Reply saved for the selected recipient.' : 'The private feed reply was not saved.');
       }
