@@ -1177,6 +1177,31 @@
       const { createPreparedInteractionUi } = await import(moduleBase() + 'chat/characters/prepared-interaction-ui.mjs');
       const preparedUi = createPreparedInteractionUi({
         el, openAppDialog, events, currentThread, characters: characters.preparedCharacters,
+        offerMedia(intent, output, current) {
+          let controls;
+          void attributedAudioReady.then(media => {
+            if (!current()) return;
+            if (!media) {
+              output.append(el('p', null, 'Prepared audio is unavailable.'));
+              return;
+            }
+            const entry = {
+              kind: 'Prepared audio', speaker: intent.speaker, author: intent.author,
+              license: intent.license, alt: intent.alt, origin: 'Supplied with this saved character.',
+              resource: {
+                id: intent.resourceId, mediaType: intent.mediaType, sha256: intent.sha256,
+                size: intent.size, retained: true
+              },
+              bytes: () => intent.bytes
+            };
+            controls = media.attributedAudioControls({ el, playback: attributedAudio, entry, current });
+            output.append(controls.root);
+          });
+          return () => {
+            controls?.stop();
+            controls?.root.remove();
+          };
+        },
         captureExecution() {
           const binding = sender.captureExecution();
           if (binding.kind === 'api' ? !binding.endpoint || !binding.model : !binding.tier || !binding.artifact) {

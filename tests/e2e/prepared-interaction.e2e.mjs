@@ -19,7 +19,20 @@ function missingCue(required) {
   return JSON.stringify(copy);
 }
 
-const app = await launch({ port: 18497, profileDir: newProfileDir('prepared-interaction') });
+const app = await launch({
+  port: 18497,
+  profileDir: newProfileDir('prepared-interaction'),
+  init() {
+    window.preparedAudioBuffers = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer) window.preparedAudioBuffers.push({
+        frames: this.buffer.length, rate: this.buffer.sampleRate
+      });
+      return start.apply(this, args);
+    };
+  }
+});
 const { page } = app;
 const dialogs = page.locator('.app-dialog');
 const dialog = page.getByRole('dialog', { name: 'Prepared interaction', exact: true });
@@ -103,10 +116,21 @@ try {
   assert(await button('Use prepared reply').count() === 0, 'the consumed transition cannot be replayed');
   assert(await dialog.getByText(/Three doors/).count() === 1, 'one prepared reply is displayed');
   assert((await requests()).length === 0, 'prepared input made no model requests');
+  const cue = dialog.getByRole('region', { name: 'Prepared audio for Bex' });
+  await cue.getByText(/contains no spoken words/).waitFor();
+  await cue.getByText('No transcript was supplied.', { exact: true }).waitFor();
+  assert(await cue.getByText(/Three doors/).count() === 0, 'variant dialogue is separate from cue attribution');
+  assert(await page.evaluate(() => window.preparedAudioBuffers.length === 0), 'the cue does not autoplay');
+  await cue.getByRole('button', { name: 'Play prepared audio for Bex' }).click();
+  await cue.getByRole('status').filter({ hasText: /Playback finished/ }).waitFor();
+  const played = await page.evaluate(() => window.preparedAudioBuffers);
+  assert(played.length === 1 && played[0].frames / played[0].rate === 0.1,
+    'one admitted, user-requested 0.1-second cue reached Web Audio');
   await close();
   await save(missingCue(false));
   await begin({ character: 2 });
   await chooseDoors();
+  assert(await cue.count() === 0, 'the missing optional cue leaves the reply text usable');
   await close();
   await page.reload();
   await page.waitForFunction(() => window.__plcBooted && window.plcShell);

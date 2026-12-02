@@ -19,9 +19,10 @@ pending request.
 A rendered prepared reply uses the package's declared text. Optional missing or
 unsupported audio leaves the text available. Required unavailable resources
 refuse the variant, and absent required bytes can refuse the package at intake.
-The optional playback hook receives the local individual, profile, variant,
-metadata and a copy of the integrity-verified bytes. It can return a stop
-function for the dialog to call when the turn, record or session becomes stale.
+PLC passes the resource metadata and verified bytes to its attributed audio
+player. Play is explicit, and the player stops when the turn, record, or session
+becomes stale. Dialogue in a prepared variant remains separate from the cue’s
+accessible alternative. Bex’s cue has no transcript.
 
 The model exit is an explicit request for the latest saved user message with the
 already selected local model or configured provider. It uses the receiver-scoped
