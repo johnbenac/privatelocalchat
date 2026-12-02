@@ -145,7 +145,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 
 ## 2. What the app sends over the network
 
-What the app sends depends on the mode the person is in. This section goes mode by mode. In all of them the requests the app's own code makes are of four kinds only: to the host that serves the copy (its own files and `/version.json`), to the configured model source (downloads), in connected provider mode only, to the provider the person chose, and, only in a conversation with a mind that the person set up (section 2l), to the host or relay the person named. The app has no code that sends a report, a count, an error log or a measurement of use to anyone. Speech services belong to the browser, not the app (section 2c).
+What the app sends depends on the mode the person is in. This section goes mode by mode. Its own code requests files and `/version.json` from the app host and downloads models from the configured source. A connected model provider, a mind host or relay, a private report feed, or a configured identity issuer receives requests when the person uses that feature. The app has no code that sends a report, a count, an error log or a measurement of use to anyone. Speech services belong to the browser, not the app (section 2c).
 
 ### a. On-device text chat
 
@@ -254,6 +254,12 @@ Ordinary chat is unchanged. A request made for a receiving individual (a partici
 - a package report only when its audience names that individual, and a name in a report stands for a participant only through the list you keep in the same place. A name is never marked as checked.
 
 The choices are saved in this browser under `plc.receiverPolicy.v1` like other settings (kept in the vault when it is on). The "show what it would be told" preview shows counts and reasons only, never the text, and sends nothing.
+
+### n. Identity connections
+
+- A configured issuer is contacted when the person selects Connect and completes sign-in. The tab keeps the temporary PKCE state and verifier in session storage. The return to the app host carries a short-lived code and state in the query. The app clears the query during startup and exchanges the code with the configured issuer without provider cookies or authorization headers.
+- The app verifies the signed recognition assertion and signed public documents. It saves a local record containing the issuer, a per-app opaque subject, a link ID and a time, and caches a bounded set of verified public documents. When the encrypted vault is on, these records live inside it. They are excluded from chat history, settings transfer and protected backups.
+- Viewing or removing a saved link makes no request to the issuer. Unlink removes the local link and discards its public documents if no other link uses that issuer. Local chat, vault unlock and passkeys are independent of the issuer.
 
 ### Hosts the app's files name
 
