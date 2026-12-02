@@ -1338,7 +1338,9 @@
             const { identityHandoffConfig } = await import(modulesAt + 'chat/connections/identity-flow.mjs');
             const selected = identityHandoffConfig(provider, location.origin);
             if (!selected.ok) throw new Error('Invalid identity provider');
-            return (await loadIdentityClient()).beginHandoff(selected.config);
+            const client = await loadIdentityClient();
+            await client.logoutApplication();
+            return client.beginHandoff(selected.config);
           } } : {}),
           async read() { return (await loadIdentitySettings()).links.read(); },
           async remove(id) {

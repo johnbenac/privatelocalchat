@@ -170,7 +170,11 @@ try {
   const fixtureResult = JSON.stringify(signHandoff());
   await context.route(origin + '/releases/' + commit + '/fixture-identity-client.mjs', route =>
     route.fulfill({ contentType: 'application/javascript', body: [
+      'export async function logoutApplication() {',
+      '  sessionStorage.removeItem("cosmoshot.identity.flow." + "a".repeat(43));',
+      '}',
       'export function beginHandoff(config) {',
+      '  if (sessionStorage.getItem("cosmoshot.identity.flow." + "a".repeat(43))) throw Error("old flow still present");',
       '  document.body.dataset.fixtureIdentityScope = config.scopes.join();',
       '  document.body.dataset.fixtureIdentityIssuer = config.identityOrigin;',
       '}',
@@ -197,6 +201,7 @@ try {
   await startup.evaluate(() => window.plcShell.openSettings('general'));
   const flowSettings = startup.getByRole('dialog', { name: 'Settings', exact: true });
   await flowSettings.getByRole('button', { name: 'Connections', exact: true }).click();
+  await startup.evaluate(() => sessionStorage.setItem('cosmoshot.identity.flow.' + 'a'.repeat(43), 'prior fixture attempt'));
   await flowSettings.getByRole('button', { name: 'Connect', exact: true }).click();
   await startup.waitForFunction(() => document.body.dataset.fixtureIdentityScope === 'recognise');
   assert.equal(await startup.locator('body').getAttribute('data-fixture-identity-issuer'), provider.issuer);
