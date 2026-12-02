@@ -80,6 +80,12 @@ The T908 iPhone qualification fixtures share one checksum-verified SpeechT5 payl
 `/media/Vivarium/cosmoshot/privatelocalchat/qualification/t908/speecht5-q4-models`.
 The original fixture paths still resolve to the payload for manifest verification. See board task T908.
 
+### Boiler qualification evidence
+
+The retained T497 and T498 qualification fixtures and PLC release test logs are on Boiler bulk storage at
+`/srv/backups/boiler-plc-gc-20261202`. The verified second copy and its checksum manifest are on Centroid bulk
+storage at `/cosmoshot/store/privatelocalchat/qualification/boiler-plc-gc-20261202`. See board task T1766.
+
 ### Does the test suite need the working material?
 
 No. `npm test` is `node --test tests/*.test.mjs`. It passed in a clone made from `origin` with nothing but `npm ci` (below), so it
