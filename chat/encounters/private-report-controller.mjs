@@ -12,6 +12,7 @@ export function createPrivateReportController({ registry, encounters, currentThr
     const choices = JSON.parse(raw);
     if (!Array.isArray(choices) || choices.some(item => !item || typeof item.thread !== 'string'
         || typeof item.receiver !== 'string' || typeof item.ticket !== 'string'
+        || (item.draft !== undefined && typeof item.draft !== 'string')
         || (item.feedId !== null && typeof item.feedId !== 'string'))
         || new Set(choices.map(item => item.thread)).size !== choices.length) throw new Error('Invalid choice.');
     return choices;
@@ -103,17 +104,36 @@ export function createPrivateReportController({ registry, encounters, currentThr
     } catch { return { ok: false }; }
   }
 
+  function draftFor(threadId) {
+    try {
+      const choice = readChoices().find(item => item.thread === threadId);
+      return choice ? choice.draft ?? '' : null;
+    } catch { return ''; }
+  }
+
+  function saveDraft(threadId, text) {
+    try {
+      const choices = readChoices();
+      const entry = choices.find(item => item.thread === threadId);
+      if (!entry) return false;
+      if ((entry.draft ?? '') !== text) {
+        writeChoices(choices.map(item => item === entry ? { ...entry, draft: text } : item));
+      }
+      return true;
+    } catch { return true; }
+  }
+
   function selected(thread) {
     try {
       const choice = readChoices().find(item => item.thread === thread.id);
       if (!choice) return null;
       const { feedId, receiver, ticket } = choice;
-      return { feedId, receiver, localOnly: true, consume: () => clearSelection(thread.id, ticket) };
+      return { feedId, receiver, localOnly: true, consume: () => { if (!draftFor(thread.id)) clearSelection(thread.id, ticket); } };
     } catch { return invalid; }
   }
 
   return {
-    read, participants, approve, revoke, choose, chooseRecipient, clearSelection, selected,
+    read, participants, approve, revoke, choose, chooseRecipient, clearSelection, selected, draftFor, saveDraft,
     resolveSecret: reference => secrets.get(reference)
   };
 }

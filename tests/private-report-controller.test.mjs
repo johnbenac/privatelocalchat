@@ -54,11 +54,15 @@ test('the one-shot route remains across refusals, another chat and reload until 
   assert.equal(controller.selected(thread).localOnly,true);
   thread = {id:'chat-b'};
   assert.equal(controller.chooseRecipient('receiver').ok,true);
-  assert.equal(createPrivateReportController(options).selected({id:'chat-a'}).localOnly,true);
+  assert.equal(controller.saveDraft('chat-a','Local-only draft'),true);
+  const reloaded = createPrivateReportController(options);
+  assert.equal(reloaded.selected({id:'chat-a'}).localOnly,true);
+  assert.equal(reloaded.draftFor('chat-a'),'Local-only draft');
   thread = {id:'chat-a'};
   assert.equal(controller.chooseRecipient('receiver').ok,true);
   prior.consume();
   assert.equal(controller.selected(thread).localOnly,true,'old acknowledgement cannot clear newer choice');
+  controller.saveDraft(thread.id,'');
   controller.selected(thread).consume();
   assert.equal(controller.selected(thread),null);
   thread = {id:'chat-b'};

@@ -104,7 +104,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.presets.v1` | local storage | `user` | the person's own prompt presets | 1 | v0.8.0 |
 | `plc.privateGguf.v1` | local storage | `setting` | locally verified manifest for the registered private GGUF model | 1 | unreleased |
 | `plc.privateGguf.v2` | local storage | `setting` | verified owner GGUF registration with pinned terms acceptance | 2 | unreleased |
-| `plc.privateReplyChoice.v1` | session storage | `transient` | the local-only recipient and optional feed for the pending send in this tab; contains no credentials | 1 | unreleased |
+| `plc.privateReplyChoice.v1` | session storage | `transient` | the local-only recipient, optional feed and unsent draft for the pending send in this tab; no credentials | 1 | unreleased |
 | `plc.receiverPolicy.v1` | local storage | `setting` | what a receiving individual may be told: personal items, older lines, kinds of recorded line, and the names reports use; the safe default shares nothing personal | 1 | unreleased |
 | `plc.shell.collapsed` | local storage | `plain` | side panel open or closed | 1 | v0.15.0 |
 | `plc.shell.pins.v1` | local storage | `user` | pinned items; may name chats | 1 | v0.15.0 |

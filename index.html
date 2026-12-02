@@ -755,10 +755,10 @@
       const DRAFTS_KEY = 'plc.drafts.v1';
       let drafts = readJson(appLocal, DRAFTS_KEY, {});
       if (!drafts || typeof drafts !== 'object' || Array.isArray(drafts)) drafts = {};
-      let draftTimer = null;
+      let draftTimer = null, tabPrivateReports = null;
       function persistDraftNow(threadId = currentThreadId) {
         window.clearTimeout(draftTimer); draftTimer = null;
-        if (!threadId) return;
+        if (!threadId || tabPrivateReports?.saveDraft(threadId, messageInput.value)) return;
         if (messageInput.value) drafts[threadId] = messageInput.value; else delete drafts[threadId];
         writeJson(appLocal, DRAFTS_KEY, drafts);
       }
@@ -1003,7 +1003,7 @@
           get currentThreadId() { return currentThreadId; }, set currentThreadId(v) { currentThreadId = v; },
           get generationBusy() { return generationBusy; }, get gen() { return gen; }
         },
-        M: () => M, drafts: () => drafts, threadTitleInput, systemPromptInput, messageInput, readJson, writeJson, showToast, THREAD_KEY, ACTIVE_THREAD_KEY, provider, sendBtn, chatNotice, updateModeBadge,
+        M: () => M, drafts: () => drafts, draftFor: id => tabPrivateReports?.draftFor(id) ?? drafts[id], threadTitleInput, systemPromptInput, messageInput, readJson, writeJson, showToast, THREAD_KEY, ACTIVE_THREAD_KEY, provider, sendBtn, chatNotice, updateModeBadge,
         messageForm, closeThreadMenu, persistDraftNow, growComposer, events, closeSidebar, promptDialog, messagesView, renderThreadList: () => renderThreadList()
       });
 
@@ -1033,6 +1033,7 @@
       const privateReports = createPrivateReportController({
         registry: feedRegistry, encounters: encounters.facade, currentThread, session: appSession, newId: () => crypto.randomUUID()
       });
+      tabPrivateReports = privateReports;
       const receiverFeed = createReceiverFeed({ registry: feedRegistry, encounters: encounters.facade,
         openFeed: createRegisteredReportFeed({ registry: feedRegistry, createRegistry, apply, registeredHttpFeed,
           resolveSecret: privateReports.resolveSecret }) });
@@ -1281,8 +1282,16 @@
         // the sharing policy for receiving individuals and a counts-only preview of what one would be told in the open conversation (chat/context/receiver-policy-ui.mjs, in Settings)
         privateReport: {
           read: privateReports.read, participants: privateReports.participants,
-          approve: privateReports.approve, revoke: privateReports.revoke, choose: privateReports.choose,
-          chooseRecipient: privateReports.chooseRecipient, clearSelection: () => privateReports.clearSelection(),
+          approve: privateReports.approve, revoke: privateReports.revoke,
+          choose: (id, receiver) => messageInput.value
+            ? { ok: false, code: 'draft-present' } : privateReports.choose(id, receiver),
+          chooseRecipient: receiver => messageInput.value
+            ? { ok: false, code: 'draft-present' } : privateReports.chooseRecipient(receiver),
+          clearSelection() {
+            const result = privateReports.clearSelection();
+            if (result.ok) persistDraftNow();
+            return result;
+          },
           async registerRecipient(name, { thread: expectedThread } = {}) {
             const { thread } = privateReports.participants();
             const label = typeof name === 'string' ? name.trim() : '';

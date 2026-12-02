@@ -8,6 +8,7 @@
 // A participant is {id, name, kind, individualId}. API methods can be asynchronous.
 
 const failureText = result => {
+  if (result?.code === 'draft-present') return 'Choose a recipient before writing a new draft.';
   switch (result?.code) {
     case 'invalid-feed': return 'Check the feed address, source ID, source audience and participants.';
     case 'invalid-participant': return 'Choose a speaker and recipient who are registered in this conversation.';

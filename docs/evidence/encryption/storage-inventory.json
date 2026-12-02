@@ -249,7 +249,7 @@
       "store": "sessionStorage",
       "class": "transient",
       "owner": "chat/encounters/private-report-controller.mjs",
-      "note": "the local-only recipient and optional feed for the pending send in this tab; contains no credentials",
+      "note": "the local-only recipient, optional feed and unsent draft for the pending send in this tab; no credentials",
       "format": 1,
       "since": "unreleased"
     },

@@ -125,7 +125,9 @@ no credentials and makes no network requests. The caller must select a
 receiver explicitly and verify current grant state before transfer.
 
 In Settings, Data controls, register local receiving individuals, approve a
-report feed for the current conversation, and choose it for the next send.
+report feed for the current conversation, and choose it before writing the next
+message. Unsent drafts for a chosen recipient stay in the browser tab. Explicitly
+clearing the recipient choice returns an unsent draft to ordinary chat routing.
 The composer uses the current on-device model. A completed feed reply enters
 the selected recipient’s durable ledger with its exact source events. The
 shared transcript and ordinary reply events carry no reply text from this

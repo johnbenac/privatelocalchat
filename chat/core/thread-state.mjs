@@ -226,10 +226,10 @@ export function createThreadState(host) {
     const previousId = s.currentThreadId;
     if (previousId && previousId !== id) {
       persistDraftNow(previousId);
-      messageInput.value = host.drafts()[id] || '';
+      messageInput.value = (host.draftFor ? host.draftFor(id) : host.drafts()[id]) || '';
       growComposer();
     } else if (!previousId && !messageInput.value) {
-      messageInput.value = host.drafts()[id] || '';
+      messageInput.value = (host.draftFor ? host.draftFor(id) : host.drafts()[id]) || '';
       growComposer();
     }
     s.currentThreadId = id;

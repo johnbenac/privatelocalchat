@@ -102,6 +102,15 @@ try {
   await page.locator('#sendBtn').click();
   assert(await page.locator('#messageInput').inputValue() === question, 'both API-mode clicks retain the local-only draft');
   assert(app.api.requests.length === 0 && requests.length === 0, 'both refused clicks do not contact a provider or a feed');
+  await page.waitForFunction(text => sessionStorage.getItem('plc.privateReplyChoice.v1')?.includes(text), question);
+  const anotherTab = await app.context.newPage();
+  try {
+    await anotherTab.goto(app.origin);
+    await anotherTab.waitForFunction(() => window.__plcBooted);
+    assert(await anotherTab.locator('#messageInput').inputValue() === '', 'a separate tab cannot restore the local-only draft');
+    assert(app.api.requests.length === 0 && requests.length === 0, 'reopening elsewhere sends nothing');
+  } finally { await anotherTab.close(); }
+
   await page.evaluate(async () => {
     window.localModels.setMode('local');
     await window.localModels.ensureReady();
