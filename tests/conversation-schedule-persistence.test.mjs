@@ -16,7 +16,7 @@ import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createEncounters } from '../chat/encounters/encounters.mjs';
-import { addParticipant, emptyLedger, ensureEncounter, personId } from '../chat/encounters/records.mjs';
+import { addParticipant, emptyLedger, ensureEncounter, personId, tupleDigest } from '../chat/encounters/records.mjs';
 import { createMemoryAdapter } from '../chat/vault/vault-db.mjs';
 import { createVault } from '../chat/vault/vault.mjs';
 import { createAndMigrate, createAppStorage, memoryStorage } from '../chat/vault/vault-store.mjs';
@@ -76,9 +76,9 @@ function assertDurable(ledger, expected) {
 const storedFile = (dir, key) => path.join(dir, encodeURIComponent(key));
 const read = (dir, key) => JSON.parse(fs.readFileSync(storedFile(dir, key), 'utf8'));
 
-function startActor(base, spec, phase) {
+function startActor(base, spec, phase, kind = 'scheduled') {
   const child = spawn(process.execPath, [ACTOR, JSON.stringify({
-    ...base, role: randomUUID(), op: { kind: 'scheduled', spec }, killAt: phase
+    ...base, role: randomUUID(), op: { kind, spec }, killAt: phase
   })], { detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
   const messages = [];
   let stderr = '', exited = false;
@@ -129,7 +129,24 @@ function seed(dir) {
   return transcript;
 }
 
-async function plainRound(cut, survives) {
+function preparedParticipant(name, current = true) {
+  const individualId = 'individual:' + name;
+  return { thread: THREAD, kind: 'agent', name, individualId, current,
+    id: 'p:prepared:' + tupleDigest('plc-prepared', THREAD, individualId) };
+}
+
+function assertParticipantDurability(ledger, expected) {
+  const participants = Object.values(ledger.participants).filter(item => item.id.startsWith('p:prepared:'));
+  assert.equal(participants.length, expected.length);
+  for (const spec of expected) {
+    const found = participants.find(item => item.id === spec.id);
+    assert.equal(found?.individualId, spec.individualId);
+    assert.equal(found.name, spec.name);
+    assert.equal(found.kind, 'agent');
+  }
+}
+
+async function plainRound(cut, survives, kind = 'scheduled') {
   const root = process.env.PLC_CRASH_SCRATCH_ROOT || os.tmpdir();
   const dir = fs.mkdtempSync(path.join(root, 'plc-t442-queue-'));
   const socket = path.join(dir, 'b.sock');
@@ -146,11 +163,14 @@ async function plainRound(cut, survives) {
     }, 1);
     const base = { dir, socket, storage: 'atomic', locks: 'broker' };
     const run = randomUUID();
-    const victimSpec = scheduled(run, 1, PARTICIPANTS[0]);
-    const second = scheduled(run, 2, PARTICIPANTS[0]);
-    const third = scheduled(run, 3, PARTICIPANTS[1], 'length');
-    const victim = startActor(base, victimSpec, cut);
-    const writers = [second, second, third].map(spec => startActor(base, spec));
+    const registration = kind === 'prepared-participant';
+    const victimSpec = registration ? preparedParticipant('victim') : scheduled(run, 1, PARTICIPANTS[0]);
+    const second = registration ? preparedParticipant('second') : scheduled(run, 2, PARTICIPANTS[0]);
+    const third = registration ? preparedParticipant('third') : scheduled(run, 3, PARTICIPANTS[1], 'length');
+    const stale = registration ? [preparedParticipant('stale', false)] : [];
+    const assertState = registration ? assertParticipantDurability : assertDurable;
+    const victim = startActor(base, victimSpec, cut, kind);
+    const writers = [second, second, third, ...stale].map(spec => startActor(base, spec, undefined, kind));
     actors.push(victim, ...writers);
     await waitForActors(actors, 'ready');
     victim.go();
@@ -166,16 +186,20 @@ async function plainRound(cut, survives) {
     assert.deepEqual(await victim.exit, { code: null, signal: 'SIGKILL' });
     assert.equal(victim.find('result'), undefined);
     await waitForActors(writers, 'result');
-    for (const actor of writers) ok(actor.find('result'));
+    for (const actor of writers.slice(0, 3)) ok(actor.find('result'));
+    if (registration) {
+      assert.equal(writers[3].find('result').ok, false);
+      assert.equal(writers[3].find('result').code, 'authority');
+    }
     assert.equal(writers.filter(actor => actor.find('result').duplicate).length, 1);
     await waitFor(() => writers.every(actor => actor.exited), 'survivors did not finish');
     for (const actor of writers) assert.deepEqual(await actor.exit, { code: 0, signal: null });
     assert.ok(broker.events.some(event => event.kind === 'free' && event.pid === victim.pid && event.cause === 'disconnect'));
     assert.equal(read(dir, 'coord.json').state, 'stable');
     assert.equal(fs.readFileSync(storedFile(dir, CHAT), 'utf8'), transcript);
-    assertDurable(read(dir, LEDGER), survives ? [victimSpec, second, third] : [second, third]);
+    assertState(read(dir, LEDGER), survives ? [victimSpec, second, third] : [second, third]);
 
-    const retry = startActor(base, victimSpec);
+    const retry = startActor(base, victimSpec, undefined, kind);
     actors.push(retry);
     await waitForActors([retry], 'ready');
     retry.go();
@@ -185,7 +209,7 @@ async function plainRound(cut, survives) {
     assert.deepEqual(await retry.exit, { code: 0, signal: null });
     assert.equal(read(dir, 'coord.json').state, 'stable');
     assert.equal(fs.readFileSync(storedFile(dir, CHAT), 'utf8'), transcript);
-    assertDurable(read(dir, LEDGER), [victimSpec, second, third]);
+    assertState(read(dir, LEDGER), [victimSpec, second, third]);
     assert.ok(reads > 0);
     assert.equal(torn, 0);
   } finally {
@@ -200,6 +224,9 @@ async function plainRound(cut, survives) {
 for (const [cut, survives] of [['tmp:' + LEDGER, false], ['renamed:' + LEDGER, true]]) {
   test(`plain scheduled receipts survive 20 four-process races with SIGKILL at ${cut}`, { timeout: 180000 }, async () => {
     for (let round = 0; round < REPEATS; round++) await plainRound(cut, survives);
+  });
+  test(`plain prepared registrations survive 20 five-process races with SIGKILL at ${cut}`, { timeout: 180000 }, async () => {
+    for (let round = 0; round < REPEATS; round++) await plainRound(cut, survives, 'prepared-participant');
   });
 }
 
@@ -228,6 +255,16 @@ async function vaultRound() {
   for (const participant of PARTICIPANTS) ok(await seedActor.encounters.facade.registerParticipant({ thread: THREAD, ...participant }));
   const transcript = JSON.stringify((await session.readChatProjection()).threads);
   const actors = await Promise.all(Array.from({ length: 4 }, open));
+  const alice = preparedParticipant('first');
+  const bob = preparedParticipant('second');
+  const stale = preparedParticipant('stale', false);
+  const registrations = await Promise.all(actors.map(({ encounters }, index) => {
+    const spec = [alice, alice, bob, stale][index];
+    return encounters.facade.registerParticipant(spec, { guard: () => spec.current });
+  }));
+  registrations.slice(0, 3).forEach(ok);
+  assert.equal(registrations.filter(result => result.existing).length, 1);
+  assert.equal(registrations[3].code, 'authority');
   const run = randomUUID();
   const first = scheduled(run, 1, PARTICIPANTS[0]);
   const second = scheduled(run, 2, PARTICIPANTS[1], 'length');
@@ -246,11 +283,12 @@ async function vaultRound() {
     assert.ok(ledger);
     assert.equal(JSON.stringify(projection.threads), transcript);
     assertDurable(ledger.value, [first, second]);
+    assertParticipantDurability(ledger.value, [alice, bob]);
   } finally {
     reopened.lock();
   }
 }
 
-test('vault scheduled receipts are scoped, attributed and deduplicated after 20 four-actor cold replays', { timeout: 60000 }, async () => {
+test('vault registrations and receipts remain scoped and deduplicated after 20 four-actor cold replays', { timeout: 60000 }, async () => {
   for (let round = 0; round < REPEATS; round++) await vaultRound();
 });

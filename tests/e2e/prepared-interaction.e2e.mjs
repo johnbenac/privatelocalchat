@@ -59,6 +59,23 @@ async function begin({ character = 'Bex', choice = 'play' } = {}) {
   await button('Begin interaction').click();
 }
 
+async function sendOrdinary(prompt) {
+  await page.locator('#messageInput').fill(prompt);
+  await page.locator('#sendBtn').click();
+  await page.locator('#stopGeneration').waitFor({ state: 'visible' });
+  await page.locator('#stopGeneration').waitFor({ state: 'hidden' });
+}
+const durableReplies = () => page.evaluate(() => window.plcApp.encounters.events({
+  thread: window.plcApp.currentThreadId()
+}).filter(event => event.occ.source === 'plc:conversation-queue'));
+async function waitForRequest(before) {
+  const until = Date.now() + 10000;
+  while ((await requests()).length === before && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 25));
+  const received = await requests();
+  assert(received.length === before + 1, 'one selected provider request: ' + await status.innerText());
+  return received.at(-1);
+}
+
 async function chooseDoors() {
   await field('Input').selectOption('input:begin');
   await field('Variant').selectOption('variant:doors');
@@ -99,20 +116,56 @@ try {
   await close();
   console.log('PASS admitted Bex, missing required and optional resources, ordering, single turn, and reload');
 
-  await page.locator('#messageInput').fill('slow reply for cancellation');
-  await page.locator('#sendBtn').click();
-  await page.locator('#stopGeneration').waitFor({ state: 'visible' });
-  await page.waitForFunction(() => !document.querySelector('#messageInput').disabled && !document.querySelector('#stopGeneration')?.offsetHeight);
-  const before = (await requests()).length;
+  await sendOrdinary('Which door would you open?');
+  let before = (await requests()).length;
+  await begin({ character: 1 });
+  await chooseDoors();
+  await field('Input').selectOption('input:answer');
+  await button('Request model reply').click();
+  const call = await waitForRequest(before);
+  assert(call.body.model === 'fake-model' && !call.headers.authorization, 'the selected account-free binding reaches the provider');
+  assert(JSON.stringify(call.body.messages).includes('Which door would you open?'), 'the latest authorized prompt is sent');
+  await status.getByText('Model reply completed.').waitFor();
+  const persisted = await durableReplies();
+  assert(persisted.length === 1 && persisted[0].speaker.startsWith('p:prepared:')
+    && persisted[0].audience.participants.length === 2 && !persisted[0].inTranscript, 'one scoped, ledger-only character reply');
+  await close();
+
+  await sendOrdinary('slow reply for cancellation');
+  before = (await requests()).length;
   await begin({ character: 1, choice: 'pass' });
   await button('Request model reply').click();
-  await button('Interrupt model reply').waitFor();
-  const until = Date.now() + 10000;
-  while ((await requests()).length === before && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 25));
-  assert((await requests()).length === before + 1, 'explicit generative exit reaches the selected loopback model ' + await status.innerText() + ' errors ' + app.errors.join(', '));
+  await waitForRequest(before);
   await button('Interrupt model reply').click();
   await status.getByText(/could not be confirmed|interrupted/).waitFor();
   await close();
+  assert((await durableReplies()).length === 1, 'interruption does not save a reply');
+
+  before = (await requests()).length;
+  await begin({ character: 1, choice: 'pass' });
+  await button('Request model reply').click();
+  await waitForRequest(before);
+  await close();
+  await page.locator('#stopGeneration').waitFor({ state: 'hidden' });
+  await begin({ character: 1, choice: 'pass' });
+  assert(await dialog.getByText(/word0|Model reply completed/).count() === 0, 'closed run has no output in the new dialog');
+  assert((await durableReplies()).length === 1, 'closed run cannot persist a stale result');
+  await close();
   assert(app.errors.length === 0, app.errors.join('\n'));
-  console.log('PASS selected loopback provider and interruption');
+  console.log('PASS selected loopback provider, interruption, and stale completion');
+
+  await page.click('button[aria-label="Temporary chat"], button[title="Temporary chat"]');
+  await page.waitForFunction(() => document.body.classList.contains('view-temp'));
+  await page.getByRole('button', { name: 'Prepared interaction', exact: true }).click();
+  await status.getByText('Save a character with a prepared profile first.').waitFor();
+  await close();
+  await save(bundle);
+  await begin();
+  await chooseDoors();
+  await dialog.getByText('Model replies from this profile need a saved conversation.').waitFor();
+  await close();
+  await page.click('button[aria-label="Leave temporary chat"], button[title="Leave temporary chat"]');
+  await page.waitForFunction(() => !document.body.classList.contains('view-temp'));
+  assert((await durableReplies()).length === 1, 'temporary interaction did not write a reply to the saved encounter');
+  console.log('PASS temporary admissions and prepared turns remain session-local');
 } finally { await app.close(); }

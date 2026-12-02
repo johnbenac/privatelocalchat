@@ -28,7 +28,10 @@ already selected local model or configured provider. It uses the receiver-scoped
 composer and the bound scheduled sender, including its ledger-only output and
 audience restrictions. If the latest message cannot be shared with the character,
 the model is never called. The chat and record versions are checked during the
-asynchronous dispatch and before recording the reply. A remote interruption can
+asynchronous dispatch and before recording the reply. Cross-tab character changes
+are fenced against the latest record version visible to the sending tab. Storage
+notifications signal observed changes, and character storage and encounter writes
+use separate coordination scopes. A remote interruption can
 leave the provider outcome uncertain. Model exits require a saved conversation.
 
 Closing, switching chats, locking the vault and reloading all end the in-memory

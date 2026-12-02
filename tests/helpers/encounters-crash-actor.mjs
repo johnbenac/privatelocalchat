@@ -100,6 +100,11 @@ async function operate() {
     if (!p.ok) return { ok: false, code: p.code };
     const r = await enc.facade.receive({ thread: 't1', speaker: op.participant, expression: 'external', modality: 'text', text: op.text, occurrence: { source: 'surface:test', id: op.id }, transcript: true });
     return { ok: r.ok, code: r.code ?? null, status: 'received' };
+  } else if (op.kind === 'prepared-participant') {
+    const { ok, code, existing } = await enc.facade.registerParticipant(op.spec, {
+      guard: () => op.spec.current !== false
+    });
+    return { ok, code, duplicate: existing };
   } else if (op.kind === 'scheduled') {
     const received = await enc.facade.receive(op.spec);
     const { ok, code, duplicate } = received;

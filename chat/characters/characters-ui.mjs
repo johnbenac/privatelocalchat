@@ -494,8 +494,8 @@ export function createCharactersUi(host) {
     list: () => currentStore().store.list(),
     open: (individualId) => currentStore().store.open(individualId),
     version: (individualId) => {
-      const found = currentStore().store.get(individualId);
-      return found.ok ? found.record.recordVersion : null;
+      const listed = currentStore().store.list();
+      return listed.ok ? listed.records.find(record => record.individualId === individualId)?.recordVersion ?? null : null;
     }
   };
   return { chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, preparedCharacters, get temporaryStore() { return temp?.store || null; } };

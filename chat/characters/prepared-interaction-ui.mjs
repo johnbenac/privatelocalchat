@@ -15,15 +15,19 @@ export function createPreparedInteractionUi({ el, openAppDialog, events, current
     const body = el('div');
     const output = el('div');
     output.setAttribute('aria-live', 'polite');
+    const mediaOutput = el('div');
     const status = el('p');
     status.setAttribute('role', 'status');
-    root.append(body, output, status);
+    root.append(body, output, mediaOutput, status);
     const dialog = openAppDialog({ title: 'Prepared interaction', content: root });
     active = dialog;
     let pending, checkVersion;
     const mediaCleanups = new Set();
     function stopMedia() {
-      for (const cleanup of mediaCleanups) cleanup();
+      for (const cleanup of mediaCleanups) {
+        try { cleanup(); } catch { /* Continue releasing the other controls. */ }
+      }
+      mediaOutput.replaceChildren();
       mediaCleanups.clear();
     }
     const onStorage = () => {
@@ -119,7 +123,7 @@ export function createPreparedInteractionUi({ el, openAppDialog, events, current
               else if (!offerMedia) output.append(el('p', null, 'Prepared audio is unavailable.'));
               const currentMedia = () => valid() && run.view().turn === view.turn + 1;
               for (const intent of result.media) {
-                const cleanup = offerMedia?.(intent, output, currentMedia);
+                const cleanup = offerMedia?.(intent, mediaOutput, currentMedia);
                 if (typeof cleanup === 'function') mediaCleanups.add(cleanup);
               }
               showTurn();
