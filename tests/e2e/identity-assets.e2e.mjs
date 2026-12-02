@@ -97,6 +97,46 @@ try {
   }
   assert.deepEqual(remote, [], 'opening the return shell does not contact an issuer');
   console.log('PASS the configured return shell is no-store and its URL never appears in asset referrers');
+
+  const saved = await callback.evaluate(async ({ modules, signed }) => {
+    const [{ receiveIdentityReturn }, { createIdentityLinkStore }, { app, appLocal }] = await Promise.all([
+      import(modules + 'chat/connections/identity-return.mjs'),
+      import(modules + 'chat/connections/link-store.mjs'),
+      import(modules + 'chat/vault/vault-store.mjs')
+    ]);
+    const [provider] = window.SITE_CONFIG.identityProviders;
+    const url = new URL('/connect/return', location.origin);
+    url.search = new URLSearchParams({ code: 'c'.repeat(43), state: 's'.repeat(43), iss: provider.issuer });
+    const links = createIdentityLinkStore({ storage: appLocal, vault: app, now: () => signed.now });
+    const received = await receiveIdentityReturn({
+      url, providers: [provider], now: () => signed.now,
+      finishHandoff: async () => {
+        history.replaceState(null, '', url.pathname);
+        return signed.handoff;
+      },
+      clearReturn: () => history.replaceState(null, '', url.pathname),
+      fetchDocument: async address => new Response(
+        address.endsWith('/identity/keys') ? signed.keySet : signed.discovery
+      )
+    });
+    if (!received.ok) return received;
+    return {
+      before: await links.read(),
+      write: await received.save(links),
+      after: await links.read(),
+      second: await received.save(links)
+    };
+  }, {
+    modules: origin + '/releases/' + commit + '/',
+    signed: { now, keySet: JSON.stringify(keySet), discovery: JSON.stringify(signDiscovery(keySet)), handoff: signHandoff() }
+  });
+  assert.deepEqual(saved.before, { ok: true, links: [] });
+  assert.equal(saved.write.status, 'linked');
+  assert.deepEqual(saved.after, { ok: true, links: [saved.write.link] });
+  assert.equal(saved.write.link.subject, 'fixture-subject');
+  assert.deepEqual(saved.second, { ok: false, code: 'no-pending-link' });
+  assert.deepEqual(remote, [], 'the injected exchange and trust-document transport made no remote requests');
+  console.log('PASS synthetic return saves one verified link through the real browser store');
 } finally {
   if (browser) await browser.close();
   if (server) await new Promise(resolve => server.close(resolve));

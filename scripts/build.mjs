@@ -46,7 +46,7 @@ const readJson=async(file,what)=>{try{return JSON.parse(await readFile(file,'utf
 const appConfigData=buildAppConfig(await readJson(path.resolve(root,'app-config.json'),'app-config.json'),overridePath&&existsSync(overridePath)?await readJson(overridePath,'The operator configuration'):null);
 await rm(out,{recursive:true,force:true});await mkdir(out,{recursive:true});
 const identityConfigured = Boolean(appSiteConfig.identityProviders?.length);
-const identityFlowFiles = new Set(['identity-flow.mjs', 'identity-origins.mjs']
+const identityFlowFiles = new Set(['identity-flow.mjs', 'identity-origins.mjs', 'identity-return.mjs']
   .map(file => path.join('chat', 'connections', file)));
 const copies = ['index.html', 'local-models.js', 'local-models.css', 'conversation-messages.mjs', 'chat', 'runtime', 'brand'];
 for (const source of copies) {
