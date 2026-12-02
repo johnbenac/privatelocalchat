@@ -3,41 +3,59 @@
 // (refusal), the body gone (unavailable), the host gone (unreachable, nothing written in her place), and the host started again on the same address and store (reconnect: nothing
 // shown twice, the old message still known, a new message delivered).
 //
-//   node scripts/mind-real-host-check.mjs --sonalon <checkout> [--carrier <dir>] [--report <file>]
+//   node scripts/mind-real-host-check.mjs --sonalon <checkout> [--sonalon-commit <sha>] [--case baseline|F03|F08] [--carrier <dir>] [--report <file>]
 //
 // WHAT IT IS: a CHECKED SOURCE of Sonalon (a checkout of its repository at the commit the report names), a scripted provider (no model, no network), the carrier of the platform
-// repository loaded by path. WHAT IT IS NOT: the published adapter (T440 is not started), a real model, a second computer, https, a phone, or a relay. The report says so in its own
-// header and records the commits and hashes, so a reader can tell the checked source from a published revision. Exit 0 only when every scenario passed.
+// repository loaded by path. The report identifies the checked source and fixture by commit and hash. The published T440 adapter and cross-device paths need separate qualification.
+// Exit 0 only when every check in the selected scenario passed.
 // The checkout needs its own node_modules at contracts/fabric (ajv) and the carrier needs `ws` next to it (SONALON_CARRIER_DIR, default as Sonalon's carrier-load.mjs).
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseRecords } from '../chat/channel/http-transport.mjs';
 import { createInterface } from 'node:readline';
 import { randomUUID, createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launch } from '../tests/e2e/harness.mjs';
 
 const arg = (name, fallback = null) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : fallback; };
-const repo = path.resolve(arg('sonalon', '/var/lib/cosmoshot/stt-exec/t952/sonalon'));
-const carrierDir = arg('carrier', process.env.SONALON_CARRIER_DIR || '');
+const checkout = arg('sonalon');
+if (!checkout) throw new Error('Pass --sonalon <checkout> for the exact Sonalon source to check');
+const repo = path.resolve(checkout);
+const carrierDir = path.resolve(arg('carrier', process.env.SONALON_CARRIER_DIR || '/cosmoshot/platform/contracts/carrier/0.1.0-draft.1'));
 const reportPath = arg('report', null);
 const OFFSET = Number(process.env.E2E_PORT_OFFSET || 0);   // the browser harness moves its server by this
 const PORT = 18462 + OFFSET, CARRIER_PORT = 18463 + OFFSET, MSG_PORT = 18464 + OFFSET;
 const origin = `http://127.0.0.1:${PORT}`;
-const dir = mkdtempSync(path.join(tmpdir(), 'mind-real-host-'));
-const fixture = { resident: 'individual:room-1-resident', encounter: 'enc:plc:real-1', admitted: ['p:plc:tester-1'], limit: 2000 };
-const url = (p) => 'file://' + path.join(repo, p);
-const git = (cwd, ...a) => { try { return execFileSync('git', ['-C', cwd, ...a], { encoding: 'utf8' }).trim(); } catch { return null; } };
+const scenario = arg('case', 'baseline');
+const contractFiles = { F03: 'F03-uncertain-then-resolved.json', F08: 'F08-reply.json' };
+if (scenario !== 'baseline' && !Object.hasOwn(contractFiles, scenario)) throw new Error('Unknown scenario: ' + scenario);
+const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, ...a], { encoding: 'utf8' }).trim();
+const sonalonCommit = git(repo, 'rev-parse', 'HEAD');
+const expectedCommit = arg('sonalon-commit');
+if (expectedCommit && sonalonCommit !== expectedCommit) throw new Error('Sonalon checkout is at ' + sonalonCommit + ', expected ' + expectedCommit);
+if (git(repo, 'status', '--porcelain', '--untracked-files=no')) throw new Error('Sonalon checkout has modified tracked files');
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+const contractPath = scenario === 'baseline' ? null : path.join(repo, 'docs/contracts/message-handoff/fixtures', contractFiles[scenario]);
+const contract = contractPath ? JSON.parse(readFileSync(contractPath, 'utf8')) : null;
+const messages = contract?.steps.filter((step) => step.message?.kind === 'message').map((step) => step.message) ?? [];
+const reports = contract?.steps.filter((step) => step.host?.kind === 'speech-report').map((step) => step.host) ?? [];
+const fixture = contract ? {
+  ...contract.initial, encounter: messages[0].encounter, reports,
+  draft: contract.steps.find((step) => step.host?.kind === 'composing')?.host.text,
+} : { resident: 'individual:room-1-resident', encounter: 'enc:plc:real-1', admitted: ['p:plc:tester-1'], limit: 2000 };
 const runConfigSource = path.join(repo, 'tests/support/host-node-run-config.mjs');
-let cfg = readFileSync(runConfigSource, 'utf8')
-  .replace('"../../fabric/tests/integration/rig.mjs"', JSON.stringify(url('fabric/tests/integration/rig.mjs')))
-  .replace('"./test-scenes.mjs"', JSON.stringify(url('tests/support/test-scenes.mjs')))
-  .replace('"../../fabric/mind/provider/mock.mjs"', JSON.stringify(url('fabric/mind/provider/mock.mjs')))
-  .replace('"../../fabric/mind/provider/openai-compatible.mjs"', JSON.stringify(url('fabric/mind/provider/openai-compatible.mjs')))
-  .replace('origin: "https://plc.example"', 'origin: ' + JSON.stringify(origin) + ', port: ' + MSG_PORT);
-const cfgPath = path.join(dir, 'run-config.mjs'); writeFileSync(cfgPath, cfg);
+const dir = mkdtempSync(path.join(tmpdir(), 'mind-real-host-'));
+const cfgPath = path.join(dir, 'run-config.mjs');
+// Keep the restart check on one endpoint port while using Sonalon's checked-in fixture configuration.
+writeFileSync(cfgPath, `import config from ${JSON.stringify(pathToFileURL(runConfigSource).href)};
+export default async function () {
+  const cfg = await config();
+  return { ...cfg, messageEndpoint: { ...cfg.messageEndpoint, port: ${MSG_PORT} } };
+}
+`);
 
 const results = [], notes = [];
 const note = (m) => { notes.push(m); console.log(m); };
@@ -56,22 +74,29 @@ function launchChild(file, args, env) {
 }
 const token = randomUUID();
 async function startHost() {
-  const h = launchChild('fabric/host-node/main.mjs', [cfgPath], { CONTROL: path.join(dir, 'ctl.sock'), MODEL: 'script', PORT: String(CARRIER_PORT), TOKEN: token, MESSAGE_FIXTURE: JSON.stringify(fixture) });
+  const h = launchChild('fabric/host-node/main.mjs', [cfgPath], { CONTROL: path.join(dir, 'ctl.sock'), MODEL: 'script', PORT: String(CARRIER_PORT), TOKEN: token, MESSAGE_FIXTURE: JSON.stringify(fixture), MESSAGE_ORIGIN: origin });
   const ready = await h.wait('ready');
   return { h, ready };
 }
 async function startBody(ready) {
-  const b = launchChild('tests/support/host-node-body-process.mjs', [], { TOKEN: token, URL: 'ws://127.0.0.1:' + ready.port + '/', ISSUER_KEY: ready.lookup.key, SPEECH_REPORTS: '[]' });
+  const b = launchChild('tests/support/host-node-body-process.mjs', [], { TOKEN: token, URL: 'ws://127.0.0.1:' + ready.port + '/', ISSUER_KEY: ready.issuerKey, SPEECH_REPORTS: JSON.stringify(reports) });
   return b;
 }
 const stop = async (c, signal = 'SIGKILL') => { if (c.child.exitCode === null) { c.child.kill(signal); await new Promise((r) => c.child.once('exit', r)); } };
 
 const header = {
-  what: 'the PLC conversation screen against a CHECKED SOURCE of the Sonalon host (real host and body processes, scripted provider, loopback, no network): NOT the published adapter (T440 not started), not a real model, not a second computer',
-  plc: { commit: git(path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), 'rev-parse', 'HEAD') },
-  sonalon: { path: repo, commit: arg('sonalon-commit', git(repo, 'rev-parse', 'HEAD')), runConfigSha256: sha(runConfigSource), messageEndpointSha256: sha(path.join(repo, 'fabric/host-node/message-endpoint.mjs')) },
-  carrier: { dir: carrierDir || '(default)' },
+  what: 'the PLC conversation screen against the pinned Sonalon source (real host and body processes, scripted provider and loopback HTTP). Published T440 adapter, real-model and cross-device qualification are separate',
+  plc: { commit: git(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'rev-parse', 'HEAD'),
+    runnerSha256: sha(fileURLToPath(import.meta.url)),
+  },
+  scenario,
+  sonalon: { path: repo, commit: sonalonCommit, runConfigSha256: sha(runConfigSource),
+    messageEndpointSha256: sha(path.join(repo, 'fabric/host-node/message-endpoint.mjs')),
+    ...(contractPath ? { contractFixtureSha256: sha(contractPath) } : {}),
+  },
+  carrier: { dir: carrierDir, files: Object.fromEntries(['carrier.mjs', 'client.mjs', 'server.mjs'].map((file) => [file, sha(path.join(carrierDir, file))])) },
   node: process.version,
+  browserEngine: process.env.PLC_E2E_ENGINE || 'chromium',
 };
 note('SOURCE: ' + JSON.stringify(header));
 
@@ -85,33 +110,7 @@ async function postRaw(bodyText) {
   const r = await fetch(endpointUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: bodyText });
   return (await r.text()).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
 }
-let failedHard = null;
-try {
-  host = await startHost();
-  endpointUrl = host.ready.messageEndpoint;
-  note('host ready: ' + new URL(endpointUrl).origin + new URL(endpointUrl).pathname);
-  body = await startBody(host.ready);
-  await host.h.wait('started');
-  t = await launch({ port: PORT - OFFSET });
-  const { page } = t;
-  const posts = [];
-  page.on('request', (r) => { if (r.url() === endpointUrl && r.method() === 'POST') posts.push(r.postData() || ''); });
-
-  // ---- set up and open the conversation as a person does -------------------------------------------------------------------------------------------------------------------------
-  await page.click('#shellPlus');
-  await page.locator('.shell-pop-row', { hasText: 'Talk with a mind on this computer' }).click();
-  const endpoint = new URL(endpointUrl);
-  const setup = { name: 'Real host', address: endpoint.origin, resident: fixture.resident, encounter: fixture.encounter, participant: fixture.admitted[0], timeoutSeconds: 8 };
-  for (const [k, v] of Object.entries(setup)) await page.fill('#mind-setup-' + k, String(v));
-  await page.click('.app-dialog button:has-text("Check")');
-  await page.waitForFunction(() => /answered|No answer|not running|does not know|refused|not a web/.test((document.getElementById('mindCheckResult')?.textContent || '') + (document.getElementById('mindCheckAlert')?.textContent || '')), null, { timeout: 25000 });
-  const checkSaid = await page.evaluate(() => (document.getElementById('mindCheckResult')?.textContent || '') + (document.getElementById('mindCheckAlert')?.textContent || ''));
-  check('Check: the real host answered', /answered/.test(checkSaid), checkSaid.trim().slice(0, 120));
-  await page.click('.app-dialog button:has-text("Open the conversation")');
-  await page.waitForSelector('#mindScreen:not([hidden])');
-  await waitStatus(page, /^Connected to /);
-  check('available: connected, composer on', !(await page.locator('#mindInput').isDisabled()), await statusText(page));
-
+async function checkBaseline(page, posts) {
   // ---- a message: five receipts, her word once ------------------------------------------------------------------------------------------------------------------------------------
   await page.fill('#mindInput', 'Hello, can you hear me?'); await page.click('#mindSend');
   await page.waitForFunction(() => document.querySelectorAll('#mindLog .mind-msg.person .mind-meter i[data-on="1"]').length === 5, null, { timeout: 40000 }).catch(() => {});
@@ -150,12 +149,22 @@ try {
   check('body gone: nothing was written in her place', afterGone === before, before + ' -> ' + afterGone);
 
   // ---- the host goes away: no answer at all ---------------------------------------------------------------------------------------------------------------------------------------------
+  const errorsBeforeOutage = t.errors.length;
   await stop(host.h);
   await page.click('#mindStatus button:has-text("Try again")').catch(() => {});
   await page.waitForFunction(() => /^No answer from the host at /.test([...document.querySelectorAll('#mindStatus .mind-live-text')].map((n) => n.textContent).join('')), null, { timeout: 70000 }).catch(() => {});
   const noAnswer = await statusText(page);
   check('host gone: "No answer from the host", never "failed"', /^No answer from the host at /.test(noAnswer) && !/failed/i.test(noAnswer), noAnswer.slice(0, 140));
   check('host gone: the composer stays off and no word of hers appears', await page.locator('#mindInput').isDisabled() && (await threadMind(page)).messages.length === before);
+  if (header.browserEngine === 'webkit') {
+    const endpointWithoutScheme = endpointUrl.replace(/^http:\/\//, '');
+    const expectedOutageErrors = new Set([
+      'Could not connect to 127.0.0.1: Connection refused',
+      `/${endpointWithoutScheme} due to access control checks.`
+    ]);
+    const unexpected = t.errors.slice(errorsBeforeOutage).filter(error => !expectedOutageErrors.has(error));
+    t.errors.splice(errorsBeforeOutage, Infinity, ...unexpected);
+  }
 
   // ---- reconnect: the host started again on the same address and store -------------------------------------------------------------------------------------------------------------
   host = await startHost();
@@ -191,13 +200,141 @@ try {
   const refusedStatus = await statusText(page);
   check('not admitted: the host refuses an unknown participant and the screen says so', /does not know this participant id/.test(refusedStatus), refusedStatus.slice(0, 140));
   check('not admitted: composer off, the message marked refused, nothing said in her place', await page.locator('#mindInput').isDisabled() && await page.locator('#mindLog .mind-msg.person[data-marker="refused"]').count() >= 1);
-  // TODO (T1650, needs Sonalon; NOT done, nothing below is claimed): two cases cannot be run against the REAL host process yet.
-  //   (1) an INTERRUPTED reply: Sonalon must supply a scripted provider/body setup that makes the real host produce an utterance reported with status "interrupted" (the contract fixture F08 has it as data;
-  //       no real-host fixture exists: Sonalon card T440, not started). Then check that the screen shows the delivered words exactly, marks the reply interrupted and stores the ending.
-  //   (2) an answer DROPPED AFTER ACCEPTING: Sonalon must supply a test double outside the product (the host takes an injected adapterFactory and carrier: a wrapper that accepts the message and closes the link
-  //       before the reply). Then check that the message is shown as unknown, Check status finds it known, and Send again repeats the SAME id once with her answer shown once.
-  //   Until then both are covered only by the SCRIPTED fake host (tests/e2e/mind-conversation.e2e.mjs, tests/mind-reply-ending.test.mjs).
-  check('no page errors during the run', t.errors.length === 0, t.errors.join(' | ').slice(0, 300));
+}
+
+async function sendWords(page, words) {
+  await page.fill('#mindInput', words);
+  await page.click('#mindSend');
+}
+
+async function checkUncertain(page) {
+  let canCheck = false;
+  await page.exposeFunction('releaseF03Status', () => { canCheck = true; });
+  const hasDelivery = (records, id) => ['accepted', 'delivered'].every((state) => records.some((record) =>
+    record.kind === 'receipt' && record.messageId === id && record.state === state));
+
+  for (const [index, { words }] of messages.entries()) {
+    const recorded = index === 0;
+    const attempts = [];
+    let droppedReceipts = [];
+    let hiddenId = null;
+    canCheck = false;
+
+    // Lose one original POST response after delivery, and discard the other POST before delivery.
+    // Hold automatic status answers until the screen exposes Check status.
+    const loseResponse = async (route) => {
+      const request = route.request();
+      const frame = request.method() === 'POST' ? request.postDataJSON() : null;
+      if (frame?.kind === 'message' && frame.words === words) {
+        attempts.push(frame);
+        if (attempts.length === 1) {
+          hiddenId = frame.id;
+          if (recorded) droppedReceipts = parseRecords(await (await route.fetch()).text());
+          return route.abort();
+        }
+      }
+      if (frame?.kind === 'status-query' && frame.messageId === hiddenId && !canCheck) return route.abort();
+      return route.continue();
+    };
+    await page.route(endpointUrl, loseResponse);
+    try {
+      await sendWords(page, words);
+      const row = page.locator('#mindLog .mind-msg.person').filter({ hasText: words });
+      const action = row.getByRole('button', { name: 'Check status' });
+      await action.waitFor();
+      if (recorded) check('F03: the host accepted and delivered before its answer was dropped',
+        hasDelivery(droppedReceipts, hiddenId), hiddenId);
+      check('F03: PLC shows an unknown outcome for the ' + (recorded ? 'recorded' : 'unrecorded') + ' message',
+        await row.getAttribute('data-marker') === 'unknown');
+
+      // Release the loss at the visible click so automatic queries cannot settle it beforehand.
+      await action.evaluate((button) => button.addEventListener('click', () => window.releaseF03Status(), { capture: true, once: true }));
+      const response = page.waitForResponse((reply) => {
+        if (reply.url() !== endpointUrl || reply.request().method() !== 'POST') return false;
+        const request = reply.request().postDataJSON();
+        return request.kind === 'status-query' && request.messageId === hiddenId;
+      });
+      await action.click();
+      const records = parseRecords(await (await response).text());
+      const outcome = records.find((record) => record.kind === 'status' && record.messageId === hiddenId);
+      check('F03: Check status retrieved the real host’s ' + (recorded ? 'original accepted and delivered states' : 'unrecorded status'),
+        outcome?.known === recorded && (recorded
+          ? ['accepted', 'delivered'].every((state) => outcome.states.includes(state))
+          : outcome.states.length === 0), hiddenId);
+      if (!recorded) await row.getByRole('button', { name: 'Send again' }).click();
+      await row.locator('.mind-meter i[data-on="1"]').nth(1).waitFor({ state: 'attached' });
+      check('F03: ' + (recorded ? 'one accepted send and one local record' : 'resend uses the unchanged frame and creates one local record'),
+        attempts.length === (recorded ? 1 : 2) && (recorded || JSON.stringify(attempts[0]) === JSON.stringify(attempts[1])) &&
+        (await threadMind(page)).messages.filter((message) => message.id === hiddenId).length === 1, 'send attempts: ' + attempts.length);
+    } finally {
+      await page.unroute(endpointUrl, loseResponse);
+    }
+  }
+}
+
+async function checkInterruption(page) {
+  const completed = reports.find((report) => report.status === 'completed');
+  const interrupted = reports.find((report) => report.status === 'interrupted');
+  await sendWords(page, messages[0].words);
+  const reply = (words) => page.locator('#mindLog .mind-msg.mind').filter({ hasText: words });
+  const completeRow = reply(completed.delivered);
+  await completeRow.waitFor();
+  check('F08: the first reply was delivered whole without an interruption mark',
+    await completeRow.locator('.mind-text').innerText() === completed.delivered &&
+    await completeRow.getAttribute('data-marker') !== 'interrupted');
+  await sendWords(page, messages[1].words);
+  const row = reply(interrupted.delivered);
+  await row.waitFor();
+  check('F08: the real host’s interrupted reply is shown once with exactly its delivered words',
+    await row.count() === 1 && await row.getAttribute('data-marker') === 'interrupted' &&
+    await row.locator('.mind-text').innerText() === interrupted.delivered &&
+    /was interrupted/.test(await row.locator('.mind-marker').innerText()), interrupted.delivered);
+  const matching = (await threadMind(page)).messages.filter((message) => message.role === 'assistant' && message.content === interrupted.delivered);
+  check('F08: the interrupted ending and a single occurrence were stored',
+    matching.length === 1 && matching[0].mind?.status === 'interrupted' && Boolean(matching[0].mind?.occ));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('#mindScreen:not([hidden])').waitFor();
+  await row.waitFor();
+  check('F08: reload keeps the delivered words and the interruption mark once',
+    await row.count() === 1 && await row.getAttribute('data-marker') === 'interrupted' &&
+    await row.locator('.mind-text').innerText() === interrupted.delivered);
+}
+
+let failedHard = null;
+try {
+  host = await startHost();
+  endpointUrl = host.ready.messageEndpoint;
+  note('host ready: ' + new URL(endpointUrl).origin + new URL(endpointUrl).pathname);
+  body = await startBody(host.ready);
+  await host.h.wait('started');
+  t = await launch({ port: PORT - OFFSET });
+  const { page } = t;
+  const posts = [];
+  page.on('request', (r) => { if (r.url() === endpointUrl && r.method() === 'POST') posts.push(r.postData() || ''); });
+
+  // ---- set up and open the conversation as a person does -------------------------------------------------------------------------------------------------------------------------
+  await page.click('#shellPlus');
+  await page.locator('.shell-pop-row', { hasText: 'Talk with a mind on this computer' }).click();
+  const endpoint = new URL(endpointUrl);
+  const setup = { name: 'Real host', address: endpoint.origin, resident: fixture.resident, encounter: fixture.encounter, participant: fixture.admitted[0], timeoutSeconds: 8 };
+  for (const [k, v] of Object.entries(setup)) await page.fill('#mind-setup-' + k, String(v));
+  await page.click('.app-dialog button:has-text("Check")');
+  await page.waitForFunction(() => /answered|No answer|not running|does not know|refused|not a web/.test((document.getElementById('mindCheckResult')?.textContent || '') + (document.getElementById('mindCheckAlert')?.textContent || '')), null, { timeout: 25000 });
+  const checkSaid = await page.evaluate(() => (document.getElementById('mindCheckResult')?.textContent || '') + (document.getElementById('mindCheckAlert')?.textContent || ''));
+  check('Check: the real host answered', /answered/.test(checkSaid), checkSaid.trim().slice(0, 120));
+  await page.click('.app-dialog button:has-text("Open the conversation")');
+  await page.waitForSelector('#mindScreen:not([hidden])');
+  await waitStatus(page, /^Connected to /);
+  check('available: connected, composer on', !(await page.locator('#mindInput').isDisabled()), await statusText(page));
+
+  if (scenario === 'F03') await checkUncertain(page);
+  else if (scenario === 'F08') await checkInterruption(page);
+  else await checkBaseline(page, posts);
+  // Headless WebKit logs an error when it ignores this viewport hint.
+  const pageErrors = header.browserEngine === 'webkit'
+    ? t.errors.filter(error => error !== 'Viewport argument key "interactive-widget" not recognized and ignored.')
+    : t.errors;
+  check('no page errors during the run', pageErrors.length === 0, pageErrors.join(' | ').slice(0, 300));
 } catch (error) { failedHard = error; fail('the run itself', error.message); }
 finally {
   await t?.close().catch(() => {});

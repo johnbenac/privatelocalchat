@@ -46,5 +46,8 @@ the sub-line is "Reached through a relay.", the status "Connected to Ada through
   status first. If you send it again, the host gets the same message, so it can tell it is the same one."): **Check status** asks the host about the id; **Send again** sends the SAME message id and occurrence unchanged, and the
   host answers the original outcome if it had taken it (contract section 7), so her answer is shown once. The sentence promises nothing about delivery.
 * **Evidence and limits**: the unit tests (`tests/mind-reply-ending.test.mjs`) and the browser suite (`node scripts/e2e.mjs mind-conversation`) use a SCRIPTED fake host and the interrupted utterance of Sonalon's contract
-  fixture F08 (delivered "The river is wide and"); **no real host process has produced an interrupted utterance or dropped an answer after accepting yet**: those fixtures are Sonalon's (T440, not started) and
-  `scripts/mind-real-host-check.mjs` carries a marked TODO block saying exactly what is needed.
+  fixture F08 (delivered "The river is wide and"). The paired check in `scripts/mind-real-host-check.mjs` runs F08 with the same scripted speech reports through the pinned Sonalon host and body
+  processes, then checks the delivered words, interruption mark and stored occurrence in PLC through a reload. The F03 run lets the real host accept and deliver a message, drops that response and
+  automatic status answers at the browser transport, then uses the visible **Check status** action to recover the original ID without resending. It also drops a second message before the host sees it, checks that the original ID is unknown to
+  the host, and verifies that **Send again** repeats the unchanged message. The JSON report records the checked source commits, runner and fixture hashes. Published T440 adapter qualification
+  is a separate check.
