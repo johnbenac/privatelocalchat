@@ -15,12 +15,12 @@ export function lockManager() {
     query: async () => ({ held: held.map((h) => ({ name: h.name, mode: h.mode })), pending: [] }),
   };
 }
-export function browser(n, { lag = 8, lagFn } = {}) {
+export function browser(n, { lag = 8, lagFn, schedule = setTimeout } = {}) {
   const views = Array.from({ length: n }, () => new Map()); let seq = 0;
   const mk = (view, i) => ({
     getItem: (k) => (view.has(k) ? view.get(k).v : null),   // a removal is a tombstone { v: null }
-    setItem: (k, v) => { const s = ++seq; view.set(k, { v: String(v), s }); views.forEach((o, j) => { if (j !== i) setTimeout(() => { const cur = o.get(k); if (!cur || cur.s < s) o.set(k, { v: String(v), s }); }, lagFn ? lagFn() : 1 + Math.random() * lag); }); },
-    removeItem: (k) => { const s = ++seq; view.set(k, { v: null, s }); views.forEach((o, j) => { if (j !== i) setTimeout(() => { const cur = o.get(k); if (!cur || cur.s < s) o.set(k, { v: null, s }); }, lagFn ? lagFn() : 1 + Math.random() * lag); }); },
+    setItem: (k, v) => { const s = ++seq; view.set(k, { v: String(v), s }); views.forEach((o, j) => { if (j !== i) schedule(() => { const cur = o.get(k); if (!cur || cur.s < s) o.set(k, { v: String(v), s }); }, lagFn ? lagFn() : 1 + Math.random() * lag); }); },
+    removeItem: (k) => { const s = ++seq; view.set(k, { v: null, s }); views.forEach((o, j) => { if (j !== i) schedule(() => { const cur = o.get(k); if (!cur || cur.s < s) o.set(k, { v: null, s }); }, lagFn ? lagFn() : 1 + Math.random() * lag); }); },
   });
   const tabs = views.map(mk);
   const truth = (k) => { let best = null; for (const v of views) { const x = v.get(k); if (x && (!best || x.s > best.s)) best = x; } return best ? best.v : null; };
