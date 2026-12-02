@@ -57,9 +57,9 @@ export async function receiveIdentityReturn({
 
   let handoff;
   try {
-    // The pinned client needs the current URL and clears it synchronously
-    // before reading its one-time state or making the exchange request.
-    handoff = await finishHandoff(selected.config);
+    // A client that accepts the captured URL can exchange after the host
+    // has already removed the callback query from browser history.
+    handoff = await finishHandoff(selected.config, { callbackUrl: url.href });
   } catch {
     clearReturn();
     return refuse('exchange-refused');

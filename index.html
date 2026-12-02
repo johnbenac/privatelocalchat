@@ -43,6 +43,16 @@
   <link rel="icon" href="/brand/favicon.ico" sizes="48x48" />
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon-180.png" />
   <link rel="stylesheet" href="/chat/page.css" />
+  <script>
+    /* IDENTITY_SETTINGS_START */
+    let plcIdentityCallback = (() => {
+      if (location.pathname !== '/connect/return') return null;
+      const callback = new URL(location.href);
+      history.replaceState(null, '', '/');
+      return callback;
+    })();
+    /* IDENTITY_SETTINGS_END */
+  </script>
   <script>try{if(localStorage.getItem('plc.lock.v1')||localStorage.getItem('plc.vault.v1'))document.documentElement.classList.add('locked');else if(localStorage.getItem('plc.lockSplash.v1')!=='off')document.documentElement.classList.add('splashing');}catch(e){}</script>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="stylesheet" href="/local-models.css" />
@@ -467,6 +477,49 @@
     (async () => {
       // the page's own dialogs and the app lock live in modules (chat/dialogs.mjs, chat/lock/lock.mjs); they are needed from the start
       const modulesAt = window.APP_BUILD?.commit ? '/releases/' + window.APP_BUILD.commit + '/' : '/';
+      /* IDENTITY_SETTINGS_START */
+      const identityProviders = window.SITE_CONFIG?.identityProviders || [];
+      // Activate only after the published client accepts a captured callback URL
+      // and enforces recognition-only exchange response limits.
+      const identityClientModule = null;
+      const loadIdentityClient = () => import(modulesAt + identityClientModule);
+      let identitySettings;
+      const loadIdentitySettings = async () => {
+        const [{ app, appLocal, bootVault }, links, cache] = await Promise.all([
+          import(modulesAt + 'chat/vault/vault-store.mjs'),
+          import(modulesAt + 'chat/connections/link-store.mjs'),
+          import(modulesAt + 'chat/connections/identity-discovery-cache.mjs')
+        ]);
+        await bootVault();
+        return identitySettings ??= {
+          links: links.createIdentityLinkStore({ storage: appLocal, vault: app }),
+          cache: cache.createIdentityDiscoveryCache({ storage: appLocal, vault: app, providers: identityProviders })
+        };
+      };
+      let identityReturnAbandoned = false;
+      const pendingIdentityReturn = (() => {
+        const callback = plcIdentityCallback;
+        plcIdentityCallback = null;
+        if (!callback) return null;
+        window.addEventListener('pagehide', () => { identityReturnAbandoned = true; }, { once: true });
+        if (!identityClientModule) return Promise.resolve({ ok: false, code: 'identity-return-unavailable' });
+        return Promise.all([
+          loadIdentityClient(),
+          import(modulesAt + 'chat/connections/identity-return.mjs')
+        ]).then(([client, receiver]) => receiver.receiveIdentityReturn({
+          url: callback, providers: identityProviders,
+          finishHandoff(config, options) {
+            if (identityReturnAbandoned) throw new Error('Identity return abandoned');
+            return client.finishHandoff(config, options);
+          },
+          clearReturn() {},
+          cache: {
+            async read(provider) { return (await loadIdentitySettings()).cache.read(provider); },
+            async write(provider, options) { return (await loadIdentitySettings()).cache.write(provider, options); }
+          }
+        })).catch(() => ({ ok: false, code: 'identity-return-unavailable' }));
+      })();
+      /* IDENTITY_SETTINGS_END */
       // the vault's modules are fetched together with the rest, so the start-up does not wait one more round trip for them
       const vaultModules = Promise.all([import(modulesAt + 'chat/vault/vault-store.mjs'), import(modulesAt + 'chat/vault/vault-control.mjs'), import(modulesAt + 'chat/documents/doc-store.mjs')]);
       const [{ createDialogs }, { createLock }, { createCall }, { createModelServices }, { createEvents }, { createDocumentsUi }, { createDrafts }, { createVoiceUi }, { createAssistant }, { createRobertaGlue }, { createContextUi }, { createBackups }, { createStorageUi }, { createConversationList }, { createHistoryIo }, { createProviderSettings }, { createTransferGlue }, { createPageChrome }, { createMessagesView }, { createSender }, { createThreadState }, { createConnectionGlue }, { createPrefsStore }, { createCharactersUi, CHARACTERS_KEY }, { createEncounters }, { createReceiverContext }, { createCharacterWriteScope }, { createReceiverPolicyStore, composerPolicy, summarizeComposition }, { createReceiverDocuments }, { createCoordination, idbBackend }] = await Promise.all([import(modulesAt + 'chat/dialogs.mjs'), import(modulesAt + 'chat/lock/lock.mjs'), import(modulesAt + 'chat/call/call.mjs'), import(modulesAt + 'chat/models/services.mjs'), import(modulesAt + 'chat/events.mjs'), import(modulesAt + 'chat/documents/documents-ui.mjs'), import(modulesAt + 'chat/documents/drafts.mjs'), import(modulesAt + 'chat/voice/voice-ui.mjs'), import(modulesAt + 'chat/assistant/assistant.mjs'), import(modulesAt + 'chat/roberta/roberta-glue.mjs'), import(modulesAt + 'chat/context/context-ui.mjs'), import(modulesAt + 'chat/transfer/backups.mjs'), import(modulesAt + 'chat/storage/storage-ui.mjs'), import(modulesAt + 'chat/list/conversation-list.mjs'), import(modulesAt + 'chat/history/history-io.mjs'), import(modulesAt + 'chat/provider/provider-settings.mjs'), import(modulesAt + 'chat/transfer/transfer-glue.mjs'), import(modulesAt + 'chat/core/page-chrome.mjs'), import(modulesAt + 'chat/core/messages-view.mjs'), import(modulesAt + 'chat/core/sender.mjs'), import(modulesAt + 'chat/core/thread-state.mjs'), import(modulesAt + 'chat/connection/connection-glue.mjs'), import(modulesAt + 'chat/assistant/prefs-store.mjs'), import(modulesAt + 'chat/characters/characters-ui.mjs'), import(modulesAt + 'chat/encounters/encounters.mjs'), import(modulesAt + 'chat/context/receiver-context.mjs'), import(modulesAt + 'chat/characters/write-scope.mjs'), import(modulesAt + 'chat/context/receiver-policy.mjs'), import(modulesAt + 'chat/context/receiver-documents.mjs'), import(modulesAt + 'chat/encounters/coordination.mjs')]);
@@ -1276,21 +1329,17 @@
         systemPromptContainer: document.getElementById('systemPromptContainer'),
         get emptyState() { return document.getElementById('emptyState'); }, get voiceModeBtn() { return document.getElementById('voiceModeBtn'); }, get micBtn() { return document.getElementById('micBtn'); }
       };
-      /* IDENTITY_SETTINGS_START */
-      const identityProviders = window.SITE_CONFIG?.identityProviders;
-      let identitySettings;
-      const loadIdentitySettings = () => identitySettings ??= Promise.all([
-        import(moduleBase() + 'chat/connections/link-store.mjs'),
-        import(moduleBase() + 'chat/connections/identity-discovery-cache.mjs')
-      ]).then(([links, cache]) => ({
-        links: links.createIdentityLinkStore({ storage: appLocal, vault: vaultApp }),
-        cache: cache.createIdentityDiscoveryCache({ storage: appLocal, vault: vaultApp, providers: identityProviders })
-      }));
-      /* IDENTITY_SETTINGS_END */
       const plcApp = {
         /* IDENTITY_SETTINGS_START */
         ...(identityProviders?.length ? { identityConnections: {
           providers: identityProviders.map(({ id, label }) => ({ id, label })),
+          ...(identityClientModule ? { async begin(id) {
+            const provider = identityProviders.find(item => item.id === id);
+            const { identityHandoffConfig } = await import(modulesAt + 'chat/connections/identity-flow.mjs');
+            const selected = identityHandoffConfig(provider, location.origin);
+            if (!selected.ok) throw new Error('Invalid identity provider');
+            return (await loadIdentityClient()).beginHandoff(selected.config);
+          } } : {}),
           async read() { return (await loadIdentitySettings()).links.read(); },
           async remove(id) {
             const { links, cache } = await loadIdentitySettings();
@@ -1362,6 +1411,25 @@
       const startMind = async shell => { try { mindFeature = (await import(moduleBase() + 'chat/mind/mind.mjs')).createMind({ app: plcApp, events }); mindFeature.attach(shell.registry); mindFeature.sync(); } catch (err) { console.error('A conversation with a mind could not start.', err); } };
       import(moduleBase() + 'chat/shell/shell.mjs').then(mod => { window.plcShell = mod.createShell(plcApp); renderThreadList(); startMind(window.plcShell); })
         .catch(err => { console.error('The app shell failed to start.', err); showToast('Part of the app did not load. Reload the page; if it happens again, see Help.'); });
+      /* IDENTITY_SETTINGS_START */
+      if (pendingIdentityReturn) void pendingIdentityReturn.then(async result => {
+        if (identityReturnAbandoned) {
+          result.cancel?.();
+          return;
+        }
+        if (!result.ok) {
+          showToast('Sign-in could not be completed. Start again from Settings.');
+          return;
+        }
+        const { links } = await loadIdentitySettings();
+        if (identityReturnAbandoned) {
+          result.cancel();
+          return;
+        }
+        const saved = await result.save(links);
+        showToast(saved.ok ? 'Identity linked on this device.' : 'The identity link could not be saved.');
+      }).catch(() => showToast('The identity link could not be saved.'));
+      /* IDENTITY_SETTINGS_END */
       // the welcome screen's links to our pages: set where this copy has the page, removed where it does not (chat/site/site-links.mjs)
       { const links = (await import(moduleBase() + 'chat/site/site-links.mjs')).siteLinks();
         for (const a of document.querySelectorAll('a[data-site-page]')) { const href = links.href(a.dataset.sitePage, a.dataset.siteAnchor); if (href) a.setAttribute('href', href); else a.remove(); } }

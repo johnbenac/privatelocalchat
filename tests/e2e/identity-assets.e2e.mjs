@@ -113,10 +113,10 @@ try {
     const received = await receiveIdentityReturn({
       url, providers: [provider], cache, now: () => signed.now,
       finishHandoff: async () => {
-        history.replaceState(null, '', url.pathname);
+        history.replaceState(null, '', '/');
         return signed.handoff;
       },
-      clearReturn: () => history.replaceState(null, '', url.pathname),
+      clearReturn: () => history.replaceState(null, '', '/'),
       fetchDocument: async address => new Response(
         address.endsWith('/identity/keys') ? signed.keySet : signed.discovery
       )
@@ -155,6 +155,52 @@ try {
   assert.deepEqual(await callback.evaluate(() => JSON.parse(localStorage.getItem('plc.identityDiscovery.v1')).entries), []);
   assert.deepEqual(remote, [], 'displaying and unlinking a connection require no issuer request');
   console.log('PASS Settings shows and unlinks a saved connection without an issuer request');
+
+  assert.equal(new URL(callback.url()).pathname, '/');
+  assert.equal(new URL(callback.url()).search, '', 'an inactive client still clears the return query');
+  const validReturn = new URL('/connect/return', origin);
+  validReturn.search = new URLSearchParams({ code: 'c'.repeat(43), state: 's'.repeat(43), iss: provider.issuer });
+  await context.route(validReturn.href, async route => {
+    const original = await route.fetch();
+    const html = await original.text();
+    const testClient = 'const identityClientModule = "fixture-identity-client.mjs";';
+    assert.ok(html.includes('const identityClientModule = null;'));
+    await route.fulfill({ response: original, body: html.replace('const identityClientModule = null;', testClient) });
+  });
+  const fixtureResult = JSON.stringify(signHandoff());
+  await context.route(origin + '/releases/' + commit + '/fixture-identity-client.mjs', route =>
+    route.fulfill({ contentType: 'application/javascript', body: [
+      'export function beginHandoff(config) {',
+      '  document.body.dataset.fixtureIdentityScope = config.scopes.join();',
+      '  document.body.dataset.fixtureIdentityIssuer = config.identityOrigin;',
+      '}',
+      'export async function finishHandoff(config, { callbackUrl }) {',
+      '  if (location.search || location.pathname !== "/" || callbackUrl !== ' + JSON.stringify(validReturn.href) + ') throw Error("callback ordering");',
+      '  if (config.scopes.join() !== "recognise") throw Error("wrong scope");',
+      '  return ' + fixtureResult + ';',
+      '}'
+    ].join('\n') }));
+  for (const [path, document] of [
+    ['/.well-known/cosmoshot-issuer', signDiscovery(keySet)], ['/identity/keys', keySet]
+  ]) await context.route(provider.issuer + path, route =>
+    route.fulfill({ json: document, headers: { 'access-control-allow-origin': origin } }));
+  const startup = await context.newPage();
+  await startup.clock.setFixedTime(new Date(now));
+  await startup.goto(validReturn.href);
+  await startup.getByText('Identity linked on this device.', { exact: true }).waitFor();
+  assert.equal(new URL(startup.url()).search, '');
+  const linked = await startup.evaluate(() => window.plcApp.identityConnections.read());
+  assert.equal(linked.links.length, 1);
+  assert.equal(linked.links[0].subject, 'fixture-subject');
+  console.log('PASS startup strips the return query before fixture exchange and saves the verified link');
+  await startup.waitForFunction(() => Boolean(window.plcShell));
+  await startup.evaluate(() => window.plcShell.openSettings('general'));
+  const flowSettings = startup.getByRole('dialog', { name: 'Settings', exact: true });
+  await flowSettings.getByRole('button', { name: 'Connections', exact: true }).click();
+  await flowSettings.getByRole('button', { name: 'Connect', exact: true }).click();
+  await startup.waitForFunction(() => document.body.dataset.fixtureIdentityScope === 'recognise');
+  assert.equal(await startup.locator('body').getAttribute('data-fixture-identity-issuer'), provider.issuer);
+  console.log('PASS visible Connect starts the selected recognition-only fixture');
 } finally {
   if (browser) await browser.close();
   if (server) await new Promise(resolve => server.close(resolve));

@@ -147,10 +147,7 @@ the provider name and the per-application id are data.
   return pathname. The request goes to the server and the response is
   `no-store`. There is no offline shell fallback or cache entry for a return
   request. The neutral builds omit the rewrite and the worker bypass.
-* **The code is read first and cleared first.** The shell's inline script checks `location.pathname === '/connect/return'` **before any vault or storage read** and calls
-  `finishHandoff`, which does `history.replaceState` to the bare redirect before anything else (client.mjs line 57) and validates `code`, `state`, `iss` strictly
-  (exact set of three parameters, 43-char values, `iss` equals the configured identity origin). Nothing logs the URL: dev diagnostics (`DEV_DIAGNOSTICS` blocks) must not capture
-  `location.search` on this path (section 5, R5).
+* **The code is read first and cleared first.** The configured head captures the exact return URL in memory and replaces it with the app root before the lock splash reads storage. Startup takes and drops the capture from the head, checks the exact three callback parameters, then passes the captured URL to the issuer client's supported `finishHandoff(config, { callbackUrl })`. The configured issuer and PKCE still bind the exchange. Until the owner publishes this client contract, the return is cleared and refused. Diagnostics must never record the callback URL.
 * **The code lives 60 seconds** (identity-client CONTRACT section 4). With the vault on and locked, the person must unlock first. So the order is: exchange the code
   immediately (memory only: needs only `sessionStorage` and the network), verify, hold the verified result in a module variable, then ask the unlock (the existing lock screen),
   then write the record. If unlock is cancelled the result is dropped and nothing is stored. The exchange happens once; a second tab reloading the same URL gets a refusal and the app shows
@@ -196,9 +193,9 @@ and accepts a bearer when it has the expected format even under a
 recognition-only request. The pure flow receives the public projection after
 those operations. Resolve body-size enforcement and bearer refusal before
 calling the client from the callback. The callback also owns URL clearing and
-state and code replay checks. The configured return route and controller
-are available on the work branch with a synthetic exchange fixture. App
-startup and the live exchange remain unwired.
+state and code replay checks. The configured return route, startup and Settings are verified with a synthetic
+exchange fixture. The production exchange is gated on the owner-published
+client with the captured-URL and bounded-response contract.
 
 
 ### 2.6 Linked state with the issuer unreachable
