@@ -8,8 +8,9 @@ import { createMemoryAdapter } from "../chat/vault/vault-db.mjs";
 import { createVault } from "../chat/vault/vault.mjs";
 import { createAppStorage } from "../chat/vault/vault-store.mjs";
 import { createVaultControl } from "../chat/vault/vault-control.mjs";
+import { createFakeIndexedDB } from "./helpers/fake-indexeddb.mjs";
 
-globalThis.indexedDB ||= {};
+globalThis.indexedDB ||= createFakeIndexedDB();
 const storage = (threads = "[]") => { const m = new Map([["chatThreads", threads]]); return { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 // One real-looking Web Lock: a second request while it is owned is refused (ifAvailable gives null).
 const locks = (taken = false) => { let owned = taken; return { request: async (name, opts, cb) => { if (owned) return cb(null); owned = true; try { return await cb({ name }); } finally { owned = false; } } }; };
@@ -18,7 +19,7 @@ const gate = () => { let hit, release; const entered = new Promise((r) => (hit =
 const FALSE_CLAIMS = /not written|nothing changed|nothing was lost|try again|before it changed anything/i;
 function rig({ adapter = createMemoryAdapter(), lockImpl = locks(), threads = "[]" } = {}) {
   const realLocal = storage(threads), realSession = storage(), app = createAppStorage({ realLocal, realSession }), events = [];
-  const control = createVaultControl({ app, adapter, realLocal, realSession, locks: lockImpl, iterations: 1000, docs: { all: async () => [], put: async () => {} }, events: { emit: (name, detail) => events.push({ name, detail }) } });
+  const control = createVaultControl({ app, adapter, realLocal, realSession, feedIndexedDB: createFakeIndexedDB(), locks: lockImpl, iterations: 1000, docs: { all: async () => [], put: async () => {} }, events: { emit: (name, detail) => events.push({ name, detail }) } });
   return { realLocal, realSession, app, events, control, adapter };
 }
 const reached = (g, what) => Promise.race([g.entered, new Promise((_, rej) => setTimeout(() => rej(new Error("boundary never reached: " + what)), 5000).unref())]);

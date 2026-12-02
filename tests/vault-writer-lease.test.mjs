@@ -8,8 +8,9 @@ import { createVaultControl } from '../chat/vault/vault-control.mjs';
 import { createMemoryAdapter } from '../chat/vault/vault-db.mjs';
 import { createVault } from '../chat/vault/vault.mjs';
 import { createLockTable, providedLease } from './helpers/web-locks-fake.mjs';
+import { createFakeIndexedDB } from './helpers/fake-indexeddb.mjs';
 
-globalThis.indexedDB ??= {}; // supported() only asks whether it exists
+globalThis.indexedDB ??= createFakeIndexedDB();
 const WRITER = 'plc-vault-writer', FAST = 1000;
 const chats = JSON.stringify([{ id: 'a', title: 'A', messages: [{ role: 'user', content: 'LEASE-MARKER-7' }] }]);
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
@@ -17,11 +18,12 @@ const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 /** The shared world: one browser profile (storage, IndexedDB-like adapter, locks) and any number of pages in it. */
 const world = (initial = {}) => {
   const realLocal = memoryStorage(initial.local || { chatThreads: chats }), realSession = memoryStorage(initial.session), adapter = createMemoryAdapter(), table = createLockTable();
+  const feedIndexedDB = createFakeIndexedDB();
   const events = [], docsPlain = new Map((initial.docs || []).map((d) => [d.id, d]));
   const page = (name, extra = {}) => {
     const app = createAppStorage({ realLocal, realSession });
     const docs = { all: async () => [...docsPlain.values()], put: async (d) => { if (extra.putFails) throw new Error('docs write failed (injected)'); await extra.beforePut?.(); docsPlain.set(d.id, d); } };
-    const control = createVaultControl({ app, adapter, realLocal, realSession, docs, events: { emit: (n) => events.push(name + ':' + n) }, reload: () => {}, iterations: FAST, dropDocsDb: async () => {}, locks: table.page(name) });
+    const control = createVaultControl({ app, adapter, realLocal, realSession, feedIndexedDB, docs, events: { emit: (n) => events.push(name + ':' + n) }, reload: () => {}, iterations: FAST, dropDocsDb: async () => {}, locks: table.page(name) });
     return { name, app, control, docs, locks: table.page(name) };
   };
   return { realLocal, realSession, adapter, table, events, docsPlain, page };
