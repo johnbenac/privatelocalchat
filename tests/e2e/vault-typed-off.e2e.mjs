@@ -6,9 +6,11 @@
 //   node scripts/e2e.mjs vault-typed-off
 import { launch, assert } from './harness.mjs';
 import { newProfileDir } from './profile-root.mjs';
+import { chromium } from 'playwright';
 const ok = (n) => console.log('PASS ' + n);
-const h = await launch({ port: 18551, profileDir: newProfileDir('vault-typed-off') });
-let { page } = h;
+const profileDir = newProfileDir('vault-typed-off');
+const h = await launch({ port: 18551, profileDir });
+let { context, page } = h;
 const LEDGER = 'plc.encounters.v1', PASSPHRASE = 'correct horse battery staple 542';
 const ready = async () => { await page.waitForSelector('#messageInput'); await page.waitForFunction(() => window.__plcBooted === true && Boolean(window.plcShell), null, { timeout: 20000 }); await page.waitForFunction(() => !document.querySelector('#messageInput').disabled); };
 const settle = async () => { await page.waitForFunction(() => /^(Response complete\.|Response stopped|The response was interrupted)/.test(document.querySelector('#generationStatus').textContent) && !document.querySelector('#stopGeneration').offsetParent, null, { timeout: 30000 }); };
@@ -162,11 +164,10 @@ try {
   if ((process.env.PLC_E2E_ENGINE || 'chromium') === 'chromium') {
     // Pause after committing the exact restored plain ledger and before the
     // vault clear. This is a real renderer teardown, not a throwing adapter.
-    // Keep the persistent context alive when the interrupted tab closes.
-    const keeper = await h.context.newPage();
+    // Reopen the same profile in a new browser process after every crash.
     for (let round = 0; round < 20; round++) {
       const target = page;
-      const cdp = await h.context.newCDPSession(target);
+      const cdp = await context.newCDPSession(target);
       await cdp.send('Debugger.enable');
       await target.evaluate(key => {
         const set = Storage.prototype.setItem;
@@ -194,22 +195,24 @@ try {
       // Chromium may emit the crash without responding to the command.
       void cdp.send('Page.crash').catch(() => {});
       await crashed;
-      await target.close({ runBeforeUnload: false }).catch(() => {});
+      await context.close();
       await click;
 
-      page = await h.context.newPage();
+      context = await chromium.launchPersistentContext(profileDir, { serviceWorkers: 'block' });
+      page = context.pages()[0];
+      page.on('pageerror', error => h.errors.push(error.message));
       await page.goto(h.origin);
       await page.waitForSelector('#lockScreen', { state: 'visible', timeout: 30000 });
       const stopped = await plainState();
       assert(stopped.marker && stopped.ledgerRaw, 'the restored ledger and original vault survive the cut');
-      await page.fill('#unlockPass', PASSPHRASE); await page.press('#unlockPass', 'Enter');
+      await page.fill('#unlockPass', PASSPHRASE);
+      await page.getByRole('button', { name: 'Unlock', exact: true }).click();
       await page.waitForSelector('#lockScreen', { state: 'hidden', timeout: 30000 });
       await ready();
       assert(!(await plainState()).ledgerRaw, 'the matching restored ledger is removed before a protected send');
       assert(JSON.stringify(summaryOf(await eventsOf(keptThread))) === JSON.stringify(sealedBefore.kept), 'recovered records exactly match');
       console.log('Recovery round ' + (round + 1) + '/20');
     }
-    await keeper.close();
     ok('20 real renderer crashes after plain-ledger restore: reload recovers encrypted records and removes the exact duplicate');
   }
 
@@ -220,4 +223,7 @@ try {
   console.error(e); console.error(h.errors);
   console.error('DIALOGS:', await page.evaluate(() => [...document.querySelectorAll('.app-dialog,.toast,#chatNotice')].map((n) => n.className + ': ' + n.textContent.slice(0, 240))).catch(() => ''));
   process.exitCode = 1;
-} finally { await h.close(); }
+} finally {
+  if (context !== h.context) await context.close();
+  await h.close();
+}
