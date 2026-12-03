@@ -306,6 +306,7 @@
           <p class="hint-text">Moves conversations and app data as files, with a protected backup option. Provider settings are moved with Transfer settings.</p>
           <div class="flow-entry-actions">
             <button type="button" id="transferChatsBtn" class="secondary">Transfer chats and backups</button>
+            <button type="button" id="experienceExchangeBtn" class="secondary">Receive selected reports</button>
             <button type="button" id="importBtn" class="secondary">Import chats or backup</button>
           </div>
         </section>
@@ -1392,6 +1393,22 @@
         });
       }
       document.getElementById('transferSettingsBtn')?.addEventListener('click', async () => (await loadTransferUi()).openTransferSettings());
+      let experienceExchangeUi;
+      document.getElementById('experienceExchangeBtn')?.addEventListener('click', async () => {
+        if (!experienceExchangeUi) {
+          const [{ createExperienceExchangeUi }, { createExperienceExchangeSession }] = await Promise.all([
+            import(moduleBase() + 'chat/encounters/experience-exchange-ui.mjs'),
+            import(moduleBase() + 'chat/encounters/experience-exchange-session.mjs')
+          ]);
+          experienceExchangeUi = createExperienceExchangeUi({
+            el, openAppDialog, currentThread,
+            participants: thread => encounters.facade.participants({ thread }),
+            createSession: createExperienceExchangeSession({ encounters, currentThread, models: () => window.localModels })
+          });
+        }
+        experienceExchangeUi.open();
+      });
+      events.on('vault:locked', () => experienceExchangeUi?.close());
       document.getElementById('transferChatsBtn')?.addEventListener('click', async () => (await loadTransferUi()).openTransferChats());
       if (aboutCloseBtn) {
         aboutCloseBtn.addEventListener('click', closeAbout);

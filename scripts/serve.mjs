@@ -35,8 +35,9 @@ export function parseRange(header, size) {
 /**
  * Starts the server. Resolves { server, port, root }. `dir` serves one build folder. `root` serves an operator folder: each request is answered from its live release, with the operator's
  * settings, pages and models laid over it (overlay.mjs). `warn` takes the lines the operator's files cause while it runs; the default is standard error.
+ * An explicit native operator wrapper may handle a reserved route and return true before static resolution.
  */
-export async function startServer({dir, root: operatorRoot, host = '127.0.0.1', port = 0, quiet = false, warn} = {}) {
+export async function startServer({dir, root: operatorRoot, host = '127.0.0.1', port = 0, quiet = false, warn, handleRequest} = {}) {
   let contextOf, shown;
   if (operatorRoot !== undefined) {
     if (dir !== undefined) throw new Error('Give either dir (one build) or root (an operator folder), not both.');
@@ -76,6 +77,7 @@ export async function startServer({dir, root: operatorRoot, host = '127.0.0.1', 
 
   const server = createServer(async (req, res) => {
     try {
+      if (handleRequest && await handleRequest(req, res)) return;
       const ctx = await contextOf();
       const {appDir, rules} = ctx;
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, {...headersFor(rules, '/'), Allow: 'GET, HEAD'}, 'Method not allowed');
@@ -89,7 +91,11 @@ export async function startServer({dir, root: operatorRoot, host = '127.0.0.1', 
       if (pathname === IDENTITY_RETURN_PATH && rules.some(rule => rule.path === IDENTITY_RETURN_PATH)) {
         // A callback is a fresh navigation. Never redirect its query or reuse
         // a prior HTML response via the conditional-file request path.
-        const body = await readFile(path.join(appDir, IDENTITY_RETURN_FILE.slice(1)));
+        const file = path.join(appDir, IDENTITY_RETURN_FILE.slice(1));
+        if (handleRequest && !within(await fsRealpath(appDir), await fsRealpath(file))) {
+          return send(res, 404, ruleHeaders, 'Not found');
+        }
+        const body = await readFile(file);
         res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Content-Length': body.length, ...ruleHeaders});
         return res.end(req.method === 'HEAD' ? undefined : body);
       }
@@ -106,10 +112,12 @@ export async function startServer({dir, root: operatorRoot, host = '127.0.0.1', 
       let hit = null;
       if (ctx.modelsDir && segments[0] === 'models') hit = await lookup(ctx.modelsDir, segments.slice(1), pathname, {index: false, contained: true});
       else if (ctx.pagesDir && ctx.pageOk(segments[0])) hit = await lookup(ctx.pagesDir, segments, pathname, {contained: true});
-      if (!hit && !(ctx.modelsDir && segments[0] === 'models')) hit = await lookup(appDir, segments, pathname);
+      if (!hit && !(ctx.modelsDir && segments[0] === 'models')) hit = await lookup(appDir, segments, pathname, {contained: Boolean(handleRequest)});
       if (hit?.redirect) return send(res, 308, {...ruleHeaders, Location: pathname + '/' + search});
       if (!hit) {
-        const body = await readFile(path.join(appDir, '404.html')).catch(() => Buffer.from('Not found'));
+        const errorPage = await lookup(appDir, ['404.html'], '/404.html', {contained: Boolean(handleRequest)});
+        const body = errorPage?.file ? await readFile(errorPage.file).catch(() => Buffer.from('Not found'))
+          : Buffer.from('Not found');
         return send(res, 404, {...ruleHeaders, 'Content-Type': 'text/html; charset=utf-8'}, req.method === 'HEAD' ? '' : body);
       }
       const {file, info} = hit;

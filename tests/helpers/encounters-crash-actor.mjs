@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { createEncounters } from '../../chat/encounters/encounters.mjs';
+import { createExperienceExchangeStore } from '../../chat/encounters/experience-exchange-store.mjs';
 import { normalizeThread } from '../../chat/threads.mjs';
 import { createCoordination } from '../../chat/encounters/coordination.mjs';
 
@@ -90,6 +91,15 @@ const t1 = () => list.find((t) => t.id === 't1');
 const op = cfg.op;
 
 async function operate() {
+  if (op.kind === 'mailbox-settle' || op.kind === 'mailbox-recover') {
+    const store = createExperienceExchangeStore({ mutateLedger: enc.commit.mutateLedger,
+      snapshot: enc.snapshot, thread: op.thread, receiver: op.receiver, scope: op.scope,
+      sourceSystem: op.sourceSystem, guard: () => true });
+    const { bytes, ...operation } = op.operation;
+    const first = await store.settle({ ...operation, bytes: Buffer.from(bytes, 'base64url') });
+    if (!first.ok || op.kind === 'mailbox-settle') return first;
+    return store.confirm(op.confirmation);
+  }
   if (op.kind === 'send') { t1().messages.push({ id: op.id, role: 'user', content: op.text, at: Date.now() }); }
   else if (op.kind === 'edit') { t1().messages.find((m) => m.id === 'u1').content = op.text; }
   else if (op.kind === 'regen') { const m = t1().messages.find((x) => x.id === 'a1'); m.versions = [{ content: m.content, at: 1 }, { content: op.text, at: 2 }]; m.versionIndex = 1; m.content = op.text; }

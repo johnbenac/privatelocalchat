@@ -20,6 +20,11 @@ adapter and negotiates its budget. Its file reader only caches verified model
 artifacts. The existing live dictation controls still use their browser
 recognition path.
 
+The optional selected mailbox uses a native loopback bridge and a browser
+review dialog. Its local effects are owned by the receiving encounter and
+are filtered through the scoped context composer before an explicit private
+on-device question. See [selected experience exchange](EXPERIENCE-EXCHANGE.md).
+
 ## How features talk to each other
 
 These are the official connection points; anything else is a bug waiting to happen.
