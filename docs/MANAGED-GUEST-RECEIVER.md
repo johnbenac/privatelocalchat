@@ -75,7 +75,11 @@ receiver origin. The bridge stays on its selected origin.
 selected listener. Configure the three scope fields, a disposable private CA,
 a dedicated SQLite path, an optional host-page handler, and the room's
 explicitly selected agents. Each agent supplies an ID, display label, and
-an asynchronous reply function. The receiver never picks a fallback model
+an asynchronous reply function. For a sponsored agent supply a reservation
+function that accepts the durable causal event ID and the selected agent ID.
+A reservation refusal or uncertain result prevents model dispatch. The
+operator supplies the real reservation service for any sponsored agent.
+The receiver never picks a fallback model
 or sends work to an unselected model. The optional resident profile can be
 served at `/resident`.
 
@@ -89,7 +93,7 @@ retryable. Retrying the same original never schedules additional model work.
 A relay restart during model generation can leave a recorded human turn
 without an agent reply.
 
-Give this operator-only service a private database directory. Room messages
+Give this operator-only service a private database directory. T418-attributed room messages
 and attachments are stored in this database in readable form. Presence
 sessions live only in memory for the active room window. Shut the listener
 before removing the disposable fixture database or its certificate directory.

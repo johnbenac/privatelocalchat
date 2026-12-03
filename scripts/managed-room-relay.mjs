@@ -1,11 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { createConversationQueue } from '../chat/core/conversation-queue.mjs';
+import { addParticipant, emptyLedger, openExternalEncounter, recordEvent } from '../chat/encounters/records.mjs';
 import { chmodSync, openSync, closeSync } from 'node:fs';
 
 export const managedRoomPath = '/v1/plc-room';
 const actions = new Set(['room-join', 'room-read', 'room-post', 'asset-read']);
 const maxBytes = 16384;
 const validString = (value, limit) => typeof value === 'string' && value.trim() && value.length <= limit;
+const labelIsValid = value => validString(value, 100) && !/[\u0000-\u001f]/.test(value);
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(value);
 const validOrigin = value => new URL(value).protocol === 'https:' && new URL(value).origin === value;
 const validIdentity = result => result?.ok === true && validString(result.participantId, 200) &&
@@ -31,7 +34,8 @@ export function createManagedRoomAuthority({ bridgeOrigin, receiverOrigin, fetch
     const value = await result.json();
     if (!validIdentity(value) || value.action !== operation ||
         !Object.entries(scope).every(([key, expected]) => value[key] === expected)) return null;
-    return value;
+    const { participantId, epoch, expires } = value;
+    return { ok: true, participantId, epoch, expires };
   };
 }
 
@@ -59,6 +63,8 @@ export function openManagedRoomStore(filename, scope) {
   const insert = db.prepare(`INSERT INTO posts(room,id,author,epoch,original,fingerprint,payload,audience)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
   const rows = db.prepare('SELECT id,payload,audience,sequence FROM posts WHERE room=? AND sequence>? ORDER BY sequence LIMIT 12');
+  const latest = db.prepare('SELECT COALESCE(MAX(sequence),0) AS sequence FROM posts WHERE room=?');
+  const agentResult = db.prepare('SELECT id FROM posts WHERE room=? AND author=? AND epoch=0 AND original=?');
   const byId = db.prepare('SELECT payload,audience FROM posts WHERE room=? AND id=?');
   function transaction(operation) {
     db.exec('BEGIN IMMEDIATE');
@@ -77,6 +83,31 @@ export function openManagedRoomStore(filename, scope) {
   function visible(record, identity) {
     return JSON.parse(record.audience).some(([id, epoch]) => id === identity.participantId && epoch === identity.epoch);
   }
+  function attributed({ id, author, label, text, audience, kind, cause }) {
+    const ledger = emptyLedger();
+    const now = Date.now();
+    const { encounter } = openExternalEncounter(ledger, scope.encounter, now);
+    const ref = { encounter: encounter.id };
+    const person = (identity, epoch) => 'p:' + createHash('sha256')
+      .update(JSON.stringify([room, identity, epoch])).digest('hex');
+    const speaker = kind === 'agent' ? person(author, 'agent') : person(author, audience[0][1]);
+    for (const [memberId, epoch] of audience) {
+      const result = addParticipant(ledger, ref, { id: person(memberId, epoch), kind: 'human',
+        name: member.get(room, memberId)?.label, standing: 'asserted' }, now);
+      if (!result.ok) return null;
+    }
+    if (kind === 'agent' && !addParticipant(ledger, ref,
+      { id: speaker, name: label, individualId: author, kind: 'agent' }, now).ok) return null;
+    if (cause) ledger.events[cause.id] = cause;
+    const result = recordEvent(ledger, { id, encounter: encounter.id, speaker,
+      text, expression: kind === 'human' ? 'person' : 'model', modality: 'text',
+      occurrence: { source: 'plc:managed-room', id },
+      clock: { domain: 'plc:managed-room', position: latest.get(room).sequence + 1 },
+      audience: audience.map(([memberId, epoch]) => person(memberId, epoch)),
+      ...(cause && { derivedFrom: [cause.id], causes: [cause.id] }),
+    }, now);
+    return result.ok ? result.event : null;
+  }
   return {
     close: () => db.close(),
     join(identity, label) {
@@ -94,8 +125,8 @@ export function openManagedRoomStore(filename, scope) {
       let cursor = after;
       for (const row of rows.all(room, after)) {
         if (visible(row, identity)) {
-          const { attachment, ...post } = JSON.parse(row.payload);
-          const projected = { id: row.id, ...post, ...(attachment && { attachmentName: attachment.name }) };
+          const { attachment, event, ...post } = JSON.parse(row.payload);
+          const projected = { id: row.id, ...post, ...(event?.causes && { causes: event.causes }), ...(attachment && { attachmentName: attachment.name }) };
           bytes += Buffer.byteLength(JSON.stringify(projected));
           if (bytes > 48000) break;
           posts.push(projected);
@@ -114,7 +145,11 @@ export function openManagedRoomStore(filename, scope) {
         const { original: requestId, text, attachment, recipients, agentId } = operation;
         const fingerprint = createHash('sha256').update(JSON.stringify([text, attachment, recipients, agentId])).digest('hex');
         const existing = original.get(room, identity.participantId, identity.epoch, requestId);
-        if (existing) return existing.fingerprint === fingerprint ? { id: existing.id, replay: true } : null;
+        if (existing) {
+          if (existing.fingerprint !== fingerprint) return { state: 'original_conflict' };
+          const agentState = agentId && (agentResult.get(room, 'agent:' + agentId, existing.id) ? 'recorded' : 'unconfirmed');
+          return { id: existing.id, replay: true, ...(agentState && { agentState }) };
+        }
         const { label } = member.get(room, identity.participantId);
         const audience = [[identity.participantId, identity.epoch]];
         for (const person of active) {
@@ -123,10 +158,13 @@ export function openManagedRoomStore(filename, scope) {
             if (current?.epoch === person.epoch) audience.push([person.id, person.epoch]);
           }
         }
-        if (recipients?.some(id => !audience.some(([memberId]) => memberId === id))) return null;
+        if (recipients?.some(id => !audience.some(([memberId]) => memberId === id))) return { state: 'audience_changed' };
         const id = randomUUID();
-        insert.run(room, id, identity.participantId, identity.epoch, requestId, fingerprint,
-          JSON.stringify({ kind: 'human', author: identity.participantId, label, text, attachment, agentId }), JSON.stringify(audience));
+        const author = identity.participantId;
+        const event = attributed({ id, author, label, text, audience, kind: 'human' });
+        if (!event) return null;
+        insert.run(room, id, author, identity.epoch, requestId, fingerprint,
+          JSON.stringify({ kind: 'human', author, label, text, attachment, agentId, event }), JSON.stringify(audience));
         return { id, replay: false };
       });
     },
@@ -134,10 +172,15 @@ export function openManagedRoomStore(filename, scope) {
       return transaction(() => {
         if (!admitted(identity)) return false;
         const parent = byId.get(room, cause);
-        if (!parent || JSON.parse(parent.payload).agentId !== agent.id) return false;
-        insert.run(room, randomUUID(), agent.id, 0, cause, null,
-          JSON.stringify({ kind: 'agent', author: agent.id, label: agent.label, text, causes: [cause] }),
-          parent.audience);
+        const saved = parent && JSON.parse(parent.payload);
+        if (saved?.agentId !== agent.id || !saved.event) return false;
+        const id = randomUUID();
+        const audience = JSON.parse(parent.audience);
+        const event = attributed({ id, author: agent.id, label: agent.label, text, audience,
+          kind: 'agent', cause: saved.event });
+        if (!event) return false;
+        insert.run(room, id, 'agent:' + agent.id, 0, cause, null,
+          JSON.stringify({ kind: 'agent', author: agent.id, label: agent.label, text, event }), parent.audience);
         return true;
       });
     },
@@ -180,11 +223,13 @@ export function createManagedRoomRelay({ origin, scope, authorize, repository, a
   }
   const roster = new Map();
   for (const agent of agents) {
-    if (roster.size >= 20 || !validId(agent.id) || !validString(agent.label, 100) ||
-        typeof agent.reply !== 'function' || roster.has(agent.id)) throw new TypeError('Invalid room agent');
+    if (roster.size >= 8 || !validId(agent.id) || !labelIsValid(agent.label) ||
+        typeof agent.reply !== 'function' || (agent.reserve !== undefined && typeof agent.reserve !== 'function') ||
+        roster.has(agent.id)) throw new TypeError('Invalid room agent');
     roster.set(agent.id, agent);
   }
   const presence = new Map();
+  let runningAgents = 0;
   async function check(session, operation, signal) {
     try {
       const result = await authorize({ session, operation, scope, origin, signal });
@@ -204,9 +249,40 @@ export function createManagedRoomRelay({ origin, scope, authorize, repository, a
         if (presence.get(id) === entry && !signal.aborted) presence.delete(id);
         return null;
       }
-      return { id, epoch: current.epoch, label: entry.label };
+      return { entry, id, epoch: current.epoch, label: entry.label };
     }));
     return peers.filter(Boolean);
+  }
+  function currentPeople(people) {
+    return people.filter(({ id, entry }) => presence.get(id) === entry && entry.until > now() &&
+      entry.expires > Math.floor(now() / 1000) && repository.member(entry));
+  }
+  async function askAgent(agent, result, body, identity, recheck, requestSignal) {
+    if (runningAgents >= 8) return 'unconfirmed';
+    runningAgents++;
+    try {
+      const queue = createConversationQueue({
+        async beforeDispatch({ signal }) {
+          if (!await recheck()) return { ok: false, code: 'authority-ended' };
+          if (!agent.reserve) return { ok: true };
+          const reservation = await agent.reserve({ cause: result.id, agentId: agent.id,
+            signal: AbortSignal.any([signal, requestSignal]) });
+          return await recheck() ? reservation : { ok: false, code: 'authority-ended' };
+        },
+        async dispatch({ signal }) {
+          const fullSignal = AbortSignal.any([signal, requestSignal, AbortSignal.timeout(80000)]);
+          const text = await agent.reply({ text: body.text, cause: result.id, signal: fullSignal });
+          if (!await recheck() || fullSignal.aborted) return { status: 'uncertain' };
+          return validString(text, 4000) && repository.reply(identity, result.id, agent, text)
+            ? { status: 'completed' } : { status: 'uncertain' };
+        },
+      });
+      if (!queue.start({ threadId: scope.encounter, participants: [agent.id] }).ok) return 'unconfirmed';
+      const { outcomes } = await queue.settled();
+      return outcomes[0]?.status === 'completed' ? 'recorded' : 'unconfirmed';
+    } finally {
+      runningAgents--;
+    }
   }
   return async request => {
     const url = new URL(request.url);
@@ -224,7 +300,7 @@ export function createManagedRoomRelay({ origin, scope, authorize, repository, a
     let result;
     switch (operation) {
       case 'room-join': {
-        if (!validString(body.label, 100) || !await recheck() || !repository.join(identity, body.label)) return refused();
+        if (!labelIsValid(body.label) || !await recheck() || !repository.join(identity, body.label)) return refused();
         sweep();
         presence.set(identity.participantId, { ...identity, session, label: body.label, until: now() + 12000 });
         result = { participantId: identity.participantId };
@@ -236,7 +312,7 @@ export function createManagedRoomRelay({ origin, scope, authorize, repository, a
         if (entry && matches(identity, entry)) entry.until = now() + 12000;
         const people = await activePeople(signal);
         if (!await recheck()) return refused();
-        result = { people: people.map(({ id, label }) => ({ id, label })), agents: [...roster.values()].map(({ id, label }) => ({ id, label })),
+        result = { people: currentPeople(people).map(({ id, label }) => ({ id, label })), agents: [...roster.values()].map(({ id, label }) => ({ id, label })),
           ...repository.read(identity, body.after) };
         break;
       }
@@ -245,22 +321,20 @@ export function createManagedRoomRelay({ origin, scope, authorize, repository, a
             (body.agentId !== undefined && !roster.has(body.agentId))) return refused();
         const people = await activePeople(signal);
         if (!await recheck()) return refused();
-        result = repository.post(identity, body, people);
+        result = repository.post(identity, body, currentPeople(people));
         if (!result) return refused();
+        if (result.state) return response({ ok: false, state: result.state }, 409);
         const agent = roster.get(body.agentId);
         if (agent && !result.replay) {
-          let text;
-          try { text = await agent.reply({ text: body.text, cause: result.id, signal }); } catch { /* No fallback. */ }
+          result.agentState = await askAgent(agent, result, body, identity, recheck, signal);
           if (!await recheck()) return refused();
-          result.agentState = validString(text, 4000) && repository.reply(identity, result.id, agent, text)
-            ? 'recorded' : 'unconfirmed';
         }
         break;
       }
       case 'asset-read': {
         if (!repository.member(identity) || !validId(body.id) || !await recheck()) return refused();
         const attachment = repository.asset(identity, body.id);
-        if (!attachment) return refused();
+        if (!attachment) return response({ ok: false, state: 'asset_unavailable' }, 404);
         result = { attachment };
         break;
       }

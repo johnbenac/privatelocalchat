@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -56,7 +57,13 @@ test('two concurrent relay actors share durable originals, scoped audiences and 
     if (text === 'hold model result') await new Promise(resolve => { held = resolve; });
     return 'Agent reply';
   } };
-  const relay = repository => createManagedRoomRelay({ origin, scope, authorize, repository, agents: [agent] });
+  let reservations = 0;
+  const paid = {
+    id: 'paid-agent', label: 'Sponsored agent',
+    async reserve() { reservations++; return { ok: false, code: 'allowance-exhausted' }; },
+    async reply() { assert.fail('A refused reservation must never dispatch'); },
+  };
+  const relay = repository => createManagedRoomRelay({ origin, scope, authorize, repository, agents: [agent, paid] });
   const a = relay(first);
   const b = relay(second);
   const run = (actor, session, operation, fields) => actor(request(session, operation, fields)).then(result => result.json());
@@ -67,9 +74,15 @@ test('two concurrent relay actors share durable originals, scoped audiences and 
   await run(b, 'second-session', 'room-join', named);
   assert.equal((await a(request('first-session', 'room-read', { after: 0 }, bridgeOrigin))).status, 403);
   assert.equal((await run(a, 'resident-session', 'room-join', named)).ok, false);
+  const paidPost = { original: 'paid-original', text: 'Cannot spend past the allowance', recipients: [], agentId: paid.id };
+  assert.equal((await run(a, 'first-session', 'room-post', paidPost)).agentState, 'unconfirmed');
+  assert.equal((await run(b, 'first-session', 'room-post', paidPost)).agentState, 'unconfirmed');
+  assert.equal(reservations, 1);
   const attachment = { name: 'private.txt', text: 'Synthetic attachment' };
   const direct = await run(a, 'first-session', 'room-post', { original: 'private-post', text: 'Private', recipients: [], attachment });
-  assert.equal((await run(a, 'second-session', 'asset-read', { id: direct.id })).ok, false);
+  assert.equal((await run(a, 'second-session', 'asset-read', { id: direct.id })).state, 'asset_unavailable');
+  const absent = { original: 'declined-audience', text: 'Keep to the selected audience', recipients: ['not-present'] };
+  assert.equal((await run(a, 'first-session', 'room-post', absent)).state, 'audience_changed');
   assert.deepEqual((await run(a, 'first-session', 'asset-read', { id: direct.id })).attachment, attachment);
   for (let round = 0; round < 20; round++) {
     const input = { original: 'parallel-' + round, text: 'Shared', agentId: agent.id };
@@ -103,4 +116,36 @@ test('two concurrent relay actors share durable originals, scoped audiences and 
   assert.equal((await run(b, 'replacement', 'room-join', named)).ok, true);
   assert.deepEqual((await run(b, 'replacement', 'room-read', { after: 0 })).posts, []);
   assert.equal((await run(b, 'replacement', 'asset-read', { id: direct.id })).ok, false);
+});
+
+test('twenty abrupt writer exits preserve committed originals and omit uncommitted rows', async t => {
+  const scratch = await mkdtemp(join(tmpdir(), 'plc-managed-room-crash-'));
+  t.after(() => rm(scratch, { recursive: true }));
+  const filename = join(scratch, 'relay.sqlite');
+  const identity = makeIdentity('guest-first');
+  const writer = `
+    import { DatabaseSync } from 'node:sqlite';
+    import { openManagedRoomStore } from ${JSON.stringify(new URL('../scripts/managed-room-relay.mjs', import.meta.url).href)};
+    const { filename, scope, identity, original } = JSON.parse(process.argv[1]);
+    const repo = openManagedRoomStore(filename, scope);
+    const seeded = repo.join(identity, 'Recovery witness');
+    const post = repo.post(identity, { original, text: 'Durable request' }, []);
+    if (!seeded || !post) process.exit(2);
+    const interrupted = new DatabaseSync(filename);
+    interrupted.exec("BEGIN IMMEDIATE; UPDATE posts SET payload = '{}' WHERE room IS NOT NULL");
+    process.kill(process.pid, 'SIGKILL');
+  `;
+  for (let repeat = 0; repeat < 20; repeat++) {
+    const original = 'recovery-' + repeat;
+    const child = spawnSync(process.execPath,
+      ['--input-type=module', '-e', writer, JSON.stringify({ filename, scope, identity, original })]);
+    assert.equal(child.signal, 'SIGKILL', child.stderr.toString());
+    const reopened = openManagedRoomStore(filename, scope);
+    try {
+      assert.equal(reopened.read(identity, 0).posts.length, Math.min(repeat + 1, 12));
+      assert.equal(reopened.read(identity, 0).posts[0].text, 'Durable request');
+      assert.equal(reopened.post(identity, { original, text: 'Durable request' }, []).replay, true);
+      assert.equal(reopened.post(identity, { original, text: 'Changed' }, []).state, 'original_conflict');
+    } finally { reopened.close(); }
+  }
 });
