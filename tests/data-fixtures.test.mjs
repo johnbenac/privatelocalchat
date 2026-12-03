@@ -52,12 +52,17 @@ test('encounter snapshot checks detect missing readback and a plaintext copy', (
     {id:'event-b',speaker:'assistant',content:{text:'An attributed fixture response'}}];
   const rows = [{id:'thread',participants,events}];
   const keyed = list => Object.fromEntries(list.map(item => [item.id,item]));
-  const plain = {expected:{encounters:rows},storage:{local:{'plc.encounters.v1':
+  const plain = {expected:{encounters:rows,local:{chatThreads:[{id:'thread'}]}},storage:{local:{'plc.encounters.v1':
     JSON.stringify({participants:keyed(participants),events:keyed(events)})}}};
   const vault = {expected:{encounters:rows},storage:{local:{},idb:{}}};
   assert.deepEqual(encounterProblems({plain,vault}), []);
   const leak = { ...vault, storage:{local:{other:JSON.stringify(events)}} };
   assert.match(encounterProblems({plain,vault:leak}).join(' '), /readable/);
+  const altered = structuredClone(plain);
+  const ledger = JSON.parse(altered.storage.local['plc.encounters.v1']);
+  ledger.events['event-a'].content.text = 'Different persisted words';
+  altered.storage.local['plc.encounters.v1'] = JSON.stringify(ledger);
+  assert.match(encounterProblems({plain:altered,vault}).join(' '), /differs from the projection/);
   assert.match(encounterProblems({plain,vault:{...vault,expected:{encounters:[]}}}).join(' '), /changed/);
 });
 

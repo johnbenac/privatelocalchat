@@ -342,6 +342,14 @@ try{
       'the writer must produce both saved characters and actual attributed messages');
     const problems = encounterProblems({plain,vault});
     assert(!problems.length, 'the encounter snapshot is incomplete or readable at rest: '+problems.join(' | '));
+    const allOwned = await page.evaluate(async rows => {
+      const {app} = await import(window.plcApp.moduleBase()+'chat/vault/vault-store.mjs');
+      const persisted = await app.vaultSession.readChatProjection();
+      return rows.every(row => persisted.encounters.some(record =>
+        record.owner.type === 'thread' && record.owner.id === row.id
+        && row.events.every(event => Object.hasOwn(record.value.events,event.id))));
+    }, witnesses);
+    assert(allOwned,'the vault writer persisted each event under its own typed thread owner');
     console.log('encounter witness: '+witnesses.length+' conversations and '+lines.length+' attributed events');
   }
   if (identityFixture) {

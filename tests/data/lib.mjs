@@ -149,15 +149,24 @@ export function encounterProblems({plain,vault}) {
   const key = 'plc.encounters.v1';
   const ledger = parse(plain.storage.local[key]);
   const vaultBytes = JSON.stringify(vault.storage);
+  const threads = new Set((plain.expected.local?.chatThreads ?? []).map(thread => thread.id));
+  const seenThreads = new Set();
+  const seenEvents = new Set();
   for (const row of rows) {
+    if (!threads.has(row.id) || seenThreads.has(row.id)) problems.push('a projected encounter has an unknown or duplicate thread');
+    seenThreads.add(row.id);
     const participants = new Set(row.participants.map(participant => participant.id));
-    if (row.participants.some(participant => !ledger?.participants?.[participant.id])) {
-      problems.push('a claimed participant is absent from plain storage');
+    if (participants.size !== row.participants.length || row.participants.some(participant =>
+      mismatch(participant, ledger?.participants?.[participant.id]) ||
+      mismatch(ledger.participants[participant.id], participant))) {
+      problems.push('the plain participant or its identity differs from the projection');
     }
     for (const event of row.events) {
-      if (!ledger?.events?.[event.id] || !participants.has(event.speaker)) {
-        problems.push('a claimed event is absent or has no admitted speaker');
+      if (seenEvents.has(event.id) || !participants.has(event.speaker) ||
+          mismatch(event, ledger?.events?.[event.id]) || mismatch(ledger.events[event.id], event)) {
+        problems.push('the plain event, content or speaker differs from the projection');
       }
+      seenEvents.add(event.id);
       const text = event.content?.text;
       if (typeof text === 'string' && text.length >= 8
           && (vaultBytes.includes(text) || vaultBytes.includes(JSON.stringify(text).slice(1,-1)))) {
