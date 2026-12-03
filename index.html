@@ -1280,7 +1280,7 @@
       // ---- sharing and transfer (chat/transfer/transfer-glue.mjs; the dialogs are in transfer-ui.mjs) ----
       const transfer = createTransferGlue({
         provider, M: () => M, moduleBase, el, openAppDialog, showToast, loadRoberta: () => loadRoberta(), importConfigInput, importInput, tokenInput, downloadText, exportHistory,
-        updateBackupNudge, threads: () => threads, folders: () => convoList.folders(), assistant, prefs, savePrefs, loadDocModules, loadCrypto: () => loadCrypto(), buildBackup: (...a) => buildBackup(...a),
+        updateBackupNudge, currentThread, encounters, threads: () => threads, folders: () => convoList.folders(), assistant, prefs, savePrefs, loadDocModules, loadCrypto: () => loadCrypto(), buildBackup: (...a) => buildBackup(...a),
         openAbout, openProviderSettings, createThread, getThread, setCurrentThreadId: id => { currentThreadId = id; }, renderThreadList: () => renderThreadList(), selectThread,
         updateChatAvailability, threadTitleInput, systemPromptInput, messageInput
       });

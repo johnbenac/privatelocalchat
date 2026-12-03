@@ -53,6 +53,8 @@ The "copy" button beside the key field writes the key, as plain text, to the sys
 
 The chat history file, a protected backup and a settings file are made in the browser and handed to the browser's download. The app keeps no copy of them and does not know where they go. The only trace is the time of the last export, kept in the preferences, which drives the backup reminder. The chat history file and a backup include the chats in Trash, but not temporary chats. The chat history file is readable by anyone who has it. A protected backup is encrypted under a password the person chooses. A settings file holds the endpoint, the model and the theme, and an API key only as described above.
 
+The selected encounter report is a separate readable local file made from the open saved conversation. The person chooses the recipients and saves the prepared file. It carries attributed events their selected audience may receive, with counts for withheld records. It leaves the source conversation unchanged and adds no export timestamp. The file contains no routing credentials or attachment bytes and carries no permission to admit the report as firsthand experience.
+
 ### What clearing site data removes
 
 Browsers offer to clear the site data of an address. In current browsers that removes local storage, session storage, IndexedDB, Cache Storage and OPFS for the address, which is everything in the table below and the downloaded models. That is the browser's behaviour, not the app's, and the app cannot prevent it. Settings tells the person that browsers can clear site data and that a backup is the only copy that survives it. When the app updates itself it removes only its own saved copies of the app (section 2e).

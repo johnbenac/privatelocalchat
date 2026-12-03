@@ -5,6 +5,7 @@
 // host: provider (chat/provider/provider-settings.mjs), M(), moduleBase(), el, openAppDialog, showToast, loadRoberta(), importConfigInput, importInput, tokenInput, downloadText,
 // exportHistory, updateBackupNudge, threads(), folders(), assistant, prefs, savePrefs, loadDocModules, loadCrypto, buildBackup, openAbout, openProviderSettings, createThread, getThread,
 // setCurrentThreadId, renderThreadList, selectThread, updateChatAvailability, threadTitleInput, systemPromptInput, messageInput
+import { encounterId } from "../encounters/records.mjs";
 import { appSession } from "../vault/vault-store.mjs";
 export function createTransferGlue(host) {
   const { provider, el, openAppDialog, showToast, importConfigInput, importInput, tokenInput, downloadText, exportHistory, updateBackupNudge,
@@ -28,6 +29,15 @@ export function createTransferGlue(host) {
     try { appSession.removeItem('plc.pendingToken.v1'); } catch (err) { /* nothing stored */ }
     transferUi?.renderPending();
   }
+  function reportSelection() {
+    const thread = host.currentThread?.();
+    if (!thread || thread.temporary || document.documentElement.classList.contains("locked")) return null;
+    const snapshot = host.encounters.snapshot();
+    const id = encounterId(thread.id);
+    return snapshot.ok && !snapshot.ledger.intent && snapshot.ledger.encounters[id]
+      ? { thread, snapshot, id } : null;
+  }
+
   const transferApp = {
     siteConfig: window.SITE_CONFIG || {},
     callRoberta: () => host.loadRoberta().then(r => r.openCall()),
@@ -61,6 +71,31 @@ export function createTransferGlue(host) {
     chooseChatFile: () => importInput.click(),
     downloadText,
     exportHistory: () => { exportHistory(); updateBackupNudge(); },
+    selectedReport() {
+      const selected = reportSelection();
+      if (!selected) return null;
+      const { thread, snapshot, id } = selected;
+      const participants = Object.values(snapshot.ledger.participants)
+        .filter(person => person.encounter === id)
+        .map(({ id, name, kind }) => ({ id, name, kind }));
+      const stillSelected = () => {
+        const current = reportSelection();
+        return current?.thread.id === thread.id && current.snapshot === snapshot;
+      };
+      return { title: thread.title || "Current conversation", participants, async prepare(recipientIds) {
+        if (!stillSelected()) return { ok: false, code: "source-changed" };
+        const { exportSelectedReport } = await import(host.moduleBase() + "chat/encounters/selected-report.mjs");
+        const result = await exportSelectedReport(snapshot.ledger, { encounterId: id, recipientIds });
+        if (!result.ok) return result;
+        if (!stillSelected()) return { ok: false, code: "source-changed" };
+        const fileText = new TextDecoder().decode(result.bytes);
+        return { ok: true, omissions: result.omissions, save() {
+          if (!stillSelected()) return false;
+          downloadText("selected-encounter-report.json", fileText, "application/json");
+          return true;
+        } };
+      } };
+    },
     chatCounts: () => ({
       conversations: host.threads().filter(t => !t.temporary).length, projects: host.folders().length, memory: assistant.memory.items.length,
       presets: assistant.customPresets.length, hasInstructions: Boolean((prefs.instructions || '').trim())

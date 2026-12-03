@@ -316,6 +316,66 @@ export function createTransferUi({ app, el, openAppDialog, showToast, icon, doc 
     return handle;
   }
 
+  function selectedReportCard() {
+    const selection = app.selectedReport?.();
+    if (!selection?.participants.length) return null;
+    const card = el("section", "flow-card");
+    const title = el("h3", null, "Export selected encounter report");
+    title.id = "selectedReportTitle";
+    card.setAttribute("aria-labelledby", title.id);
+    const roster = el("fieldset");
+    roster.append(el("legend", null, "Choose recipients"));
+    const choices = selection.participants.map(({ id, name, kind }) => {
+      const label = el("label", "flow-check");
+      const box = el("input"); box.type = "checkbox";
+      label.append(box, el("span", null, name + " (" + kind + ") · " + id));
+      roster.append(label);
+      return { id, box };
+    });
+    const message = status();
+    const prepare = button("Prepare report");
+    const save = button("Save report file", { primary: true });
+    save.hidden = true;
+    prepare.disabled = true;
+    let preview = null;
+    const refresh = () => {
+      preview = null; save.hidden = true; message.textContent = "";
+      prepare.disabled = !choices.some(({ box }) => box.checked);
+    };
+    roster.addEventListener("change", refresh);
+    prepare.addEventListener("click", async () => {
+      roster.disabled = true; prepare.disabled = true; save.hidden = true; preview = null;
+      message.textContent = "Preparing report…";
+      try {
+        const result = await selection.prepare(choices.filter(({ box }) => box.checked).map(({ id }) => id));
+        if (!card.isConnected) return;
+        if (!result.ok) {
+          message.textContent = result.code === "source-changed"
+            ? "The conversation changed. Reopen this dialog and choose recipients again."
+            : "A report could not be prepared for this audience. Check the selected recipients and the conversation’s attribution.";
+          return;
+        }
+        preview = result;
+        const omitted = result.omissions.reduce((sum, item) => sum + item.count, 0);
+        message.textContent = omitted ? "Report ready. Omissions recorded: " + omitted + "." : "Report ready.";
+        save.hidden = false;
+      } catch {
+        message.textContent = "The report could not be prepared.";
+      } finally {
+        roster.disabled = false; prepare.disabled = false;
+      }
+    });
+    save.addEventListener("click", () => {
+      const saved = preview?.save();
+      preview = null; save.hidden = true;
+      message.textContent = saved ? "Report file saved." : "The conversation changed. Reopen this dialog and choose recipients again.";
+    });
+    card.append(title, el("p", null, "Conversation: " + selection.title),
+      notice("Anyone who can open the file can read the included content. Only records permitted for every selected recipient are included."),
+      roster, prepare, save, message);
+    return card;
+  }
+
   // ---- chats and backups ------------------------------------------------------------------------------------------------
   async function openTransferChats() {
     const counts = app.chatCounts();
@@ -362,7 +422,10 @@ export function createTransferUi({ app, el, openAppDialog, showToast, icon, doc 
     const settingsBtn = button("Transfer settings", { id: "chatsToSettingsBtn" });
     importRow.append(importBtn, settingsBtn);
 
-    body.append(exportCard, backupCard, importRow);
+    body.append(exportCard);
+    const reportCard = selectedReportCard();
+    if (reportCard) body.append(reportCard);
+    body.append(backupCard, importRow);
     const handle = openAppDialog({ title: "Transfer chats and backups", content: body, wide: true });
     exportBtn.addEventListener("click", () => { app.exportHistory(); showToast("Conversations exported."); });
     backupBtn.addEventListener("click", async () => {
