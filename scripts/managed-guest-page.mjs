@@ -2,13 +2,13 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { managedRoomActions } from '../chat/channel/managed-guest.mjs';
+import { managedRoomActions } from './managed-guest.mjs';
 
 export function renderManagedGuestPage(profile, { modulePath } = {}) {
   const { receiverOrigin, bridgeOrigin, audience, encounter, resource, actions, wireProfileId } = profile;
   const group = Array.isArray(actions) && actions.some(action => managedRoomActions.includes(action));
   const filename = group ? 'managed-group-room-ui.mjs' : 'managed-guest-ui.mjs';
-  modulePath ??= '/chat/channel/' + filename;
+  modulePath ??= '/scripts/' + filename;
   for (const origin of [receiverOrigin, bridgeOrigin]) {
     const url = new URL(origin);
     if (url.protocol !== 'https:' || url.origin !== origin) throw new TypeError('Expected exact HTTPS origins');

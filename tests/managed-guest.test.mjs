@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { consumeManagedGuestInvitation, joinManagedGuest } from '../chat/channel/managed-guest.mjs';
+import { consumeManagedGuestInvitation, joinManagedGuest } from '../scripts/managed-guest.mjs';
 
 const receiverOrigin = 'https://receiver.invalid';
 const profile = { receiverOrigin, bridgeOrigin: 'https://bridge.invalid', audience: 'fixture',
@@ -147,7 +147,7 @@ test('keeps receipts separate and renders only the original-bound public reply',
 });
 
 test('pagehide aborts an in-flight join before a session can mount', async () => {
-  const { mountManagedGuestRoom } = await import('../chat/channel/managed-guest-ui.mjs');
+  const { mountManagedGuestRoom } = await import('../scripts/managed-guest-ui.mjs');
   const calls = [];
   const page = new EventTarget();
   const element = () => ({ setAttribute() {}, append() {}, replaceChildren() {} });

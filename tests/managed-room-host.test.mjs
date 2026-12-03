@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createManagedRoomHost } from '../chat/channel/managed-room-host.mjs';
+import { createManagedRoomHost } from '../scripts/managed-room-host.mjs';
 import { renderManagedGuestPage } from '../scripts/managed-guest-page.mjs';
 
 const bridgeOrigin = 'https://bridge.invalid';

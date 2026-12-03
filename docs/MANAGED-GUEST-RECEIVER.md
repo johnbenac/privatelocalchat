@@ -1,7 +1,7 @@
 # Managed guest receiver (T458)
 
 The selected T1797 room host can mount the T434 browser binding with
-`mountManagedGuestRoom(main, profile)` from `chat/channel/managed-guest-ui.mjs`.
+`mountManagedGuestRoom(main, profile)` from `scripts/managed-guest-ui.mjs`.
 Supply `profile` from the operator's trusted receiver document. Its fields
 are the exact HTTPS `receiverOrigin` and `bridgeOrigin`, the room's
 `audience`, `encounter` and `resource`, and the permitted guest `actions`.

@@ -1,18 +1,25 @@
 import { readFile } from 'node:fs/promises';
 import { request as httpsRequest } from 'node:https';
-import { managedRoomActions } from '../chat/channel/managed-guest.mjs';
+import { managedRoomActions } from './managed-guest.mjs';
 import { renderManagedGuestPage } from './managed-guest-page.mjs';
 import { createManagedRoomAuthority, createManagedRoomRelay, openManagedRoomStore } from './managed-room-relay.mjs';
 
 const guestAssets = [
-  '/chat/channel/managed-guest.mjs',
-  '/chat/channel/managed-group-room-ui.mjs',
-  '/chat/channel/managed-guest-ui.mjs',
+  '/scripts/managed-guest.mjs',
+  '/scripts/managed-group-room-ui.mjs',
+  '/scripts/managed-guest-ui.mjs',
 ];
 
 export function pinnedRoomFetch(ca, { lookup } = {}) {
   return (url, options) => new Promise((resolve, reject) => {
     const request = httpsRequest(url, { ...options, ca, lookup }, response => {
+      response.once('error', reject);
+      response.once('aborted', () => reject(new Error('Room checker response aborted')));
+      if (response.statusCode !== 200) {
+        response.resume();
+        reject(new Error('Room checker did not confirm authority'));
+        return;
+      }
       const chunks = [];
       let bytes = 0;
       response.on('data', chunk => {
@@ -20,8 +27,7 @@ export function pinnedRoomFetch(ca, { lookup } = {}) {
         if (bytes > 8192) response.destroy(new RangeError('Invalid room checker reply'));
         else chunks.push(chunk);
       });
-      response.on('end', () => resolve(new Response(Buffer.concat(chunks), { status: response.statusCode })));
-      response.on('error', reject);
+      response.once('end', () => resolve(new Response(Buffer.concat(chunks))));
     });
     request.on('error', reject);
     request.end(options.body);

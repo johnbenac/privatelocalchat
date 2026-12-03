@@ -36,7 +36,7 @@ export async function mountManagedGroupRoom(root, profile, browser = root.ownerD
   const enter = node('button', 'Enter room');
   join.append(nameLabel, enter);
   status.textContent = 'Choose the name other participants will see.';
-  root.append(join);
+  root.append(node('p', 'Anyone holding this invitation can enter with the same guest access.'), join);
 
   const peopleHeading = node('h2', 'Present');
   const people = node('ul');
@@ -136,19 +136,30 @@ export async function mountManagedGroupRoom(root, profile, browser = root.ownerD
     try {
       if (!pending) {
         const selected = file.files[0];
+        const draft = { original: browser.crypto.randomUUID(), text: message.value,
+          ...(audience.value && { recipients: [audience.value] }),
+          ...(agent.value && { agentId: agent.value }) };
         if (selected?.size > 6000) {
           status.textContent = 'This room accepts text files up to 6 KB.';
           return;
         }
         const attachment = selected && { name: selected.name, text: await selected.text() };
         if (lifetime.signal.aborted) return;
-        pending = { original: browser.crypto.randomUUID(), text: message.value,
-          ...(audience.value && { recipients: [audience.value] }),
-          ...(agent.value && { agentId: agent.value }), ...(attachment && { attachment }) };
+        pending = { ...draft, ...(attachment && { attachment }) };
       }
       const result = await access.room('room-post', pending);
       if (lifetime.signal.aborted) return;
       if (result?.state === 'closed') return close('Room access ended.');
+      if (result?.state === 'audience_changed') {
+        pending = undefined;
+        status.textContent = 'A selected participant left. Choose an audience before posting.';
+        return;
+      }
+      if (result?.state === 'original_conflict') {
+        pending = undefined;
+        status.textContent = 'The room already has different content for this message.';
+        return;
+      }
       if (!result?.ok) {
         status.textContent = 'Posting is unconfirmed. Retry to check the same message.';
         return;
@@ -156,6 +167,8 @@ export async function mountManagedGroupRoom(root, profile, browser = root.ownerD
       pending = undefined;
       form.reset();
       status.textContent = result.agentState === 'unconfirmed' ? 'Posted. Agent reply is unconfirmed.' : 'Posted.';
+    } catch {
+      status.textContent = 'The message attachment could not be read.';
     } finally {
       send.disabled = false;
     }
