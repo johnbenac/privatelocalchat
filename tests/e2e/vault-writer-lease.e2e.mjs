@@ -33,7 +33,8 @@ try {
   await page.waitForFunction(async () => {
     const id = window.plcApp.currentThreadId();
     return /^Response complete\./.test(document.querySelector('#generationStatus').textContent) &&
-      (await window.plcApp.encounters.events(id)).filter(event => event.state === 'final').length >= 2;
+      (await window.plcApp.encounters.events(id)).filter(event => event.state === 'final').length >= 2 &&
+      localStorage.getItem('chatThreads')?.includes('Reply to: Lease chat marker');
   }, null, { timeout: 30000 });
   assert(await writerLocks(page) === 0, 'a plain page holds no writer lock');
   const plainText = await rawThreads(page);
