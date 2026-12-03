@@ -245,13 +245,13 @@ Only when the person has set one up ("Talk with a mind", docs/MIND-CONVERSATION.
 
 ### m. A request made for a receiving individual
 
-Ordinary chat is unchanged. A request made for a receiving individual (a participant of a conversation other than you and the default assistant) is composed on the device by `chat/context/composer.mjs`, before anything is looked up, summarised or sent, and then goes to the provider you chose, like any other request. No screen starts such a request yet; the sender takes it from the app's own code. What it carries is set by your saved sharing choices (Settings, Data controls, "What a receiving individual is told"; `docs/RECEIVER-POLICY.md`):
+Ordinary chat is unchanged. A request made for a receiving individual (a participant of a conversation other than you and the default assistant) is composed on the device by `chat/context/composer.mjs`, before anything is looked up, summarised or sent, and then goes to the provider you chose, like any other request. The Reply sequence and explicit prepared model reply controls can start this kind of request. What it carries is set by your saved sharing choices (Settings, Data controls, "What a receiving individual is told"; `docs/RECEIVER-POLICY.md`):
 
 - the lines of the conversation the individual was meant to hear, as the app recorded them. Older lines with no record of who they were for are left out unless you say otherwise;
 - your memory, your preferences and the chat's instructions only if you switched each one on, and never memory in a temporary chat;
 - the documents the conversation's own messages carried, only when the message that carried them is itself shared with that individual. A document longer than 20,000 characters, a picture, or one that cannot be read is left out and listed as left out in the preview;
 - a character's design and lore only when they belong to that individual;
-- a package report only when its audience names that individual, and a name in a report stands for a participant only through the list you keep in the same place. A name is never marked as checked.
+- a locally retained package report only when its exact audience handle is mapped to that individual, its standing is allowed, and any source report it derives from is also shareable. It is labelled unverified. The app rechecks its saved source and sharing choices before dispatch and before saving the reply. The reply is kept for that individual alone and stays out of later model context.
 
 The choices are saved in this browser under `plc.receiverPolicy.v1` like other settings (kept in the vault when it is on). The "show what it would be told" preview shows counts and reasons only, never the text, and sends nothing.
 

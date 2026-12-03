@@ -226,7 +226,8 @@ export function createSender(host) {
     if (receiver != null && receiver !== assistantId(thread.id) && receiver !== personId(thread.id)) {
       // fail closed: a request for a receiving individual is never built without the composer
       if (typeof host.receiverContext !== 'function') throw Object.assign(new Error('No context composer is available, so nothing was sent for this receiver.'), { code: 'composer-unavailable' });
-      const composed = await host.receiverContext({ thread, view, receiver, scheduledScope });
+      const composed = await host.receiverContext({ thread, view, receiver, scheduledScope,
+        includePackageReports: Boolean(captureInputs) });
       if (composed.error) throw Object.assign(new Error(composed.error.message), { code: composed.error.code });
       if (sharedReply && composed.feedRestricted) {
         throw new Error('Private feed material needs a reply saved for the selected recipient.');
@@ -234,7 +235,7 @@ export function createSender(host) {
       if (sharedReply && !captureInputs && composed.scheduledRestricted) {
         throw new Error('A scoped sequence reply can only be used in another scoped turn.');
       }
-      captureInputs?.(composed.items);
+      captureInputs?.(composed.items, composed.reportsCurrent);
       contextSources = composed.options.sources;
       const composedMessages = messagesForInference(composed.view, composed.options);
       if (mode === 'continue') composedMessages.push({ role: 'user', content: CONTINUE_PROMPT });
@@ -422,15 +423,16 @@ export function createSender(host) {
         return { status: 'failed', code: 'prompt-changed' };
       }
       const settled = new Set(scheduledScope.events);
-      let inputs = [];
+      let inputs = [], reportsCurrent = () => true;
       const context = structuredClone(await buildInferenceMessages(thread, position + 1, 'new', {
-        receiver, sharedReply: true, scheduledScope, captureInputs: items => { inputs = items; }
+        receiver, sharedReply: true, scheduledScope, captureInputs: (items, currentReports) => { inputs = items; if (currentReports) reportsCurrent = currentReports; }
       }));
       if (!inputs.some(item => item.provenance?.messageId === prompt.id)) {
         return { status: 'failed', code: 'prompt-not-permitted' };
       }
+      const usedReports = inputs.some(item => item.provenance?.packageRoot);
       const derivedFrom = [...new Set(inputs.flatMap(item => [
-        item.provenance?.eventId, ...(item.provenance?.derivedFrom ?? [])
+        item.provenance?.eventId, ...(item.provenance?.packageRoot ? [] : item.provenance?.derivedFrom ?? [])
       ]).filter(Boolean))];
       const person = personId(threadId);
       const eventsById = new Map(host.scheduledEvents(threadId).map(event => [event.id, event]));
@@ -441,7 +443,7 @@ export function createSender(host) {
         const eventId = item.provenance?.eventId;
         return eventId && eventsById.get(eventId)?.content?.digest !== digestOf(item.text);
       })) return { status: 'failed', code: 'context-changed' };
-      const canShowPerson = derivedFrom.every(id => audienceWithin(together, eventsById.get(id).audience))
+      const canShowPerson = !usedReports && derivedFrom.every(id => audienceWithin(together, eventsById.get(id).audience))
         && inputs.every(({ provenance }) => {
           const audience = provenance?.audience;
           if (provenance?.eventId || audience === 'encounter' || audience === 'chosen-by-owner') return true;
@@ -462,20 +464,22 @@ export function createSender(host) {
       const result = await sendToApi(context, controller.signal, () => {}, execution, () => {
         if (!current()) controller.abort();
         controller.signal.throwIfAborted();
+        if (!reportsCurrent()) throw Object.assign(new Error('Sharing choices or a saved report changed.'), { code: 'context-changed' });
         dispatched = true;
       });
       controller.signal.throwIfAborted();
       if (typeof result.text !== 'string' || !result.text.trim() || !['stop', 'length'].includes(result.finishReason)) {
         return { status: 'failed', code: 'no-final-reply' };
       }
+      if (!reportsCurrent()) return { status: 'failed', code: 'context-changed' };
       saving = true;
       const saved = await host.receiveScheduledReply({
         thread: threadId, speaker: receiver, expression: 'model', modality: 'text', standing: 'recorded',
         authority: 'none', observed: false,
         text: result.text, outcome: result.finishReason === 'length' ? 'length' : 'complete',
         derivedFrom, audience: canShowPerson ? [receiver, person] : [receiver], runtime: execution.label,
-        occurrence: { source: 'plc:conversation-queue', id }
-      }, { guard: ledger => !controller.signal.aborted && current() && ledger.participants[receiver]?.individualId === individualId
+        occurrence: { source: usedReports ? 'plc:package-report-reply' : 'plc:conversation-queue', id }
+      }, { guard: ledger => !controller.signal.aborted && current() && reportsCurrent() && ledger.participants[receiver]?.individualId === individualId
         && !corrected(Object.values(ledger.events)) && inputProof.every(([eventId, proof]) =>
           ledger.events[eventId] && eventProof(ledger.events[eventId]) === proof) });
       return saved.ok ? { status: 'completed', ...(canShowPerson ? { text: result.text } : {}) }

@@ -18,6 +18,8 @@ export const MAX_HANDLES = 64, MAX_HANDLE = 120, MAX_ID = 300;
 export const STANDING_CHOICES = Object.freeze([
   ['recorded', 'Lines as they were said'],
   ['reported', 'Reports brought in from outside'],
+  ['authored-seed', 'Authored notes from packages'],
+  ['synthetic-report', 'Fictional reports from packages'],
   ['correction', 'Corrections'],
   ['continued', 'Continued replies'],
   ['revised', 'Revised lines'],

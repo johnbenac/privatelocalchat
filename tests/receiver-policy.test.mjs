@@ -82,7 +82,8 @@ test('composerPolicy: standings reach the composer only when the person restrict
   const none = applyEdit(defaultPolicy(), { kind: 'standings', value: [] });
   assert.deepEqual(composerPolicy(none).standings, []);
   assert.match(describePolicy(none).find((l) => l.id === 'standings').text, /No recorded lines/);
-  assert.equal(STANDING_CHOICES.length, 8);
+  assert.equal(STANDING_CHOICES.length, 10);
+  assert.ok(STANDING_CHOICES.some(([id]) => id === 'synthetic-report'));
 });
 
 test('the store: save, read back, an unchanged edit writes nothing, failures change nothing', async () => {

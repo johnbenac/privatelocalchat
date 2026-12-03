@@ -512,5 +512,6 @@ export function createCharactersUi(host) {
       return listed.ok ? listed.records.find(record => record.individualId === individualId)?.recordVersion ?? null : null;
     }
   };
-  return { chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, preparedCharacters, get temporaryStore() { return temp?.store || null; } };
+  const reportCharacters = { list: persistent.list, open: persistent.open };
+  return { chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, preparedCharacters, reportCharacters, get temporaryStore() { return temp?.store || null; } };
 }

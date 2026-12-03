@@ -1094,8 +1094,10 @@
       // what a receiving individual may be told (docs/RECEIVER-POLICY.md): the person's saved sharing policy and the documents the conversation's own messages carry; used only for a request made for a receiver
       const receiverPolicyStore = createReceiverPolicyStore({ storage: appLocal });
       const receiverDocuments = createReceiverDocuments({ store: vaultDocs });
+      const { createPackageReports } = await import(moduleBase() + 'chat/context/package-reports.mjs');
+      const packageReports = createPackageReports(characters.reportCharacters);
       const safePolicy = { personal: { memory: false, preferences: false, systemPrompt: false }, legacyTranscript: 'exclude' };   // the safe default, used when the saved choices cannot be read
-      const receiverContext = createReceiverContext({ encounters: encounters.facade, memory: () => assistant.memory, prefs: () => prefs, documents: receiverDocuments.documents,
+      const receiverContext = createReceiverContext({ encounters: encounters.facade, memory: () => assistant.memory, prefs: () => prefs, documents: receiverDocuments.documents, packageReports,
         policy: () => { const saved = receiverPolicyStore.read(); return saved.ok ? composerPolicy(saved.policy) : safePolicy; } });   // docs/CONTEXT-COMPOSER.md
       const [
         { createFeedRegistryStore }, { createRegisteredReportFeed }, { createReceiverFeed },

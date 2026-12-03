@@ -143,7 +143,8 @@ export async function composeContext(input = {}) {
     if (!who.includes(receiver)) { exclude(r.id, 'report', who.some(Boolean) ? 'audience' : 'audience-unmapped'); continue; }
     if (allowedStandings && !allowedStandings.has(r.standing)) { exclude(r.id, 'report', 'standing'); continue; }
     permitted.push({ id: r.id, kind: 'report', text: text(r.text), role: null, order: 0, derivedFromReports: r.derivedFrom,
-      provenance: { source: 'package-report', documentId: r.id, scope: 'scoped', audience: r.audience.slice(), standing: r.standing, attributedTo: reportedTo(r), ...(r.derivedFrom ? { derivedFrom: r.derivedFrom.slice() } : {}) },
+      provenance: { source: 'package-report', documentId: r.id, scope: 'scoped', audience: r.audience.slice(), standing: r.standing, attributedTo: reportedTo(r), ...(r.packageRoot ? { packageRoot: r.packageRoot,
+        sourceEntry: r.sourceEntry, authority: 'none', authenticated: false } : {}), ...(r.derivedFrom ? { derivedFrom: r.derivedFrom.slice() } : {}) },
       reason: 'its audience names the receiver (through the person’s handle map)' });
   }
 
@@ -237,7 +238,10 @@ export async function composeContext(input = {}) {
   for (const p of ordered) {
     if (p.kind === 'design' || p.kind === 'lore' || p.kind === 'preferences' || p.kind === 'memory') pre.push(p.text);
     else if (p.kind === 'document') { if (p.attachedTo != null) out.options.attachmentText[p.id] = p.text; else pre.push('[Document: ' + (p.name || p.id) + ']\n' + p.text); out.options.sources.push({ docId: p.id, name: p.name }); }
-    else if (p.kind === 'report' || p.kind === 'event') pre.push('Report (standing: ' + p.provenance.standing + '):\n' + p.text);
+    else if (p.kind === 'report' || p.kind === 'event') {
+      const label = p.provenance.packageRoot ? 'Unverified package report' : 'Report';
+      pre.push(label + ' (standing: ' + p.provenance.standing + '):\n' + p.text);
+    }
   }
   const msgs = ordered.filter((p) => p.kind === 'message').map((p) => (p.role === p.message.role ? p.message : { ...p.message, role: p.role }));
   out.view = { ...(thread.id != null ? { id: thread.id } : {}), systemPrompt: personal.systemPrompt ? text(thread.systemPrompt) : '', messages: msgs, ...(summaryItem ? { summary: { text: summaryItem.text, upTo: 0 } } : {}) };

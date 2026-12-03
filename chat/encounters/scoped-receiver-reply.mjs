@@ -137,7 +137,7 @@ export function createScopedReceiverReply({ encounters, receiverFeed, receiverCo
           ? scopedResult(existing, true) : provenanceUnavailable();
       }
       const view = { ...thread, messages: thread.messages.slice(0, promptIndex + 1) };
-      const composed = await receiverContext({ thread, view, receiver });
+      const composed = await receiverContext({ thread, view, receiver, includePackageReports: false });
       const dependencies = sourceEvents(composed, events(), receiver, message);
       if (!dependencies) return provenanceUnavailable();
       const derivedFrom = [...dependencies.keys()];
