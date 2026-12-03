@@ -36,9 +36,12 @@ export function createManagedRoomHost(profile, { hostOrigin, authorize, fetchReq
           typeof reply.participantId !== 'string' || !Number.isSafeInteger(reply.epoch)) {
         return { ok: false };
       }
+      if (data.participantId && (reply.participantId !== data.participantId || reply.epoch !== data.expectedEpoch + 1)) {
+        return { ok: false };
+      }
       const result = { ok: true, participantId: reply.participantId, epoch: reply.epoch };
-      if ((operation === 'issue' || operation === 'rotate') && typeof reply.bearer === 'string' &&
-          /^[a-f0-9]{64}$/.test(reply.bearer)) {
+      if (operation === 'issue' || operation === 'rotate') {
+        if (typeof reply.bearer !== 'string' || !/^[a-f0-9]{64}$/.test(reply.bearer)) return { ok: false };
         const invitation = new URL('/', receiver.origin);
         invitation.hash = new URLSearchParams({ invite: reply.bearer }).toString();
         result.invitation = invitation.href;

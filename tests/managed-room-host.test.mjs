@@ -47,3 +47,16 @@ test('the generated receiving document pins the origin and excludes opaque autho
   for (const secret of ['test-bearer','test-session','payer-fixture']) assert.equal(markup.includes(secret),false);
   assert.throws(() => renderManagedGuestPage(profile,{modulePath:'//else.invalid/managed-guest-ui.mjs'}));
 });
+
+test('host reports a refused invitation update if the returned bearer is unusable', async () => {
+  const host = createManagedRoomHost(profile, {
+    hostOrigin: bridgeOrigin,
+    authorize: async () => 'Bearer proof',
+    fetchRequest: async (url) => Response.json({
+      ok: true, participantId: 'guest-1', epoch: url.endsWith('/issue') ? 1 : 2,
+      ...(url.endsWith('/issue') ? {} : { bearer: 'malformed' }),
+    }),
+  });
+  assert.deepEqual(await host.issue('Guest', 100), { ok: false });
+  assert.deepEqual(await host.rotate({ participantId: 'guest-1', epoch: 1 }, 100), { ok: false });
+});
