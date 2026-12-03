@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { loadPlatform } from './platform.mjs';
 import { audienceWithin } from '../../chat/encounters/records.mjs';
 import { openRoomStore } from './storage.mjs';
+import { startRoomMedia } from './media.mjs';
 
 const loopback = '127.0.0.1';
 const idPattern = /^[A-Za-z0-9_-]{8,100}$/;
@@ -26,14 +27,19 @@ function checkAgents(agents) {
   });
 }
 
-function createRoomPage({ bytes, carrierPort, ready }) {
+function createRoomPage({ bytes, carrierPort, ready, media }) {
   const assets = new Map(bytes);
   for (const [path, filename] of [['/', 'room.html'], ['/room.mjs', 'room.mjs'], ['/room.css', 'room.css']]) {
     assets.set(path, readFileSync(new URL(filename, import.meta.url)));
   }
-  assets.set('/room-config.json', JSON.stringify({ carrierPort, route: 'direct' }));
+  if (media) {
+    assets.set('/room-pcm.mjs', readFileSync(new URL('../../chat/voice/room-pcm.mjs', import.meta.url)));
+    assets.set('/room-media-ui.mjs', readFileSync(new URL('./room-media-ui.mjs', import.meta.url)));
+  }
+  assets.set('/room-config.json', JSON.stringify({ carrierPort, route: 'direct', media: Boolean(media) }));
   const http = createServer((req, res) => {
     if (!ready()) return res.writeHead(503).end();
+    if (media?.forward(req, res, http.address().port)) return;
     const content = req.method === 'GET' && req.headers.host === loopback + ':' + http.address().port
       && assets.get(req.url);
     if (!content) return res.writeHead(404).end();
@@ -43,23 +49,32 @@ function createRoomPage({ bytes, carrierPort, ready }) {
       'Content-Type': type + '; charset=utf-8',
       'Content-Security-Policy': `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' ws://127.0.0.1:${carrierPort}; frame-ancestors 'none'; base-uri 'none'`,
       'Cache-Control': 'no-store',
+      'Permissions-Policy': 'microphone=(), camera=(), display-capture=()',
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
     }).end(content);
   });
+  if (media) http.on('upgrade', (req, socket, head) => {
+    if (!ready()) return socket.destroy();
+    media.upgrade(req, socket, head, http.address().port);
+  });
   return http;
 }
 
-export async function startPrivateRoom({ platformRoot, database, room, agents, carrierPort = 0, pagePort = 0 }) {
+export async function startPrivateRoom({ platformRoot, database, room, agents, carrierPort = 0, pagePort = 0, media = false }) {
   if (!idPattern.test(room)) throw new Error('Room ID must be 8 to 100 letters, digits, underscores or hyphens.');
+  if (media && !/^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/.test(room)) {
+    throw new Error('Room media IDs must start with a letter or digit and may be at most 64 characters.');
+  }
   const selected = checkAgents(agents);
-  const platform = await loadPlatform(platformRoot);
+  const platform = await loadPlatform(platformRoot, { media });
   const { invitation: I } = platform;
   const store = openRoomStore(database);
-  let issuer, issuerKey, session, ready = false, stopping = false;
+  let issuer, issuerKey, session, relay, ready = false, stopping = false;
   const resource = { kind: 'session', id: room };
   const links = new Map();
   const work = new Map();
+  const mediaDenied = new Set();
   const authorized = async (member, action) => {
     if (!ready || stopping || !store.current() || store.lookup(member.invitationId)?.revoked) return false;
     return (await session.authorize(member.invitationId, member.generation, action, now)).ok
@@ -164,7 +179,10 @@ export async function startPrivateRoom({ platformRoot, database, room, agents, c
         closed = true;
         if (member) {
           session.leave(member.invitationId, member.generation);
-          if (links.get(member.invitationId)?.link === link) links.delete(member.invitationId);
+          if (links.get(member.invitationId)?.link === link) {
+            links.delete(member.invitationId);
+            relay?.revoke(member.invitationId);
+          }
         }
       });
       link.onFrame(async frame => {
@@ -186,12 +204,25 @@ export async function startPrivateRoom({ platformRoot, database, room, agents, c
           }
           const prior = links.get(member.invitationId);
           links.set(member.invitationId, { link, member });
-          if (prior && prior.link !== link) prior.link.close(4001);
+          if (prior && prior.link !== link) {
+            relay?.revoke(member.invitationId);
+            prior.link.close(4001);
+          }
           send(link, { type: 'admitted', participantId: member.invitationId });
           return broadcast();
         }
         if (!member || !await authorized(member, 'read')) return link.close(4005);
         if (frame.type === 'leave') return link.close();
+        if (frame.type === 'media-grant') {
+          if (typeof frame.requestId !== 'string' || !idPattern.test(frame.requestId)) return link.close(4004);
+          if (!relay || mediaDenied.has(member.invitationId) || links.get(member.invitationId)?.link !== link) {
+            return send(link, failure('media-unavailable', frame.requestId));
+          }
+          const grant = relay.issue(member.invitationId);
+          return send(link, grant.ok ? {
+            type: 'media-grant', requestId: frame.requestId, room, principal: grant.principal, epoch: grant.epoch, capability: grant.capability,
+          } : failure('media-unavailable', frame.requestId));
+        }
         if (frame.type === 'read') return show(link, member);
         if (frame.type === 'status' && typeof frame.requestId === 'string' && idPattern.test(frame.requestId)) {
           const original = store.original(member.invitationId, frame.requestId);
@@ -207,7 +238,8 @@ export async function startPrivateRoom({ platformRoot, database, room, agents, c
   let page;
   try {
     const port = await carrier.listen(carrierPort, loopback);
-    page = createRoomPage({ bytes: platform.bytes, carrierPort: port, ready: () => ready && !stopping && store.current() });
+    if (media) relay = await startRoomMedia(platform.createRoomMedia(), room, () => !stopping && store.current());
+    page = createRoomPage({ bytes: platform.bytes, carrierPort: port, media: relay, ready: () => ready && !stopping && store.current() });
     await new Promise((resolve, reject) => {
       page.once('error', reject);
       page.listen(pagePort, loopback, resolve);
@@ -233,12 +265,19 @@ export async function startPrivateRoom({ platformRoot, database, room, agents, c
         store.addGrant(id, hash(token), label);
         return { token, invitation: result.invitation };
       },
+      revokeMedia(id) {
+        if (!relay || !store.lookup(id)) return false;
+        mediaDenied.add(id);
+        relay.revoke(id);
+        return true;
+      },
       async revoke(id) {
         if (!store.lookup(id)) return false;
         const result = await I.revoke(id, issuer.x, issuerKey);
         if (!result.ok) throw new Error(result.code);
         store.revoke(id, result.revocation);
         session.remove(id, 'operator');
+        relay?.revoke(id);
         for (const { controller, audience } of work.values()) if (audience.includes(id)) controller.abort();
         const linked = links.get(id);
         if (linked) {
@@ -251,6 +290,7 @@ export async function startPrivateRoom({ platformRoot, database, room, agents, c
       async close() {
         stopping = true;
         for (const { controller } of work.values()) controller.abort();
+        await relay?.close();
         await new Promise(resolve => page.close(resolve));
         await carrier.close();
         store.close();
@@ -258,6 +298,7 @@ export async function startPrivateRoom({ platformRoot, database, room, agents, c
     };
   } catch (error) {
     page?.close();
+    await relay?.close();
     await carrier.close();
     store.close();
     throw error;

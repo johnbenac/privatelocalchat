@@ -3,15 +3,20 @@ import { connect } from '/contracts/carrier/0.1.0-draft.1/client.mjs';
 import { prove } from '/contracts/invitation/0.1.0-draft.1/invitation.mjs';
 
 const element = id => document.getElementById(id);
-const { carrierPort } = await fetch('/room-config.json').then(response => response.json());
+const { carrierPort, media } = await fetch('/room-config.json').then(response => response.json());
 const key = await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify']);
 const holder = (await crypto.subtle.exportKey('jwk', key.publicKey)).x;
 element('holder').value = holder;
 const status = text => { element('status').textContent = text; };
 status('Share your holder key to request an invitation.');
 let enrollment, link, me, generation = 0, last;
+const roomMedia = media
+  ? (await import('/room-media-ui.mjs')).mountRoomMedia({ send, admitted: () => link && me })
+  : null;
 function send(frame) {
-  if (!link?.send('durable', frame).ok) status('The link could not send. Reconnect to check the original send.');
+  if (link?.send('durable', frame).ok) return true;
+  status('The link could not send. Reconnect to check the original send.');
+  return false;
 }
 
 function setChoices(select, values) {
@@ -24,6 +29,8 @@ function setChoices(select, values) {
 }
 async function join() {
   const attempt = ++generation;
+  roomMedia?.reset();
+  me = undefined;
   link?.close();
   link = undefined;
   status('Connecting directly…');
@@ -41,6 +48,8 @@ async function join() {
     connection.onLost(() => {
       if (link !== connection) return;
       link = undefined;
+      me = undefined;
+      roomMedia?.reset();
       status('Disconnected. Reconnect to resume this participant.');
       element('send').disabled = true;
     });
@@ -56,7 +65,10 @@ async function join() {
         element('send').disabled = false;
         status('Connected directly.');
         if (last) send({ type: 'status', requestId: last.requestId });
+      } else if (frame.type === 'media-grant' || (frame.type === 'refused' && frame.code === 'media-unavailable')) {
+        roomMedia?.accept(frame);
       } else if (frame.type === 'room') {
+        roomMedia?.members(frame.members);
         const audience = element('audience'), agent = element('agent');
         const audienceValue = audience.value, agentValue = agent.value;
         setChoices(audience, frame.members.filter(row => row.id !== me));
@@ -74,6 +86,8 @@ async function join() {
         status('Original send: ' + frame.state + '.');
         element('resend').hidden = frame.requestId !== last?.requestId || frame.state !== 'not-received';
       } else if (frame.type === 'revoked') {
+        roomMedia?.reset();
+        me = undefined;
         link = undefined;
         enrollment = undefined;
         last = undefined;
@@ -105,6 +119,7 @@ element('admit').addEventListener('submit', event => {
 });
 element('reconnect').addEventListener('click', () => void join());
 element('leave').addEventListener('click', () => {
+  roomMedia?.reset();
   send({ type: 'leave' });
   link?.close();
 });

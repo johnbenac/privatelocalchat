@@ -99,3 +99,38 @@ Both executors select the same
 pinned CPU model with separately configured agent identities and instructions.
 Set `PLC_ROOM_TEST_SCRATCH` and `PLC_ROOM_TEST_PROFILES` for a different
 operator-controlled test directory and dedicated browser-profile directory.
+
+## Optional live room audio
+
+Set `"media": true` in the room configuration to enable selected loopback
+audio. Use the Platform checkout containing
+`483196dff50d3bc2754781a8e8cb5123608351ba` and the text contracts listed
+above. The host checks the relay module digest before loading it. Media room
+IDs start with a letter or digit and contain at most 64 characters. The page
+origin proxies the relay's join and WebSocket requests to its loopback
+listener. A host that loses ownership of the room database stops forwarding
+media in either direction. The text carrier keeps its existing port and
+authorization.
+
+After joining the text room, select **Join audio** to admit that participant
+to the live relay. **Send test tone** sends a short synthetic PCM sample.
+Other audio participants see the sender's name and receive samples in their
+browser audio output. **Leave audio** disconnects the audio socket and
+**Reconnect audio** gets a fresh ticket for a still-current grant. These
+controls leave text available. If a grant expires, **Join audio** asks for
+another grant from the room host. The operator can run
+`revoke-media PARTICIPANT_ID` to end a participant's audio access for the
+current host process. A text invitation revocation also ends audio access.
+
+This proof covers synthetic audio between human browser participants. The
+named agent uses the configured text service. The room blocks browser
+microphone, camera and display capture, and the audio grant covers only
+live participation. Recording, transcription and hosted routing require
+separate implementations and qualification.
+
+With the same Platform checkout and dedicated Playwright Chromium profiles,
+run the selected-room witness with a disposable text endpoint.
+
+```sh
+PLC_ROOM_PLATFORM=/path/to/platform node scripts/private-room/qualify-media.mjs
+```

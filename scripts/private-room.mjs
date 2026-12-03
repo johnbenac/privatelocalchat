@@ -22,10 +22,12 @@ try {
           console.log('Invitation written. Participant ID: ' + grant.invitation.body.id);
         } else if (action === 'revoke') {
           console.log(await room.revoke(args[0]) ? 'Participant revoked.' : 'No matching participant.');
+        } else if (action === 'revoke-media') {
+          console.log(room.revokeMedia(args[0]) ? 'Audio access revoked.' : 'No matching audio participant.');
         } else if (action === 'quit') {
           break;
         } else {
-          console.log('Commands: invite HOLDER OUTPUT NAME, revoke PARTICIPANT_ID, quit');
+          console.log('Commands: invite HOLDER OUTPUT NAME, revoke PARTICIPANT_ID, revoke-media PARTICIPANT_ID, quit');
         }
       } catch {
         console.error('Command failed. Check its arguments, permissions, and output path.');

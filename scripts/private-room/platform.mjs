@@ -18,7 +18,10 @@ const pins = new Map([
   ['contracts/resource-profiles/0.1.0-draft.6/validate.mjs', '39ec1f73cb7be2e6a0d2d1749c85ece371327ad203a312d9b2c9f82dae11e55b'],
 ]);
 
-export async function loadPlatform(root) {
+const mediaModule = 'foundation/room-media/local.mjs';
+const mediaPin = '6c8de3f3b265b2e19c2ff3d9a9702832e8b9b611063ba644627aeba74fe7fbc6';
+
+export async function loadPlatform(root, { media = false } = {}) {
   if (!root) throw new Error('Choose the pinned Platform checkout with PLC_ROOM_PLATFORM.');
   const bytes = new Map();
   for (const [path, expected] of pins) {
@@ -29,8 +32,12 @@ export async function loadPlatform(root) {
     if (path !== session && path !== carrier + 'server.mjs') bytes.set('/' + path, body);
   }
   const load = path => import(pathToFileURL(resolve(root, path)).href);
+  if (media && createHash('sha256').update(readFileSync(resolve(root, mediaModule))).digest('hex') !== mediaPin) {
+    throw new Error('Platform room media pin mismatch.');
+  }
   return {
     bytes,
+    createRoomMedia: media ? (await load(mediaModule)).createRoomMedia : null,
     invitation: await load(invitation),
     ...await load(session),
     ...await load(carrier + 'server.mjs'),

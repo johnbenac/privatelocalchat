@@ -26,6 +26,17 @@
       <button id="recover" hidden>Check last send</button>
       <button id="resend" hidden>Resend original</button>
     </div>
+    <fieldset id="media" hidden>
+      <legend>Live room audio</legend>
+      <p id="mediaStatus" role="status">Audio disconnected.</p>
+      <div class="actions">
+        <button id="joinMedia" type="button">Join audio</button>
+        <button id="reconnectMedia" type="button" disabled>Reconnect audio</button>
+        <button id="leaveMedia" type="button">Leave audio</button>
+        <button id="sendMediaSample" type="button" disabled>Send test tone</button>
+      </div>
+      <ul id="mediaFrames" aria-label="Audio senders"></ul>
+    </fieldset>
     <ul id="events" aria-label="Room messages" aria-live="polite"></ul>
     <form id="post">
       <label>Audience<select id="audience"><option value="room">Room members</option><option value="self">Only me</option></select></label>
