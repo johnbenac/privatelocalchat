@@ -1096,8 +1096,10 @@
       const receiverDocuments = createReceiverDocuments({ store: vaultDocs });
       const { createPackageReports } = await import(moduleBase() + 'chat/context/package-reports.mjs');
       const packageReports = createPackageReports(characters.reportCharacters);
+      const { createCharacterContext } = await import(moduleBase() + 'chat/context/character-context.mjs');
+      const characterContext = createCharacterContext({ open: characters.openCharacterContext });
       const safePolicy = { personal: { memory: false, preferences: false, systemPrompt: false }, legacyTranscript: 'exclude' };   // the safe default, used when the saved choices cannot be read
-      const receiverContext = createReceiverContext({ encounters: encounters.facade, memory: () => assistant.memory, prefs: () => prefs, documents: receiverDocuments.documents, packageReports,
+      const receiverContext = createReceiverContext({ encounters: encounters.facade, memory: () => assistant.memory, prefs: () => prefs, documents: receiverDocuments.documents, packageReports, characterContext,
         policy: () => { const saved = receiverPolicyStore.read(); return saved.ok ? { ...composerPolicy(saved.policy), revision: saved.revision ?? 0 } : safePolicy; } });   // docs/CONTEXT-COMPOSER.md
       const [
         { createFeedRegistryStore }, { createRegisteredReportFeed }, { createReceiverFeed },
@@ -1131,7 +1133,7 @@
         replies: thread => {
           const names = new Map(encounters.facade.participants({ thread: thread.id }).map(p => [p.id, p.name]));
           return encounters.facade.events({ thread: thread.id })
-            .filter(event => event.occ.source === 'plc:conversation-queue' && event.state === 'final'
+            .filter(event => ['plc:conversation-queue', 'plc:admitted-context-reply'].includes(event.occ.source) && event.state === 'final'
               && event.audience.scope === 'list' && event.audience.participants.includes(personId(thread.id)))
             .slice(-12).map(event => ({ id: event.id, label: names.get(event.speaker) || 'Agent', text: event.content.text }));
         },
@@ -1210,7 +1212,7 @@
           }
           return { ok: true, binding };
         },
-        async generate({ thread, record, execution, prompt, signal, current }) {
+        async generate({ thread, record, execution, prompt, signal, current, inputId }) {
           const live = () => !signal.aborted && current();
           if (!live()) return { status: 'cancelled' };
           if (gen || generationBusy || schedule.read().active) {
@@ -1227,7 +1229,7 @@
           const run = crypto.randomUUID();
           const events = encounters.facade.events({ thread: thread.id }).map(event => event.id);
           return sender.runScheduledReply({ id: run + '-1', threadId: thread.id, receiver: id,
-            individualId: record.individualId, signal, current: live }, execution, prompt, { run, events });
+            individualId: record.individualId, signal, current: live }, execution, prompt, { run, events, inputId });
         }
       });
 

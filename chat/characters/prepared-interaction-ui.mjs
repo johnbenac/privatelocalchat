@@ -150,7 +150,8 @@ export function createPreparedInteractionUi({ el, openAppDialog, events, current
       body.append(el('p', null, 'Use the latest saved message with ' + execution.binding.label + '.'));
       button('Request model reply', async () => {
         if (!valid() || pending) return;
-        const result = run.step({ input: input?.value, expectedTurn: view.turn, generate: true });
+        const inputId = input?.value;
+        const result = run.step({ input: inputId, expectedTurn: view.turn, generate: true });
         if (!result.ok) { status.textContent = result.message; return; }
         stopMedia();
         const controller = new AbortController();
@@ -164,7 +165,7 @@ export function createPreparedInteractionUi({ el, openAppDialog, events, current
         status.textContent = 'Waiting for the selected model…';
         try {
           const response = await generate({ thread, record, prompt: structuredClone(prompt), execution: execution.binding,
-            signal: controller.signal, current: valid });
+            signal: controller.signal, current: valid, inputId });
           if (!valid()) return;
           status.textContent = response.status === 'completed' ? 'Model reply completed.'
             : response.status === 'uncertain' ? 'The model reply could not be confirmed.'

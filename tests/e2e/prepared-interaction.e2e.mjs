@@ -85,7 +85,7 @@ async function sendOrdinary(prompt) {
 }
 const durableReplies = threadId => page.evaluate(id => window.plcApp.encounters.events({
   thread: id || window.plcApp.currentThreadId()
-}).filter(event => event.occ.source === 'plc:conversation-queue'), threadId);
+}).filter(event => ['plc:conversation-queue', 'plc:admitted-context-reply'].includes(event.occ.source)), threadId);
 async function waitForRequest(before) {
   const until = Date.now() + 10000;
   while ((await requests()).length === before && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 25));

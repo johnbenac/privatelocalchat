@@ -75,7 +75,7 @@ chat/history/           chat history in and out: export, import (with preview), 
 chat/core/              conversation-core.mjs owns turn composition and staged reply lifecycle. conversation-invoker.mjs uses injected document, network and runtime ports. sender.mjs binds those ports to browser controls, events, thread persistence and the vault.
 chat/provider/          the connected provider: endpoint, token per destination, model list, theme, provider catalogue
 chat/list/              the conversation list, its menus and projects
-chat/context/           the context meter and the summary divider; and the context composer for a receiving individual (composer.mjs pure, receiver-context.mjs the page side, attribution.mjs reported handles: docs/CONTEXT-COMPOSER.md)
+chat/context/           the context meter and the summary divider; and the context composer for a receiving individual (composer.mjs pure, receiver-context.mjs the page side, character-context.mjs verifies the exact admitted character and selects eligible lore, attribution.mjs reported handles: docs/CONTEXT-COMPOSER.md)
 chat/storage/           the Storage and backups screen and the backup reminder
 chat/connections/       bounded identity links, coordinated plain and vault storage, and optional issuer verification (docs/CONNECTIONS.md, docs/IDENTITY-LINK-STORAGE.md)
 chat/connection/        whether the app is online, and one sentence for everything that needs a connection

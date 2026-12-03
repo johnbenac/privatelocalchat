@@ -251,6 +251,7 @@ Ordinary chat is unchanged. A request made for a receiving individual (a partici
 - your memory, your preferences and the chat's instructions only if you switched each one on, and never memory in a temporary chat;
 - the documents the conversation's own messages carried, only when the message that carried them is itself shared with that individual. A document longer than 20,000 characters, a picture, or one that cannot be read is left out and listed as left out in the preview;
 - a character's design and lore only when they belong to that individual;
+- the bound individual’s admitted design and eligible lore. The app verifies the current character package, applies lore audience and input restrictions, and checks the source and sharing revision again before sending and saving. Replies using this material stay out of later model context and transcript summaries.
 - a locally retained package report only when its exact audience handle is mapped to that individual, its standing is allowed, and any source report it derives from is also shareable. It is labelled unverified. The app rechecks its saved source and sharing choices before dispatch and before saving the reply. The reply is kept for that individual alone and stays out of later model context.
 
 The choices are saved in this browser under `plc.receiverPolicy.v1` like other settings (kept in the vault when it is on). The "show what it would be told" preview shows counts and reasons only, never the text, and sends nothing.

@@ -53,22 +53,22 @@ test('scoped retained reports keep separate source identities and stop authorizi
   assert.equal(new Set(permitted.items.map(item => item.id)).size, 4);
   assert.ok(permitted.items.every(item => item.provenance.authenticated === false
     && item.provenance.authority === 'none'));
-  assert.equal(permitted.reportsCurrent(), true);
+  assert.equal(permitted.sourcesCurrent(), true);
   assert.ok(permitted.options.preamble.every(line => line.startsWith('Unverified package report')));
   assert.equal((await compose({ includePackageReports: false })).items.length, 0);
   assert.equal((await compose({ thread: { ...thread, temporary: true } })).items.length, 0);
 
   policy = { handleMap: {} };
-  assert.equal(permitted.reportsCurrent(), false, 'revoking this handle fences an in-flight request');
+  assert.equal(permitted.sourcesCurrent(), false, 'revoking this handle fences an in-flight request');
   policy = { handleMap: { 'participant:fixture-guest': receiver } };
   individualId = 'individual:changed';
-  assert.equal(permitted.reportsCurrent(), false, 'the recipient binding cannot drift');
+  assert.equal(permitted.sourcesCurrent(), false, 'the recipient binding cannot drift');
   const fromNewBinding = await compose();
   const prepared = await store.prepare({ text, purpose: 'update',
     target: { individualId: first, recordVersion: 1 } });
   assert.equal(prepared.ok, true, JSON.stringify(prepared));
   assert.equal((await store.commit(prepared.preparation)).ok, true);
-  assert.equal(fromNewBinding.reportsCurrent(), false, 'replacing an admitted source fences its old context');
+  assert.equal(fromNewBinding.sourcesCurrent(), false, 'replacing an admitted source fences its old context');
 
   const handle = 'participant:fixture-guest';
   const legacy = defaultPolicy();
@@ -76,13 +76,13 @@ test('scoped retained reports keep separate source identities and stop authorizi
   storage.setItem(KEY, serialize(legacy));
   useStoredPolicy = true;
   const oldRequest = await compose();
-  assert.equal(oldRequest.reportsCurrent(), true, 'a revision-free format-1 policy is still read');
+  assert.equal(oldRequest.sourcesCurrent(), true, 'a revision-free format-1 policy is still read');
   assert.equal((await policyStore.update({ kind: 'unhandle', handle })).ok, true);
   assert.equal((await policyStore.update({ kind: 'handle', handle, participant: receiver })).ok, true);
   assert.equal(serialize(policyStore.read().policy), serialize(legacy), 'the person sees the same policy again');
   assert.equal(policyStore.read().revision, 2);
-  assert.equal(oldRequest.reportsCurrent(), false, 'restoring an old mapping does not reauthorize an old request');
-  assert.equal((await compose()).reportsCurrent(), true, 'a new request can use the restored mapping');
+  assert.equal(oldRequest.sourcesCurrent(), false, 'restoring an old mapping does not reauthorize an old request');
+  assert.equal((await compose()).sourcesCurrent(), true, 'a new request can use the restored mapping');
 });
 
 test('revoking a package handle during asynchronous document hydration prevents the scheduled POST', async t => {
@@ -104,7 +104,7 @@ test('revoking a package handle during asynchronous document hydration prevents 
     scheduledEvents: () => [], scheduledParticipant: () => ({ individualId: 'individual:rin' }),
     receiveScheduledReply: saved,
     receiverContext: async ({ view }) => ({
-      view, reportsCurrent: () => permitted,
+      view, sourcesCurrent: () => permitted,
       items: [
         { text: prompt.content, provenance: { messageId: prompt.id, audience: 'encounter' } },
         { kind: 'report', text: 'synthetic', provenance: { packageRoot: 'sha256:fixture',

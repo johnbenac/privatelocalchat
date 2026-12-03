@@ -40,7 +40,9 @@ The producer schema accepts a whitespace-only `individual`, `run`, `participant`
 ## Limits (stated, not hidden)
 
 * No resident or real provider was run: the tests use a stand-in provider that records the messages array it is handed, and synthetic data. No browser evidence yet.
-* Wired by T901 (`docs/RECEIVER-POLICY.md`): the documents the conversation's own messages carry (`chat/context/receiver-documents.mjs`) and the saved sharing policy (`chat/context/receiver-policy.mjs`, with its Settings control). Not wired: admitted design/lore from the character store, and package reports (the app keeps none yet: the character store does not retain a package's evidence, T418/T428); the handle map is kept and applied, but there are no stored reports to apply it to.
+* T901 wires the conversation’s documents, the saved sharing policy and explicitly mapped package reports. See [Receiver sharing](RECEIVER-POLICY.md).
+* T902 opens and verifies the saved package for the receiver’s exact admitted individual. The design projection consists of the verified subject’s summary and public-facing identity premise. Subject-level lore needs a public audience or a handle explicitly mapped to that receiver. Prepared input selectors require the exact input chosen in the prepared interaction. Context-specific lore waits for a matching context binding. Lore priority and character budgets apply before dispatch. Source attribution records the package root, subject, aspect, entry, design revision and authored standing separately from local identity.
+* Bound dispatch checks the source, receiver and sharing revision before sending and again before saving. The app keeps replies derived from this material out of later model requests and transcript summaries. An ordinary chat does not open an admitted character.
 * The policy has a control (Settings, Data controls); the default is still the safe one (nothing personal, older lines with no record left out).
 * Records are not in backups or transfers (T428); a restored chat is legacy.
 * Retrieval and embedding of real documents is not re-run per receiver here; the stages are the seam.

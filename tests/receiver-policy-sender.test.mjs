@@ -187,7 +187,7 @@ test('the page wiring is the documented one: the saved policy and the documents 
   const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(page.includes('createReceiverPolicyStore({ storage: appLocal })'));
   assert.ok(page.includes('createReceiverDocuments({ store: vaultDocs })'));
-  assert.ok(/const receiverContext = createReceiverContext\(\{ encounters: encounters\.facade, memory: \(\) => assistant\.memory, prefs: \(\) => prefs, documents: receiverDocuments\.documents, packageReports,\s*policy:/.test(page));
+  assert.ok(/const receiverContext = createReceiverContext\(\{ encounters: encounters\.facade, memory: \(\) => assistant\.memory, prefs: \(\) => prefs, documents: receiverDocuments\.documents, packageReports, characterContext,\s*policy:/.test(page));
   assert.ok(/sender = createSender\(\{[\s\S]*?\n\s+receiverContext, scopedReceiverReply, selectedReceiver: privateReports\.selected\s*\n\s*\}\);/.test(page));
 });
 

@@ -512,6 +512,18 @@ export function createCharactersUi(host) {
       return listed.ok ? listed.records.find(record => record.individualId === individualId)?.recordVersion ?? null : null;
     }
   };
+  async function openCharacterContext(individualId) {
+    const scope = beginScope();
+    if (stale(scope)) return { ok: false };
+    const found = await persistent.open(individualId);
+    if (!found.ok) return found;
+    return { ...found, current() {
+      if (stale(scope)) return false;
+      const latest = persistent.get(individualId);
+      return latest.ok && latest.record.recordVersion === found.record.recordVersion
+        && latest.record.source.root === found.record.source.root;
+    } };
+  }
   const reportCharacters = { list: persistent.list, open: persistent.open };
-  return { chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, preparedCharacters, reportCharacters, get temporaryStore() { return temp?.store || null; } };
+  return { chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, preparedCharacters, reportCharacters, openCharacterContext, get temporaryStore() { return temp?.store || null; } };
 }

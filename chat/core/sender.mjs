@@ -239,7 +239,7 @@ export function createSender(host) {
       if (sharedReply && !captureInputs && composed.scheduledRestricted) {
         throw new Error('A scoped sequence reply can only be used in another scoped turn.');
       }
-      captureInputs?.(composed.items, composed.reportsCurrent);
+      captureInputs?.(composed.items, composed.sourcesCurrent);
       contextSources = composed.options.sources;
       return conversation.compose(composed.view, composed.options, { continuationPrompt });
     }
@@ -384,14 +384,15 @@ export function createSender(host) {
         return { status: 'failed', code: 'prompt-changed' };
       }
       const settled = new Set(scheduledScope.events);
-      let inputs = [], reportsCurrent = () => true;
+      let inputs = [], sourcesCurrent = () => true;
       const context = structuredClone(await buildInferenceMessages(thread, position + 1, 'new', {
-        receiver, sharedReply: true, scheduledScope, captureInputs: (items, currentReports) => { inputs = items; if (currentReports) reportsCurrent = currentReports; }
+        receiver, sharedReply: true, scheduledScope, captureInputs: (items, currentSources) => { inputs = items; if (currentSources) sourcesCurrent = currentSources; }
       }));
       if (!inputs.some(item => item.provenance?.messageId === prompt.id)) {
         return { status: 'failed', code: 'prompt-not-permitted' };
       }
       const usedReports = inputs.some(item => item.provenance?.packageRoot);
+      const usedCharacter = inputs.some(item => item.provenance?.authored?.packageRoot);
       const derivedFrom = [...new Set(inputs.flatMap(item => [
         item.provenance?.eventId, ...(item.provenance?.packageRoot ? [] : item.provenance?.derivedFrom ?? [])
       ]).filter(Boolean))];
@@ -425,22 +426,23 @@ export function createSender(host) {
       const result = await sendToApi(context, controller.signal, () => {}, execution, () => {
         if (!current()) controller.abort();
         controller.signal.throwIfAborted();
-        if (!reportsCurrent()) throw Object.assign(new Error('Sharing choices or a saved report changed.'), { code: 'context-changed' });
+        if (!sourcesCurrent()) throw Object.assign(new Error('Sharing choices or a saved source changed.'), { code: 'context-changed' });
         dispatched = true;
       }, { attemptId: id });
       controller.signal.throwIfAborted();
       if (typeof result.text !== 'string' || !result.text.trim() || !['stop', 'length'].includes(result.finishReason)) {
         return { status: 'failed', code: 'no-final-reply' };
       }
-      if (!reportsCurrent()) return { status: 'failed', code: 'context-changed' };
+      if (!sourcesCurrent()) return { status: 'failed', code: 'context-changed' };
       saving = true;
       const saved = await host.receiveScheduledReply({
         thread: threadId, speaker: receiver, expression: 'model', modality: 'text', standing: 'recorded',
         authority: 'none', observed: false,
         text: result.text, outcome: result.finishReason === 'length' ? 'length' : 'complete',
         derivedFrom, audience: canShowPerson ? [receiver, person] : [receiver], runtime: execution.label,
-        occurrence: { source: usedReports ? 'plc:package-report-reply' : 'plc:conversation-queue', id }
-      }, { guard: ledger => !controller.signal.aborted && current() && reportsCurrent() && ledger.participants[receiver]?.individualId === individualId
+        occurrence: { source: usedReports ? 'plc:package-report-reply'
+          : usedCharacter ? 'plc:admitted-context-reply' : 'plc:conversation-queue', id }
+      }, { guard: ledger => !controller.signal.aborted && current() && sourcesCurrent() && ledger.participants[receiver]?.individualId === individualId
         && !corrected(Object.values(ledger.events)) && inputProof.every(([eventId, proof]) =>
           ledger.events[eventId] && eventProof(ledger.events[eventId]) === proof) });
       return saved.ok ? { status: 'completed', ...(canShowPerson ? { text: result.text } : {}) }

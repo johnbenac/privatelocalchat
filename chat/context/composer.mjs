@@ -27,6 +27,9 @@ import { handleState, reportAttribution, ATTRIBUTION_FIELDS } from './attributio
 
 export const MEMORY_PREFACE = 'Things the user asked you to remember (use them when relevant; do not bring them up otherwise):\n';
 export const PREFERENCES_PREFACE = 'The user’s standing preferences for how you respond (follow them unless the conversation says otherwise):\n';
+// Keep these in the ledger view so a transcript reference cannot become a
+// legacy line when its scoped event is withheld.
+export const scopedPackageReply = event => ['plc:package-report-reply', 'plc:admitted-context-reply'].includes(event.occ?.source);
 const KIND_ORDER = { design: 0, lore: 0, preferences: 1, memory: 2, summary: 3, document: 4, report: 5, event: 5, message: 6 };
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -65,6 +68,7 @@ export async function composeContext(input = {}) {
   const refusedEvent = new Map();   // event id -> reason, for derivation checks
   const eventDecision = (e, needText = true) => {
     if (e.encounter !== encounter.id) return 'foreign-encounter';
+    if (scopedPackageReply(e)) return 'scoped-package-result';
     if (!inAudience(e.audience, receiver)) return 'audience';
     if (allowedStandings && !allowedStandings.has(e.standing)) return 'standing';
     if (needText && (e.state !== 'final' || e.content?.text == null)) return 'no-text';
@@ -77,7 +81,7 @@ export async function composeContext(input = {}) {
     if (participant.individualId == null || d.individualId !== participant.individualId) { exclude(d.id, d.kind === 'lore' ? 'lore' : 'design', 'not-this-individual'); continue; }
     if (d.audience !== undefined && !listAudience(d.audience, receiver)) { exclude(d.id, d.kind === 'lore' ? 'lore' : 'design', 'audience'); continue; }
     permitted.push({ id: d.id, kind: d.kind === 'lore' ? 'lore' : 'design', text: text(d.text), role: null, order: 0,
-      provenance: { source: 'admitted-' + (d.kind === 'lore' ? 'lore' : 'design'), documentId: d.id, scope: 'individual', audience: d.audience === undefined ? [receiver] : d.audience, standing: 'admitted', attributedTo: { individualId: d.individualId, authenticated: false } }, reason: 'the receiver’s own admitted ' + (d.kind === 'lore' ? 'lore' : 'design') });
+      provenance: { source: 'admitted-' + (d.kind === 'lore' ? 'lore' : 'design'), documentId: d.id, scope: 'individual', audience: d.audience === undefined ? [receiver] : d.audience, standing: 'admitted', ...(d.authored && { authored: d.authored }), attributedTo: { individualId: d.individualId, authenticated: false } }, reason: 'the receiver’s own admitted ' + (d.kind === 'lore' ? 'lore' : 'design') });
   }
   // legacy preferences and memory: personal scope; for a receiver other than the person's default assistant only when the person's policy says so
   if (preferences && text(preferences.instructions).trim()) {

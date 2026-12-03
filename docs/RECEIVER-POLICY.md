@@ -39,7 +39,7 @@ Standalone and temporary conversations retain their existing behavior.
 
 ## Not here
 
-Binding private documents, metadata queries and live feeds (DATA-SOURCES, platform T797); admitted design and lore from the character store; automatic turns and broader per-individual scheduling (T442); a different policy per conversation or per individual (one saved policy for the person); backing the policy up or moving it with a transfer (T428).
+Binding private documents, metadata queries and live feeds (DATA-SOURCES, platform T797); automatic turns and broader per-individual scheduling (T442); a different policy per conversation or per individual (one saved policy for the person); backing the policy up or moving it with a transfer (T428).
 
 ## Evidence
 
