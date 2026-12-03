@@ -16,15 +16,18 @@ const events = () => page.evaluate(() => {
 
 try {
   if (real) {
+    await page.waitForFunction(() => window.__plcBooted && window.localModels?.state?.device);
     const load = page.evaluate(async () => {
       window.localModels.setMode('local');
       await window.localModels.switchTier('nano');
       await window.localModels.ensureReady();
     });
     const notice = page.getByRole('dialog').filter({ hasText: 'Where the models come from' });
-    await Promise.all([load, notice.getByRole('button', { name: 'Download', exact: true }).click({ timeout: 30000 })]);
-    assert(await page.evaluate(() => window.localModels.state.load.info?.capabilities?.kind === 'local-cpu'),
-      'the selected browser runtime is a real local CPU engine');
+    const consent = notice.getByRole('button', { name: 'Download', exact: true }).click({ timeout: 30000 });
+    await Promise.race([load, consent.catch(() => load)]);
+    await load;
+    const kind = await page.evaluate(() => window.localModels.state.load.info?.capabilities?.kind);
+    assert(kind === 'local-cpu', 'the selected browser runtime is a real local CPU engine, got ' + kind);
     await app.context.route('**/*', route => new URL(route.request().url()).origin === app.origin
       ? route.continue() : route.abort('internetdisconnected'));
   }
