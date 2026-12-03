@@ -172,7 +172,9 @@ try{
  assert(await stored()===MALFORMED,'malformed saved presets are untouched by the review');
  await page.click('.app-dialog button:has-text("Cancel")');
  await page.fill('#systemPromptInput','Some instructions.');await page.click('#savePresetBtn');await page.fill('.app-dialog input','Blocked');await page.click('.app-dialog button:has-text("Save preset")');
- await page.waitForFunction(()=>/not in a form this version can read/.test(document.querySelector('#toast, .toast, [role=status]')?.textContent||document.body.innerText));
+ // The direct fixture edit invalidates freshness after the coordinated writes above.
+ await page.locator('#toast[aria-hidden="false"]')
+  .filter({hasText:'This tab couldn’t check for the latest preset changes.'}).waitFor({state:'visible'});
  assert(await stored()===MALFORMED,'a manual Save as preset does not overwrite malformed saved presets either');
  await page.evaluate(v=>localStorage.setItem('plc.presets.v1',v),good);await page.reload();await ready();await openInstructions();
  // storage that throws when read: the page is running, then the browser starts refusing the read
@@ -195,7 +197,8 @@ try{
  await addDisabledWith(noLocks,/Web Locks/,'no Web Locks');
  await noLocks.click('.app-dialog button:has-text("Cancel")');
  await noLocks.fill('#systemPromptInput','More instructions.');await noLocks.click('#savePresetBtn');await noLocks.fill('.app-dialog input','Unsafe');await noLocks.click('.app-dialog button:has-text("Save preset")');
- await noLocks.waitForFunction(()=>/Web Locks/.test(document.body.innerText));
+ await noLocks.locator('#toast[aria-hidden="false"]')
+  .filter({hasText:/Web Locks/}).waitFor({state:'visible'});
  assert(await stored()===good,'no preset change was written by the tab without Web Locks');
  await noLocks.close();
  ok('no Web Locks: presets usable, every change refused with the reason, nothing written');
