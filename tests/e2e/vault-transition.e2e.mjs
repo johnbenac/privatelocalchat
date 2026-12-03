@@ -3,9 +3,9 @@
 // NEW = `git archive` of the clean committed HEAD of this checkout, NO source transform (the real plc.characters.v1 class and the real writer). OLD = `git archive` of the earlier release.
 // Both are built by tests/e2e/vault-transition-support.mjs with the real commit id and real commit time (GITHUB_SHA, SOURCE_DATE_EPOCH); no git repository, author or commit is invented.
 // Characters are the producer's genuine packages (tests/fixtures/characters: Pip, Neri with a picture and a text file) admitted through the VISIBLE import UI.
-// Fixture prep (labelled FIXTURE-PREP): seeding a plaintext chat/prefs so the old release has something it knows to remove, and a differing raw value for the conflict case.
+// Fixture prep (labelled FIXTURE-PREP): seeding plaintext preferences the old release can remove, and a differing raw value for the conflict case.
 // Every claimed person action (import, enabling the vault in the old release, unlock, cleanup, discard) uses visible controls. Reads of storage/facade are observations.
-// plc.encounters.v1 (T418) is NOT exercised here: its production writer is not merged. Synthetic JSON is never presented as producer admission.
+// Encounter authority comes from the real app-created thread. The character recovery report can show a legacy ledger before the typed importer runs.
 // Neri's stored source.bytes ARRAY is checked byte for byte against the fixture files by assertNeriResources (the same helper tests/vault-transition-harness.test.mjs exercises).
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -19,7 +19,7 @@ import { newProfileDir } from './profile-root.mjs';
 import { assert } from './harness.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const OLD_REV = '0b0ef27530a25e9d218ecae5460066162b07a6da', CH = 'plc.characters.v1';
+const OLD_REV = '0b0ef27530a25e9d218ecae5460066162b07a6da', CH = 'plc.characters.v1', LEDGER = 'plc.encounters.v1';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PORT = 18491 + Number(process.env.E2E_PORT_OFFSET || 0), ORIGIN = `http://127.0.0.1:${PORT}`;
 // Each process owns one child of the supplied parent (default: the ignored work/ folder of this checkout, never /tmp) and removes only that child.
@@ -33,7 +33,6 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 const fx = new URL('../fixtures/characters/', import.meta.url);
 const bundle = (n) => fs.readFileSync(new URL(`examples/${n}.bundle.json`, fx), 'utf8');
 const PASS = 'correct horse';
-const thread = [{ id: 't0', title: 'Synthetic chat', messages: [{ role: 'user', content: 'SYNTH-CHAT-MARK' }] }];
 
 function prepare() {
   assertCleanCheckout(ROOT);
@@ -103,8 +102,9 @@ async function newAdmits(newDir, profile, label) {
   const neri = parsed.records.find((r) => r.preview.name === 'Neri');
   await assertNeriResources(neri); // exact source.bytes ARRAY entries for tide-card.txt and chart.png by SHA-256, plus root/envelope/structure equal to the real producer
   evidence.cases[label] = { rawSha256: sha(rawJson), rawBytes: rawJson.length, ids: parsed.records.map((r) => r.individualId), build: await buildInfo(page) };
-  // FIXTURE-PREP: plaintext things the OLD release knows, so its visible enable flow offers cleanup
-  await page.evaluate((th) => { localStorage.setItem('chatThreads', JSON.stringify(th)); localStorage.setItem('plc.prefs.v1', '{"enterSends":true}'); }, thread);
+  // FIXTURE-PREP: preferences the old release can remove. Keep the actual chat
+  // and encounter owners together for the old-to-new transition.
+  await page.evaluate(() => localStorage.setItem('plc.prefs.v1', '{"enterSends":true}'));
   await context.close(); await stop();
   return rawJson;
 }
@@ -133,12 +133,17 @@ try {
   let s = await startNew(newDir, A, '(' + probe + ')();'); let { context, page } = s; stop = s.stop; ctxs.push(context);
   await page.goto(ORIGIN + '/'); await page.waitForSelector('#lockScreen', { state: 'visible', timeout: 30000 });
   assert(await raw(page) === rawA, 'A: before unlock the raw character store is untouched');
+  const rawLedger = await raw(page, LEDGER);
   const newInfo = await buildInfo(page); evidence.cases.A.newBuildAfterOld = newInfo;
   assert(newInfo.commit !== oldA.info.commit && newInfo.vaultStore !== oldA.info.vaultStore, 'A: OLD and NEW release and vault-store module identities differ: ' + JSON.stringify([oldA.info, newInfo]));
   assert(newInfo.sw === 0 && oldA.info.sw === 0, 'A: no service worker registered');
   await page.fill('#unlockPass', PASS); await page.press('#unlockPass', 'Enter'); await page.waitForSelector('#lockScreen', { state: 'hidden', timeout: 30000 }); await ready(page);
   let rec = await recovery(page); const pr = await page.evaluate(() => window.__probe);
-  assert(rec.recovered.includes(CH) && rec.held.length === 0 && rec.conflicts.length === 0, 'A: character store recovered, nothing held: ' + JSON.stringify(rec));
+  assert(rec.recovered.includes(CH) && rec.conflicts.length === 0 &&
+    rec.held.every(item => item.key === LEDGER && item.reason === 'legacy-encounters'),
+  'A: character store recovered, with only a legacy ledger eligible for typed import: ' + JSON.stringify(rec));
+  assert(!rec.held.length || rawLedger, 'A: every reported legacy hold has an observed raw source');
+  await page.waitForFunction(key => localStorage.getItem(key) === null, LEDGER, { timeout: 20000 });
   assert(pr.recoveryAt != null && pr.bootedAt != null && pr.recoveryAt <= pr.bootedAt, 'A: recovery finished before the page reported started (before feature reads)');
   assert(await facade(page) === rawA, 'A: the facade serves the exact recovered source/resources/identity, not null');
   assert(await raw(page) === rawA, 'A: raw copy left until the person chooses cleanup');
