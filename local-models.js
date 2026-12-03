@@ -235,7 +235,7 @@ window.__plcDiagnosticsStarted=diagnosticsStarted;
 /* DEV_DIAGNOSTICS_END */
 let state, env, downloadRecovery, preparer, activeGeneration = false;
 let initDone;const initFinished=new Promise(resolve=>{initDone=resolve;});
-let resetPromptAfterAbort=false;
+let resetPromptCache=false;
 const modeKey = 'plc.inferenceMode.v1';
 let updatePending = false, quality = null, qualityAvailable = true, offlineAppReady = false, autoLoadTried = false, userFreed = false;
 // What the service worker last reported about the saved copy of the app (the offline checklist reads it through window.localModels.offlineApp).
@@ -509,14 +509,17 @@ window.localModels={
     activeGeneration=true; render(state);
     try {
       let streamed="";
-      const call=host.provider().generate({attemptId:crypto.randomUUID(),messages:messages.filter(m=>m.role!=='system'||m.content).map(m=>({role:m.role,content:m.content})),temperature:0.6,sampling:loaded.tiers[loaded.selection.tier].info.sampling,cachePrompt:!resetPromptAfterAbort},{signal,onToken:ev=>{streamed+=ev.text;onToken?.(streamed);}});
-      resetPromptAfterAbort=false;
+      // A bound receiver can have a different audience and system preamble every turn.
+      // Keep its prompt out of cache reuse, including the next ordinary turn.
+      const cachePrompt=!binding&&!resetPromptCache;
+      resetPromptCache=Boolean(binding);
+      const call=host.provider().generate({attemptId:crypto.randomUUID(),messages:messages.filter(m=>m.role!=='system'||m.content).map(m=>({role:m.role,content:m.content})),temperature:0.6,sampling:loaded.tiers[loaded.selection.tier].info.sampling,cachePrompt},{signal,onToken:ev=>{streamed+=ev.text;onToken?.(streamed);}});
       const end=await call.done;
       if(end.type==='attempt-aborted') throw Object.assign(new DOMException('Generation stopped.','AbortError'),{partialText:streamed});
       if(end.type!=='attempt-completed') throw Object.assign(new Error(end.error?.message || 'Model generation failed.'),end.error,{partialText:streamed});
       onFinish?.({finishReason:end.finishReason});
       return end.text;
-    } catch(e) {if(e.name==='AbortError')resetPromptAfterAbort=true;throw e;} finally {activeGeneration=false;render(host.getState());}
+    } catch(e) {if(e.name==='AbortError')resetPromptCache=true;throw e;} finally {activeGeneration=false;render(host.getState());}
   }
 };
 $('reloadApp').addEventListener('click',()=>{try {appSession.setItem('plc.draft',document.querySelector('#messageInput').value);location.reload();}catch(e){showError(new Error('Copy your message draft before reloading; browser storage is unavailable.'));}});
