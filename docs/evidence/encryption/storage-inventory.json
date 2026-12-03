@@ -488,7 +488,7 @@
       "store": "indexedDB",
       "class": "plain",
       "owner": "chat/encounters/coordination.mjs",
-      "note": "one record: the generation and SHA-256 digests of the last complete state of chatThreads and plc.encounters.v1 (no payload), the proof that a tab's view of them is fresh before it writes; removed while the vault is on",
+      "note": "generation and SHA-256 digests of the last complete state of chatThreads and plc.encounters.v1 and an atomic use witness (no payload); a surviving witness with missing authority refuses writes; both entries removed while the vault is on",
       "format": 1,
       "since": "unreleased"
     },

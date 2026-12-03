@@ -18,7 +18,7 @@
 //   beforeWrite(i)             BEFORE raw write number i (1..fw)
 //   ack(outcome)               the acknowledgement point (stable CAS); the view must be the pair it names
 //   resolve({target,texts,order,write}) finish an interrupted op: forward to the last phase or back to the rollback pair, only through phase pairs
-const DB_NAME = 'plc-encounters-coord', STORE = 'state', RECORD = 'main';
+const DB_NAME = 'plc-encounters-coord', STORE = 'state', RECORD = 'main', USED = 'used';
 const fail = (code, message, extra = {}) => ({ ok: false, code, message, ...extra });
 const allowed = (guard) => { try { return guard === undefined || guard() === true; } catch { return false; } };
 const UNAVAILABLE = 'This browser could not update the record that keeps saved chats safe across tabs, so the result is not confirmed. Try again; if it keeps happening, reload the app.';
@@ -30,8 +30,8 @@ export async function sha256Hex(text) {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** The browser's IndexedDB: one record, compare-and-set by `gen` inside one readwrite transaction (complete = committed, visible to every tab's next transaction). */
-export function idbBackend(idb = globalThis.indexedDB, { name = DB_NAME } = {}) {
+/** Compare and set the generation in IndexedDB. The use witness commits with its main record. */
+export function idbBackend(idb = globalThis.indexedDB, { name = DB_NAME, requireUseWitness = name === DB_NAME } = {}) {
   let opening = null;
   const open = () => opening || (opening = new Promise((resolve, reject) => {
     if (!idb) { reject(new Error('no indexedDB')); return; }
@@ -54,14 +54,31 @@ export function idbBackend(idb = globalThis.indexedDB, { name = DB_NAME } = {}) 
   };
   return {
     kind: 'indexedDB',
-    get: () => run('readonly', (store) => { const r = store.get(RECORD); return { get: () => r.result ?? null }; }),
-    clear: () => run('readwrite', (store) => { store.delete(RECORD); return { get: () => true }; }),
+    get: async () => {
+      const { record, used } = await run('readonly', (store) => {
+        const main = store.get(RECORD);
+        const witness = requireUseWitness ? store.get(USED) : null;
+        return { get: () => ({ record: main.result ?? null, used: witness?.result !== undefined }) };
+      });
+      if (used && record === null) throw Object.assign(new Error('Used coordination record is missing'), { code: 'coordination-missing-main' });
+      return record;
+    },
+    clear: () => run('readwrite', (store) => {
+      store.delete(RECORD);
+      if (requireUseWitness) store.delete(USED);
+      return { get: () => true };
+    }),
     cas: (expectGen, record, { guard } = {}) => run('readwrite', (store) => {
       const outcome = { applied: false };
       const read = store.get(RECORD);
-      read.onsuccess = () => {
+      const witness = requireUseWitness ? store.get(USED) : null;
+      (witness ?? read).onsuccess = () => {
         const cur = read.result ?? null;
-        if ((cur ? cur.gen : null) === expectGen && allowed(guard)) { store.put(record, RECORD); outcome.applied = true; }
+        if (!cur && witness?.result !== undefined) return;
+        if ((cur ? cur.gen : null) !== expectGen || !allowed(guard)) return;
+        store.put(record, RECORD);
+        if (requireUseWitness) store.put(true, USED);
+        outcome.applied = true;
       };
       return { get: () => outcome.applied };
     }),
@@ -148,7 +165,14 @@ export function createCoordination({ backend, keys, read, hasIntent = () => fals
 
   async function acquire() {
     cur = null; own = null;
-    let R; try { R = await backend.get(); } catch { return fail('coordination-unavailable', 'This browser could not read the record that keeps saved chats safe across tabs, so nothing was saved. Try again; if it keeps happening, reload the app.'); }
+    let R;
+    try { R = await backend.get(); }
+    catch (error) {
+      if (error?.code === 'coordination-missing-main') {
+        return fail(error.code, 'The record that keeps saved chats safe across tabs is missing. Nothing was saved.');
+      }
+      return fail('coordination-unavailable', 'This browser could not read the record that keeps saved chats safe across tabs, so nothing was saved. Try again; if it keeps happening, reload the app.');
+    }
     if (R && R.v > 1) return fail('coordination-newer', 'The coordination record was made by a newer version of the app, so this version saves nothing until it is reloaded.');
     if (R && !valid(R)) return fail('coordination-malformed', 'The record that keeps saved chats safe across tabs is not readable, so nothing was saved.');
     let v = await view();
