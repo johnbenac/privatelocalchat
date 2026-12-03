@@ -14,7 +14,7 @@ Node 22 launcher. The two origins are selected by the operator and contain no
 credentials or paths.
 
 ```sh
-node workspace-serve.mjs ./app https://workspace.example https://catalog.example 18172
+node workspace-serve.mjs ./app "$WORKSPACE_ORIGIN" "$CATALOG_ORIGIN" 18172
 ```
 
 Open the printed literal loopback address. For private certificates, configure

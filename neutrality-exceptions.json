@@ -229,6 +229,15 @@
   },
   {
    "hosts": [
+    "127.0.0.1"
+   ],
+   "paths": [
+    "workspace-serve.mjs"
+   ],
+   "why": "The optional Workspace launcher binds only to this computer and accepts numeric loopback for a self-run HTTP service."
+  },
+  {
+   "hosts": [
     "fsf.org",
     "www.gnu.org"
    ],
