@@ -31,6 +31,9 @@ Started 2026-11-03. Last updated 2026-11-03. **All nine steps are done and the s
 - [x] `chat/` grouped into feature folders, 37 files moved (2ff23cc)
 - [x] Architecture page, and `npm run e2e -- <name>` so only the area touched is run (52d9792, a6e1470)
 
+- 2026-12-02: The direct private room runs as a separate local service and page.
+  It uses the shared turn host and its own room state. See [Private room](PRIVATE-ROOM.md).
+
 ## To do, in order
 
 Step 3 depends on step 4 (the transfer glue is mostly the provider settings), so 4 is done before 3. The order puts the pieces with the clearest edges first and the chat core and its state last, because everything else leans on them. Sizes are approximate lines of `index.html` on 2026-11-03.
