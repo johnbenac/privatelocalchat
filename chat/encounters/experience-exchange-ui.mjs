@@ -12,6 +12,8 @@ const scopeFields = [
 
 function refusalText(error) {
   switch (error?.code) {
+    case 'exchange-bound-elsewhere':
+      return 'This mailbox is already attached to another conversation or recipient.';
     case 'receiver-approval-changed':
     case 'exchange-authority':
     case 'scope-refused':
@@ -256,7 +258,7 @@ export function createExperienceExchangeUi({ el, openAppDialog, currentThread, p
       const state = await attached.receiver.decide(selected, decision);
       if (!current()) return;
       reflect(state);
-      say(success);
+      say(DECISIONS.find(([value]) => value === state?.decision)?.[2] || success);
     }))]);
     const disconnect = button('Disconnect mailbox', () => {
       reset();

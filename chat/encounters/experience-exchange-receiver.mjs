@@ -57,7 +57,7 @@ export function createExperienceExchangeReceiver({ bridge, store, scope, guard =
     current();
     const checkpoint = await bridge.checkpoint(pair);
     current();
-    return unwrap(await store.confirm({ receipt, outcome, checkpoint }));
+    return { ...unwrap(await store.confirm({ receipt, outcome, checkpoint })), decision };
   }
 
   return Object.freeze({
@@ -105,7 +105,7 @@ export function createExperienceExchangeReceiver({ bridge, store, scope, guard =
       const staged = unwrap(await store.settle({ ...selected.pair, decision, bytes: decision === 'accepted' ? selected.bytes : null }));
       previews.delete(review);
       if (!staged.pending) throw refuse('local-write-unconfirmed');
-      return confirmPending({ ...staged.pending, previous: selected.previous });
+      return confirmPending(staged.pending);
     }),
 
     recover: () => exclusive(async () => {

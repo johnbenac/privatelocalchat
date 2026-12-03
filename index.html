@@ -1409,6 +1409,7 @@
         experienceExchangeUi.open();
       });
       events.on('vault:locked', () => experienceExchangeUi?.close());
+      events.on('thread:selected', () => experienceExchangeUi?.close());
       document.getElementById('transferChatsBtn')?.addEventListener('click', async () => (await loadTransferUi()).openTransferChats());
       if (aboutCloseBtn) {
         aboutCloseBtn.addEventListener('click', closeAbout);

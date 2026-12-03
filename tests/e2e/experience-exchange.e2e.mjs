@@ -116,13 +116,11 @@ try {
     } finally { preparingWeights = false; }
   }
   dialog = await openExchangeDialog(page);
-  await attachExchangeRecipient(dialog, other);
-  const retry = dialog.getByRole('button', { name: 'Retry pending decision' });
-  await retry.click();
-  await dialog.getByRole('status').filter({ hasText: /up to date|could not be confirmed|saved mailbox receipt/ }).waitFor();
+  await dialog.getByLabel('Mail recipient').selectOption(other);
+  await dialog.getByRole('button', { name: 'Attach selected mailbox' }).click();
+  await dialog.getByText('This mailbox is already attached to another conversation or recipient.', { exact: true }).waitFor();
   assert.equal(await dialog.getByRole('button', { name: 'Ask on-device model' }).count(), 0);
   assert.equal(await dialog.getByText(selectedText, { exact: true }).count(), 0);
-  await dialog.getByRole('button', { name: 'Disconnect mailbox' }).click();
   await attachExchangeRecipient(dialog, assigned);
   await dialog.getByRole('button', { name: 'Retry pending decision' }).click();
   await dialog.getByText('The mailbox is up to date with its saved decisions.', { exact: true }).waitFor();
@@ -132,25 +130,30 @@ try {
   await page.evaluate(useReal => {
     const runtime = window.localModels;
     const generate = runtime.generate;
-    const calls = [];
+    const calls = [], failures = [];
     if (useReal) {
       runtime.generate = async function (messages, options) {
-        calls.push(structuredClone(messages));
-        return generate.call(this, messages, options);
+        calls.push({ messages: structuredClone(messages), binding: structuredClone(options?.binding) });
+        try { return await generate.call(this, messages, options); }
+        catch (error) {
+          failures.push(error?.code || error?.name || 'generation-failed');
+          throw error;
+        }
       };
     } else {
       window.localModels = {
         ...runtime,
-        mode: 'local', ready: true,
-        state: { load: { state: 'ready', info: { capabilities: { kind: 'local-cpu' } } } },
-        async generate(messages) {
-          calls.push(structuredClone(messages));
+        mode: 'local', ready: true, selectedTier: 'nano',
+        state: { load: { state: 'ready', tier: 'nano', info: { modelId: 'fixture-nano', capabilities: { kind: 'local-cpu' } } } },
+        artifactFor: () => 'fixture-artifact',
+        async generate(messages, options) {
+          calls.push({ messages: structuredClone(messages), binding: structuredClone(options?.binding) });
           return 'Scoped local-boundary fixture reply';
         },
       };
     }
     window.exchangeModelProbe = {
-      calls,
+      calls, failures,
       restore() {
         runtime.generate = generate;
         window.localModels = runtime;
@@ -161,13 +164,28 @@ try {
   await dialog.getByLabel('Question for the on-device model').fill('What is the selected beacon color?');
   await dialog.getByRole('button', { name: 'Ask on-device model' }).click();
   if (realModel) {
-    await dialog.locator('p[aria-live=polite]').filter({ hasText: /\S/ }).waitFor({ timeout: 90_000 });
+    try {
+      await dialog.locator('p[aria-live=polite]').filter({ hasText: /\S/ }).waitFor({ timeout: 90_000 });
+    } catch (cause) {
+      const status = await dialog.getByRole('status').textContent();
+      const probe = await page.evaluate(() => ({
+        requests: window.exchangeModelProbe.calls.length,
+        failures: window.exchangeModelProbe.failures,
+      }));
+      throw new Error('Real local-model witness did not receive a reply. ' + status + ' ' + JSON.stringify(probe), { cause });
+    }
     assert.notEqual(await dialog.locator('p[aria-live=polite]').textContent(), 'The on-device model returned no reply.');
   } else {
     await dialog.getByText('Scoped local-boundary fixture reply', { exact: true }).waitFor();
   }
   const calls = await page.evaluate(() => window.exchangeModelProbe.calls);
   assert.equal(calls.length, 1);
+  if (realModel) {
+    assert.equal(calls[0].binding.tier, 'nano');
+    assert.ok(calls[0].binding.model && calls[0].binding.artifact);
+  } else {
+    assert.deepEqual(calls[0].binding, { tier: 'nano', model: 'fixture-nano', artifact: 'fixture-artifact' });
+  }
   assert.ok(JSON.stringify(calls).includes(selectedText));
   assert.ok(!JSON.stringify(calls).includes(privateText));
   assert.ok(!JSON.stringify(calls).includes('Ordinary text before mailbox approval'));

@@ -257,3 +257,22 @@ test('SIGKILL after the atomic local write settles one exact effect on reopen, 2
     }
   }
 });
+
+test('one mailbox scope binds to one local conversation and receiver even when attachments race', async () => {
+  const env = await setup();
+  const otherThread = 'second-mailbox-chat';
+  env.tab.threads.push(thread(otherThread));
+  assert.equal((await env.tab.save()).ok, true);
+  const first = env.start(env.tab);
+  const second = createExperienceExchangeStore({
+    mutateLedger: env.tab.commit.mutateLedger, snapshot: env.tab.store.read,
+    thread: otherThread, receiver: personId(otherThread), scope, sourceSystem, guard: () => true,
+  });
+  const both = await Promise.all([first.bind(), second.bind()]);
+  assert.equal(both.filter(result => result.ok && result.wrote).length, 1);
+  assert.equal(both.filter(result => result.code === 'exchange-bound-elsewhere').length, 1);
+  const winner = both[0].ok ? first : second;
+  const refused = both[0].ok ? second : first;
+  assert.equal((await winner.bind()).wrote, false);
+  assert.equal((await refused.read()).code, 'exchange-bound-elsewhere');
+});

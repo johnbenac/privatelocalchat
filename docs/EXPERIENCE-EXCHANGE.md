@@ -19,13 +19,16 @@ operations only and uses neither browser cookies nor browser credentials.
 
 Open a saved conversation with an admitted named agent. Under Settings and
 Data, choose **Receive selected reports**, select the agent and attach the
-operator mailbox. The scope is shown before preview. Preview verifies one
+operator mailbox. The scope is shown before preview, and each mailbox scope binds to one local conversation and agent. Preview verifies one
 report and changes no decision. Accept, refuse, or acknowledge withdrawal
 explicitly. The receiving conversation writer stores the local operation and
 its current report projection before native admission and checkpoint.
 After a lost acknowledgement or restart, reattach the same scope and retry
 the pending decision. The writer verifies the original receipt and uses the
-existing local operation. A changed or unproved scope is held for review.
+existing local operation. If the service is ahead of the saved local cursor and
+there is no matching pending effect, the app holds the exchange for review.
+A scoped snapshot cannot create local history or move the cursor by itself.
+Keep the earlier receiving profile or use a newly provisioned scope.
 
 Accepted reports are private to the chosen receiving individual. They never
 enter the shared transcript. The optional private question uses the loaded

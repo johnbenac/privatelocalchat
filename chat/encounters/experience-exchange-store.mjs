@@ -54,8 +54,15 @@ export function createExperienceExchangeStore({ mutateLedger, snapshot, thread, 
   }
   const approved = Object.freeze({ ...scope });
   const id = encounterId(thread);
+  const scopeKey = tupleDigest('plc-mailbox-scope-v1', ...SCOPE_KEYS.map(k => approved[k]));
   const key = tupleDigest('plc-mailbox-v1', thread, receiver, ...SCOPE_KEYS.map(k => approved[k]), sourceSystem);
-  const empty = () => ({ v: 1, version: 0, position: 0, operations: [], latest: [] });
+  const empty = () => ({ v: 1, scopeKey, version: 0, position: 0, operations: [], latest: [] });
+
+  function bindingAvailable(ledger) {
+    return Object.entries(ledger.encounters).every(([owner, encounter]) =>
+      Object.entries(encounter[SLOT] ?? {}).every(([slot, value]) =>
+        value?.scopeKey !== scopeKey || (owner === id && slot === key)));
+  }
 
   function isAuthorized(ledger) {
     try {
@@ -96,6 +103,7 @@ export function createExperienceExchangeStore({ mutateLedger, snapshot, thread, 
   function run(change) {
     return mutateLedger(ledger => {
       if (!isAuthorized(ledger)) return refuse('exchange-authority', 'The mailbox approval changed.');
+      if (!bindingAvailable(ledger)) return refuse('exchange-bound-elsewhere', 'This mailbox is already attached to another conversation or recipient.');
       const current = stateOf(ledger);
       if (!current) return refuse('exchange-unreadable', 'The mailbox records were kept for review.');
       const next = structuredClone(current);
@@ -189,7 +197,7 @@ export function createExperienceExchangeStore({ mutateLedger, snapshot, thread, 
 
   function visible() {
     const initial = snapshot();
-    if (!initial?.ok || !isAuthorized(initial.ledger)) return denied();
+    if (!initial?.ok || !isAuthorized(initial.ledger) || !bindingAvailable(initial.ledger)) return denied();
     const value = stateOf(initial.ledger);
     if (!value) return { ok: false, code: 'exchange-unreadable' };
     const epoch = initial.ledger.epoch;
@@ -199,9 +207,16 @@ export function createExperienceExchangeStore({ mutateLedger, snapshot, thread, 
         if (!fresh?.ok) return false;
         ledger = fresh.ledger;
       }
-      return ledger.epoch === epoch && isAuthorized(ledger) && stateOf(ledger)?.version === value.version;
+      return ledger.epoch === epoch && isAuthorized(ledger) && bindingAvailable(ledger) && stateOf(ledger)?.version === value.version;
     } };
   }
 
-  return Object.freeze({ read: () => run(() => null), settle, withdrawPending, confirm, visible });
+  return Object.freeze({
+    bind: () => run(next => {
+      if (next.version > 0 && next.scopeKey === scopeKey) return null;
+      next.scopeKey = scopeKey;
+      return { changed: true };
+    }),
+    read: () => run(() => null), settle, withdrawPending, confirm, visible,
+  });
 }

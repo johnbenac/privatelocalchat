@@ -43,6 +43,8 @@ export function createExperienceExchangeSession({ encounters, currentThread, mod
       mutateLedger: encounters.commit.mutateLedger, snapshot: encounters.snapshot,
       thread, receiver, scope, sourceSystem, guard,
     });
+    const bound = await store.bind();
+    if (!bound.ok) throw fault(bound.code);
     const controller = createExperienceExchangeReceiver({ bridge, scope, store, guard });
     async function checkCurrent(view) {
       const service = await bridge.resnapshot();
@@ -65,13 +67,18 @@ export function createExperienceExchangeSession({ encounters, currentThread, mod
         if (typeof question !== 'string' || !question.trim() || question.length > 4000) throw fault('write-a-question');
         const localModel = models();
         const load = localModel?.state?.load;
-        const binding = load?.info;
+        const model = load?.info?.modelId;
+        const tier = load?.tier;
+        const artifact = localModel?.artifactFor?.(tier);
         if (localModel?.mode !== 'local' || !localModel.ready || load?.state !== 'ready' ||
-            !LOCAL_RUNTIMES.has(binding?.capabilities?.kind) || typeof localModel.generate !== 'function') {
+            tier !== localModel.selectedTier || !tier || !model || !artifact ||
+            !LOCAL_RUNTIMES.has(load.info.capabilities?.kind) || typeof localModel.generate !== 'function') {
           throw fault('on-device-model-required');
         }
+        const binding = { tier, model, artifact };
         const modelStillCurrent = () => models() === localModel && localModel.mode === 'local' &&
-          localModel.ready && localModel.state?.load?.info === binding;
+          localModel.ready && localModel.selectedTier === tier && localModel.state?.load?.tier === tier &&
+          localModel.state?.load?.info?.modelId === model && localModel.artifactFor(tier) === artifact;
         asking = true;
         try {
           const view = store.visible();
@@ -89,8 +96,8 @@ export function createExperienceExchangeSession({ encounters, currentThread, mod
             ...composed.view, messages: [{ role: 'user', content: question.trim() }],
           }, composed.options);
           await checkCurrent(view);
-          if (!modelStillCurrent()) throw fault('source-changed');
-          const text = await localModel.generate(request, { signal });
+          if (!view.current() || !modelStillCurrent()) throw fault('source-changed');
+          const text = await localModel.generate(request, { signal, binding });
           await checkCurrent(view);
           if (!modelStillCurrent() || typeof text !== 'string' || !text.trim()) throw fault('private-reply-unconfirmed');
           return { text };
