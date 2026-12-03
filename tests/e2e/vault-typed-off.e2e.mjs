@@ -2,13 +2,13 @@
 // A person's whole path with visible controls only: chats before encryption, encryption on, more chats and a permanent delete while sealed, reload and unlock, then "Turn encryption off";
 // the plain storage then holds the chats and the records (the deleted chat's text nowhere), the app keeps saving in plain mode with no refusal, a reload needs no passphrase, and the same
 // cycle (on again, off again) gives the same records back. SCOPE: the answering model is the suite's fake provider (tests/e2e/fake-api.mjs): it qualifies the record pathways, not a real model.
-// NOT covered here (unit level only, tests/vault-typed-off.test.mjs): every refusal and the rollback after a failure, and crashes between the steps: a browser cannot kill itself at an exact step.
+// The cut-point cases use real Chromium, with a debugger pause after the native ledger write and host-triggered renderer termination.
 //   node scripts/e2e.mjs vault-typed-off
 import { launch, assert } from './harness.mjs';
 import { newProfileDir } from './profile-root.mjs';
 const ok = (n) => console.log('PASS ' + n);
 const h = await launch({ port: 18551, profileDir: newProfileDir('vault-typed-off') });
-const { page } = h;
+let { page } = h;
 const LEDGER = 'plc.encounters.v1', PASSPHRASE = 'correct horse battery staple 542';
 const ready = async () => { await page.waitForSelector('#messageInput'); await page.waitForFunction(() => window.__plcBooted === true && Boolean(window.plcShell), null, { timeout: 20000 }); await page.waitForFunction(() => !document.querySelector('#messageInput').disabled); };
 const settle = async () => { await page.waitForFunction(() => /^(Response complete\.|Response stopped|The response was interrupted)/.test(document.querySelector('#generationStatus').textContent) && !document.querySelector('#stopGeneration').offsetParent, null, { timeout: 30000 }); };
@@ -43,7 +43,7 @@ const turnOn = async () => {
   await page.waitForFunction((L) => !localStorage.getItem('chatThreads') && !localStorage.getItem(L), LEDGER, { timeout: 20000 });
   await closeSettings();
 };
-const turnOff = async () => {
+const askOff = async () => {
   await openSecurity();
   await page.fill('#lockCurrent', PASSPHRASE);
   await page.click('.app-dialog button:has-text("Turn encryption off")');
@@ -51,7 +51,10 @@ const turnOff = async () => {
   await sure.waitFor({ timeout: 10000 });
   const said = await sure.innerText();
   assert(/records of who said what/.test(said), 'the confirmation says the records of who said what come back unencrypted: ' + said.slice(0, 300));
-  await sure.getByRole('button', { name: 'Turn it off', exact: true }).click();
+  return sure.getByRole('button', { name: 'Turn it off', exact: true });
+};
+const turnOff = async () => {
+  await (await askOff()).click();
   await page.waitForFunction(() => !localStorage.getItem('plc.vault.v1'), null, { timeout: 60000 });
   await page.locator('.app-dialog:has-text("Turn encryption off?")').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
   await closeSettings();
@@ -125,6 +128,90 @@ try {
   assert(again.ledgerRaw && again.marker === null, 'off again: the plain ledger is there');
   assert(JSON.stringify(summaryOf(await eventsOf(keptThread))) === JSON.stringify(sealedBefore.kept) && JSON.stringify(summaryOf(await eventsOf(plainThread))) === JSON.stringify(sealedBefore.plain), 'the second round trip gives the same records');
   ok('round trip: on again and off again give the same records');
+
+  // Force each refusal against the real vault from a known sealed state.
+  await turnOn();
+  const encryptedBefore = await plainState();
+  const missing = await f(async passphrase => {
+    const base = '/releases/' + window.APP_BUILD.commit + '/chat/';
+    const [{ app }, { createVaultControl }] = await Promise.all([
+      import(base + 'vault/vault-store.mjs'), import(base + 'vault/vault-control.mjs')
+    ]);
+    const control = createVaultControl({ app }); // typed conversion provider deliberately absent
+    try { await control.disable(passphrase); return 'unexpected-success'; }
+    catch (error) { return error.code; }
+  }, PASSPHRASE);
+  assert(missing === 'typed-hold', 'without the typed provider the control refuses');
+  assert(JSON.stringify(await plainState()) === JSON.stringify(encryptedBefore), 'missing provider writes no plain value');
+  ok('missing typed conversion provider: vault remains sealed and unchanged');
+
+  const stale = JSON.parse(again.ledgerRaw);
+  stale.epoch++;
+  const staleText = JSON.stringify(stale);
+  await f(({ key, text }) => localStorage.setItem(key, text), { key: LEDGER, text: staleText });
+  await (await askOff()).click();
+  await page.getByText(/conversation records changed during conversion|already exist here and differ/).first().waitFor();
+  assert((await plainState()).marker && (await plainState()).ledgerRaw === staleText, 'divergent source is kept with the vault');
+  assert(JSON.stringify(summaryOf(await eventsOf(keptThread))) === JSON.stringify(sealedBefore.kept), 'encrypted records stay readable');
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).last().click();
+  await closeSettings();
+  // Remove only the synthetic stale fixture to set up cut-point recovery.
+  await f(key => localStorage.removeItem(key), LEDGER);
+  ok('stale plain source: refusal preserves both the source and encrypted state');
+
+  if ((process.env.PLC_E2E_ENGINE || 'chromium') === 'chromium') {
+    // Pause after committing the exact restored plain ledger and before the
+    // vault clear. This is a real renderer teardown, not a throwing adapter.
+    // Keep the persistent context alive when the interrupted tab closes.
+    const keeper = await h.context.newPage();
+    for (let round = 0; round < 20; round++) {
+      const target = page;
+      const cdp = await h.context.newCDPSession(target);
+      await cdp.send('Debugger.enable');
+      await target.evaluate(key => {
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (name, value) {
+          set.call(this, name, value);
+          if (this === localStorage && name === key) {
+            Storage.prototype.setItem = set;
+            debugger;
+          }
+        };
+      }, LEDGER);
+      const confirm = await askOff();
+      const paused = new Promise(resolve => cdp.once('Debugger.paused', resolve));
+      const click = confirm.click({ timeout: 10000 }).catch(error => error);
+      let deadline;
+      try {
+        await Promise.race([paused, click.then(error => {
+          if (error) throw error;
+          return paused;
+        }), new Promise((_, reject) => {
+          deadline = setTimeout(() => reject(new Error('did not reach the restored-ledger cut point')), 20000);
+        })]);
+      } finally { clearTimeout(deadline); }
+      const crashed = target.waitForEvent('crash', { timeout: 10000 });
+      // Chromium may emit the crash without responding to the command.
+      void cdp.send('Page.crash').catch(() => {});
+      await crashed;
+      await target.close({ runBeforeUnload: false }).catch(() => {});
+      await click;
+
+      page = await h.context.newPage();
+      await page.goto(h.origin);
+      await page.waitForSelector('#lockScreen', { state: 'visible', timeout: 30000 });
+      const stopped = await plainState();
+      assert(stopped.marker && stopped.ledgerRaw, 'the restored ledger and original vault survive the cut');
+      await page.fill('#unlockPass', PASSPHRASE); await page.press('#unlockPass', 'Enter');
+      await page.waitForSelector('#lockScreen', { state: 'hidden', timeout: 30000 });
+      await ready();
+      assert(!(await plainState()).ledgerRaw, 'the matching restored ledger is removed before a protected send');
+      assert(JSON.stringify(summaryOf(await eventsOf(keptThread))) === JSON.stringify(sealedBefore.kept), 'recovered records exactly match');
+      console.log('Recovery round ' + (round + 1) + '/20');
+    }
+    await keeper.close();
+    ok('20 real renderer crashes after plain-ledger restore: reload recovers encrypted records and removes the exact duplicate');
+  }
 
   const unexpected = h.errors.filter((e) => !/ResizeObserver|API responded with status 500|network error/.test(e));
   assert(unexpected.length === 0, 'no unexpected page errors: ' + JSON.stringify(unexpected));

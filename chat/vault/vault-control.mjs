@@ -73,6 +73,10 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
           if (!claim.writer) throw new VaultError("read-only", "The vault writer lock is busy. Close another tab using the vault or try again.");
           if (!claim.supported) throw new VaultError("no-exclusive", "This browser cannot guarantee that only this tab is changing the encrypted vault (no Web Locks), so turning encryption on is not done here. Your saved data is untouched.");
           if (!same()) throw changed();
+          // The lease may have been queued behind a different enable. Recheck
+          // durable state before suspending any existing feed authority.
+          if (await store().readHeader()) throw new VaultError("exists", "The encrypted vault is already on. Reload this tab to open it.");
+          if (!same()) throw changed();
           const documents = docs ? await docs.all() : [];
           if (!same()) throw changed();
           // The guard is the LIVE lease plus the inactive lifecycle captured at the start: it is asked where each record (header, every append, the marker) is actually written, so a stale enable stores nothing more.

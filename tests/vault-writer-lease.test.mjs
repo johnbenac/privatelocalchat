@@ -111,6 +111,22 @@ test('enable claims BEFORE it writes: another owner makes it refuse with nothing
   assert.equal(b.app.active, false); assert.equal(writerOwner(w), 'A'); assert.equal(other.owned, true);
 });
 
+test('a plain tab cannot begin setup when an earlier tab already committed a vault header', async () => {
+  const w = world();
+  const prior = await createVault({ adapter: w.adapter }).create('prior', { iterations: FAST });
+  prior.lock();
+  const previous = await w.adapter.readHeader();
+  const b = w.page('B');
+  const control = createVaultControl({
+    app: b.app, adapter: w.adapter, realLocal: w.realLocal, realSession: w.realSession,
+    locks: b.locks, docs: { all: () => assert.fail('existing vault must refuse before preparing sources') }
+  });
+  await assert.rejects(() => control.enable('new'), error => error.code === 'exists');
+  assert.deepEqual(await w.adapter.readHeader(), previous);
+  assert.equal(w.realLocal.getItem('chatThreads'), chats);
+  assert.equal(writerOwner(w), null);
+});
+
 test('enable without Web Locks refuses before any migration write (an already-open vault keeps its ordinary use)', async () => {
   const w = world(); const app = createAppStorage({ realLocal: w.realLocal, realSession: w.realSession });
   const control = createVaultControl({ app, adapter: w.adapter, realLocal: w.realLocal, realSession: w.realSession, docs: { all: async () => [], put: async () => {} }, iterations: FAST, locks: { request: undefined } });

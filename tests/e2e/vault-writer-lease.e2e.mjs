@@ -23,12 +23,18 @@ const turnOn = async (p) => {
   await p.waitForFunction(() => !localStorage.getItem('chatThreads'), null, { timeout: 20000 }); await closeSettings(p);
 };
 const askOff = async (p) => { await openSettings(p); await p.click('.set-row:has-text("App lock") button'); await p.fill('#lockCurrent', PASS); await p.click('.app-dialog button:has-text("Turn encryption off")'); await p.waitForSelector('.app-dialog button:has-text("Turn it off")'); };
-const confirmOff = async (p) => { await p.click('.app-dialog button:has-text("Turn it off")'); await p.waitForFunction(() => /Encryption is off/.test(document.body.innerText), null, { timeout: 30000 }); await closeSettings(p); };
+const confirmOff = async (p) => { await p.click('.app-dialog button:has-text("Turn it off")'); await p.waitForFunction(async () => !localStorage.getItem('plc.vault.v1') && /Encryption is off/.test(document.body.innerText) && !(await navigator.locks.query()).held.some(lock => lock.name === 'plc-vault-writer' && lock.mode === 'exclusive'), null, { timeout: 30000 }); await closeSettings(p); };
 
 try {
   await ready(page);
-  await page.evaluate(() => localStorage.setItem('chatThreads', JSON.stringify([{ id: 'w1', title: 'Lease chat', messages: [{ role: 'user', content: 'lease-marker' }] }])));
-  await page.reload(); await ready(page);
+  await page.click('#newChatBtn');
+  await page.fill('#messageInput', 'Lease chat marker');
+  await page.click('#sendBtn');
+  await page.waitForFunction(async () => {
+    const id = window.plcApp.currentThreadId();
+    return /^Response complete\./.test(document.querySelector('#generationStatus').textContent) &&
+      (await window.plcApp.encounters.events(id)).filter(event => event.state === 'final').length >= 2;
+  }, null, { timeout: 30000 });
   assert(await writerLocks(page) === 0, 'a plain page holds no writer lock');
   const plainText = await rawThreads(page);
 
