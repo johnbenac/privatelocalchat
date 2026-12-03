@@ -2,7 +2,7 @@
 // The Settings dialogs in chat/lock/lock.mjs call this; it has no DOM of its own. createVaultControl({ app, adapter, realLocal, realSession, docs, events, reload }).
 import { createVault, VaultError, DEFAULT_ITERATIONS } from "./vault.mjs";
 import { createIndexedDbAdapter } from "./vault-db.mjs";
-import { VAULT_MARKER, parseMarker, createAndMigrate, removeVerifiedPlaintext, inspectPlaintext, reconcileRaw, plaintextRemains, restorePlaintext, claimWriter } from "./vault-store.mjs";
+import { VAULT_MARKER, VAULT_WRITER_LOCK, parseMarker, createAndMigrate, removeVerifiedPlaintext, inspectPlaintext, reconcileRaw, plaintextRemains, restorePlaintext, claimWriter } from "./vault-store.mjs";
 import { REGISTRY_KEY, parseRegistry, findNewer } from "./data-formats.mjs";
 import { FEED_REGISTRY_KEY, retireFeedRegistryAuthority } from "../encounters/feed-registry.mjs";
 import { IDENTITY_LINKS_KEY, createIdentityLinkCoordination, decodeIdentityLinks, withIdentityLinkFeatureLock } from "../connections/link-store.mjs";
@@ -17,11 +17,19 @@ const needExclusive = (app, what) => {
 
 export function createVaultControl({ app, adapter = null, realLocal = globalThis.localStorage, realSession = globalThis.sessionStorage, docs, events = null, reload = () => location.reload(), iterations = DEFAULT_ITERATIONS, dropDocsDb = defaultDropDocsDb, now = () => Date.now(), locks = undefined, feedIndexedDB = globalThis.indexedDB, identityIndexedDB = globalThis.indexedDB, withPlainChatSource = (run) => run(), prepareEncryptedChats = null, withTypedChatsOff = (run, options) => run() } = {}) {
   const store = () => (adapter ||= createIndexedDbAdapter());
-  // One claim attempt. A page that just gave the lock back, or a read-only page's temporary waiter request, can hold it for an instant, so a refusal is tried again a few times before it is believed.
-  const claimOnce = async () => {
-    let claim = await claimWriter(locks ? { locks } : {});
-    for (let i = 0; i < 4 && !claim.writer && claim.supported; i++) { await new Promise((r) => setTimeout(r, 50)); claim = await claimWriter(locks ? { locks } : {}); }
-    return claim;
+  // Plain-mode features briefly share the writer gate while inspecting their authority.
+  // Queue behind those reads instead of polling. A live exclusive owner still refuses.
+  const claimForEnable = async () => {
+    const manager = locks ?? globalThis.navigator?.locks;
+    const claim = await claimWriter({ locks: manager });
+    if (claim.writer || !manager?.query) return claim;
+    let state;
+    try { state = await manager.query(); } catch { return claim; }
+    if (state.held.some(lock => lock.name === VAULT_WRITER_LOCK && lock.mode === 'exclusive')) return claim;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2500);
+    try { return await claimWriter({ locks: manager, signal: controller.signal }); }
+    finally { clearTimeout(timeout); }
   };
   const retireFeeds = async (guard) => {
     const result = await retireFeedRegistryAuthority({
@@ -58,11 +66,11 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
         const same = () => !app.active && app.epoch === fence.epoch;
         if (!same()) throw changed();
         // The real writer claim comes BEFORE any vault is created: another tab that owns it makes this refuse with nothing written, and no Web Locks means no new multi-step migration here.
-        let claim = await claimOnce();
+        const claim = await claimForEnable();
         let kept = false;
         let result = null, attached = null;
         try {
-          if (!claim.writer) throw new VaultError("read-only", "This app is open in another tab, so turning encryption on is not done here.");
+          if (!claim.writer) throw new VaultError("read-only", "The vault writer lock is busy. Close another tab using the vault or try again.");
           if (!claim.supported) throw new VaultError("no-exclusive", "This browser cannot guarantee that only this tab is changing the encrypted vault (no Web Locks), so turning encryption on is not done here. Your saved data is untouched.");
           if (!same()) throw changed();
           const documents = docs ? await docs.all() : [];

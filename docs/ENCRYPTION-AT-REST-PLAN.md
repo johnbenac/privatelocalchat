@@ -282,4 +282,12 @@ What the interface must say: the passkey is kept by the device's account (Apple 
 
 ### Turning the vault on: what is reported at the end (2026-11-17)
 
+Before creating an encrypted vault, enable takes the exclusive Web Lock. A
+plain-mode authority read (for example Settings loading report-feed approvals)
+can temporarily hold a shared lock on the same page. Enable queues behind
+shared readers with a bounded wait. A live exclusive owner still causes an
+immediate refusal. The queued lock is the authority; inspecting the list of
+held locks only distinguishes contention. The browser lease suite exercises
+four concurrent readers and abrupt reader termination for 20 rounds.
+
 After the encrypted copy is stored, `enable` asks the browser for persistent storage and then reports success and `vault:unlocked` only if the session it attached is still the attached one (same epoch, unlocked) and this page still holds its own live writer lock. Otherwise it fails with `session-changed`, publishes nothing, and touches no replacement session. An interruption after setup data may already be stored says so (setup interrupted; some setup data may already be saved; the original unencrypted data was kept); refusals before anything is written keep their own wording. Tests: `tests/vault-enable-finalization.test.mjs`.

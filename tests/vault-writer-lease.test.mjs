@@ -70,6 +70,22 @@ test('the owner page closing (crash) frees the lock and notifies the waiter with
   assert.equal(freed, true); assert.deepEqual(w.table.heldNames(), [], 'last owner closed: nothing is held, not even by the waiter');
 });
 
+test('aborting a queued claim leaves no writer to appear after the owner exits', async () => {
+  const w = world();
+  const owner = await claimWriter({ locks: w.table.page('A') });
+  const controller = new AbortController();
+  const pending = claimWriter({ locks: w.table.page('B'), signal: controller.signal });
+  assert.equal(w.table.queued(WRITER), 1);
+  controller.abort();
+  const expired = await pending;
+  assert.equal(expired.writer, false);
+  assert.equal(expired.owned, false);
+  assert.equal(w.table.queued(WRITER), 0);
+  assert.equal(writerOwner(w), 'A');
+  await owner.release();
+  assert.equal(writerOwner(w), null);
+});
+
 test('unsupported (no Web Locks): never exclusive, nothing to release', async () => {
   const claim = await claimWriter({ locks: undefined });
   assert.deepEqual([claim.writer, claim.supported, claim.owned], [true, false, false]); assert.equal(await claim.release(), false);

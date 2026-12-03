@@ -69,6 +69,42 @@ try {
   ok('5. the first tab turns encryption on again after the second tab was done: no invisible blocker');
   await second.close();
 
+  // The Settings report-feed read holds a shared writer gate while reading IDB.
+  // Four shared holders contend with the visible exclusive enable. Closing one
+  // holder abruptly must free its request, and no enable can skip the other readers.
+  await askOff(page); await confirmOff(page);
+  const actors = await Promise.all(Array.from({ length: 3 }, () => context.newPage()));
+  await Promise.all(actors.map(p => p.goto(origin + '/version.json')));
+  const holdShared = p => p.evaluate(() => new Promise((ready, reject) => {
+    navigator.locks.request('plc-vault-writer', { mode: 'shared' }, () => new Promise(release => {
+      window.t542ReleaseShare = release;
+      ready();
+    })).catch(reject);
+  }));
+  for (let round = 0; round < 20; round++) {
+    const departing = await context.newPage();
+    await departing.goto(origin + '/version.json');
+    await Promise.all([...actors, departing].map(holdShared));
+    await openSettings(page); await page.click('.set-row:has-text("App lock") button');
+    await page.check('#lockEncrypt'); await page.fill('#lockNew1', PASS); await page.fill('#lockNew2', PASS);
+    await page.click('.app-dialog button:has-text("Lock the app")');
+    await page.waitForFunction(async () => (await navigator.locks.query()).pending.some(lock =>
+      lock.name === 'plc-vault-writer' && lock.mode === 'exclusive'), null, { timeout: 3000 });
+    await departing.close({ runBeforeUnload: false });
+    assert(await rawThreads(page) === plainText, 'while readers hold the gate the plaintext is unchanged');
+    await Promise.all(actors.map(p => p.evaluate(() => window.t542ReleaseShare())));
+    const cleanup = page.locator('.app-dialog:has-text("Remove the unencrypted copy")');
+    await cleanup.waitFor({ timeout: 30000 });
+    assert(await writerLocks(page) === 1, 'the queued enable became the sole writer');
+    await cleanup.getByRole('button', { name: 'Remove it', exact: true }).click();
+    await page.waitForFunction(() => localStorage.getItem('chatThreads') === null);
+    await closeSettings(page);
+    await askOff(page); await confirmOff(page);
+    assert(await writerLocks(page) === 0 && await rawThreads(page) === plainText, 'off restores the same bytes and releases authority');
+  }
+  await Promise.all(actors.map(p => p.close()));
+  ok('20 rounds: four native shared holders, abrupt holder close, FIFO enable, exact cleanup and disable');
+
   assert(h.errors.length === 0, 'no page errors: ' + h.errors.join(' | '));
   console.log('vault-writer-lease e2e: ok');
 } catch (e) { console.error(e); console.error(await page.locator('.app-dialog').innerText().catch(() => '')); process.exitCode = 1; }

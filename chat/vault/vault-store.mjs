@@ -496,25 +496,24 @@ export const compaction = compactor = createCompactionScheduler({
  * Only one tab may write to the vault. The first tab holds a Web Lock for as long as it lives; another tab gets { writer: false } and reads only.
  * Without Web Locks the vault is still safe (two writers cannot both store the same seq: the second is refused), so { writer: true, supported: false } is returned.
  */
-export function claimWriter({ locks = globalThis.navigator?.locks, name = VAULT_WRITER_LOCK } = {}) {
+export function claimWriter({ locks = globalThis.navigator?.locks, name = VAULT_WRITER_LOCK, signal } = {}) {
   if (!locks?.request) return Promise.resolve({ writer: true, supported: false, owned: false, release: async () => false, stopWaiting() {}, waitUntilFree: () => new Promise(() => {}) }); // no Web Locks: never exclusive, nothing to release
-  return new Promise((resolve) => {
+  function refused() {
+    // An unsuccessful claim may watch for availability but never becomes a writer.
+    const waiting = new Set();
+    return {
+      writer: false, supported: true, owned: false, release: async () => false,
+      stopWaiting() { for (const c of waiting) c.abort(); waiting.clear(); },
+      waitUntilFree: () => new Promise((free) => {
+        const ctrl = new AbortController(); waiting.add(ctrl);
+        Promise.resolve(locks.request(name, { signal: ctrl.signal }, () => undefined)).then(() => { waiting.delete(ctrl); free(); }, () => { waiting.delete(ctrl); });
+      })
+    };
+  }
+  return new Promise((resolve, reject) => {
     let request;
-    request = locks.request(name, { ifAvailable: true }, (lock) => {
-      if (!lock) {
-        // Refused: another page owns the lock. This handle can only watch. waitUntilFree takes a temporary request that is given up the moment it is granted, and tells
-        // only after that request has really finished (the lock is free again): it never keeps the lock and never makes this page a writer.
-        const waiting = new Set();
-        resolve({
-          writer: false, supported: true, owned: false, release: async () => false,
-          stopWaiting() { for (const c of waiting) c.abort(); waiting.clear(); },
-          waitUntilFree: () => new Promise((free) => {
-            const ctrl = new AbortController(); waiting.add(ctrl);
-            Promise.resolve(locks.request(name, { signal: ctrl.signal }, () => undefined)).then(() => { waiting.delete(ctrl); free(); }, () => { waiting.delete(ctrl); }); // aborted: no notice
-          })
-        });
-        return undefined;
-      }
+    request = locks.request(name, signal ? { signal } : { ifAvailable: true }, (lock) => {
+      if (!lock) { resolve(refused()); return undefined; }
       // Granted: THIS callback's promise is the hold. Resolving it is the only way the lock ends, and `done` (the request's own completion) says it really ended.
       let end, owned = true, released = null;
       const hold = new Promise((r) => { end = r; });
@@ -528,6 +527,10 @@ export function claimWriter({ locks = globalThis.navigator?.locks, name = VAULT_
         waitUntilFree: () => new Promise(() => {})
       });
       return hold;
+    });
+    request.catch(error => {
+      if (signal?.aborted) resolve(refused());
+      else reject(error);
     });
   });
 }
