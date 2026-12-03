@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -212,7 +213,7 @@ function launch(config) {
 test('SIGKILL after the atomic local write settles one exact effect on reopen, 20 rounds', async () => {
   const original = operation(1, await artifact());
   for (let round = 0; round < 20; round++) {
-    const dir = await mkdtemp(join(process.env.PLC_CRASH_SCRATCH_ROOT || '/var/lib/cosmoshot', 'plc-mailbox-crash-'));
+    const dir = await mkdtemp(join(process.env.PLC_CRASH_SCRATCH_ROOT || tmpdir(), 'plc-mailbox-crash-'));
     const socket = join(dir, 'b.sock');
     const ledger = emptyLedger();
     ensureEncounter(ledger, localThread);

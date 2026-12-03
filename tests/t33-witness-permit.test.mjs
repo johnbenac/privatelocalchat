@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +10,7 @@ import { witnessPermit } from '../scripts/t33-witness.mjs';
 
 const file = fileURLToPath(new URL('../scripts/t33-witness-permit.py', import.meta.url));
 const window = 1796310720000;
-const scratch = '/var/lib/cosmoshot/scratch-t33-permit-';
+const scratch = join(process.env.PLC_CRASH_SCRATCH_ROOT || tmpdir(), 'scratch-t33-permit-');
 const rounds = 20;
 
 function worker(code, args) {
