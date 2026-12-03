@@ -6,6 +6,7 @@
  ],
  "visibleFiles": [],
  "exceptions": [
+  {"rule": "programme-internal-name", "paths": ["releases/*/chat/encounters/selected-report-wire.mjs"], "match": "^cosmoshot/selected-report/1$", "why": "The exact T1842 wire identifier is file data, with no service or hosting dependency."},
   {"rule": "programme-internal-name", "paths": ["releases/*/vendor/connector-browser-esm/NOTICE"], "match": "^Cosmoshot$", "why": "The immutable vendor notice credits the source owner."},
   {"rule": "programme-internal-name", "paths": ["releases/*/vendor/connector-browser-esm/contracts/connections/0.1.0-draft.4/registry.mjs"], "match": "^cosmoshot/connection-(registry|config|export)/0$", "why": "The pinned registry uses these identifiers in interoperable documents."},
   {"rule": "programme-internal-name", "paths": ["releases/*/vendor/connector-browser-esm/contracts/resource-profiles/0.1.0-draft.6/validate.mjs"], "match": "^cosmoshot/resource-profile/0$", "why": "The pinned registry validates interoperable descriptors with this exact format identifier."},

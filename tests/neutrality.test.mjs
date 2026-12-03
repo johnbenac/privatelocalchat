@@ -144,6 +144,13 @@ test('the registry format exception applies only to the exact pinned vendor file
   assert.match(await problemsFor({ [registry]: format.replace('/0"', '/1"') }), /programme-internal-name/);
   assert.match(await problemsFor({ 'chat/encounters/registered-report-feed.mjs': format }), /programme-internal-name/);
 });
+test('the selected report exception applies only to its exact wire identifier and file', async () => {
+  const wire = 'releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/chat/encounters/selected-report-wire.mjs';
+  const format = 'export const FORMAT = "cosmoshot/selected-report/1";';
+  assert.equal(await problemsFor({ [wire]: format }), '');
+  assert.match(await problemsFor({ [wire]: format.replace('/1"', '/2"') }), /programme-internal-name/);
+  assert.match(await problemsFor({ 'chat/encounters/selected-report.mjs': format }), /programme-internal-name/);
+});
 test('negative control: putting the development-site hostname test back into sw.js fails the scan', async () => {
   const sw = readFileSync(path.join(built.app || build('app'), 'sw.js'), 'utf8');
   assert.equal(await problemsFor({'sw.js': sw}), '');
