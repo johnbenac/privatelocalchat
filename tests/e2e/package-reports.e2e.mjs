@@ -92,6 +92,7 @@ try {
           onToken(...args) { call.tokens++; options.onToken?.(...args); } });
         call.characters = reply.trim().length;
         if (window.holdPackageResult && call.request.includes(window.holdPackageResult)) {
+          window.holdPackageResult = null;
           await new Promise(resolve => { window.releasePackageResult = resolve; });
         }
         call.finished = true;
