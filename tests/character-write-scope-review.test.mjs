@@ -58,7 +58,10 @@ for (const lag of [0, Infinity]) test('W05: a failed coordination acknowledgemen
   assert.equal(pending.keys[KEY], '-', 'absence does not become an empty string');
   assert.match(pending.ph[1][KEY], digest);
   assert.ok(pending.pos.every((view) => view[KEY] === '-' || digest.test(view[KEY])));
-  assert.ok(!JSON.stringify(pending).includes(JSON.stringify('{"a":1}').slice(1, -1)), 'pending state holds digests only');
+  const witness = JSON.stringify(pending);
+  const raw = '{"a":1}';
+  assert.ok(!witness.includes(raw) && !witness.includes(JSON.stringify(raw).slice(1, -1)),
+    'pending state holds neither parsed content nor escaped raw text');
   backend.failing.casCount = null;
   // A fresh tab sees the forward pair. A stale tab can settle back, so the first result must remain unconfirmed.
   const other = tab(shared, () => lag);
