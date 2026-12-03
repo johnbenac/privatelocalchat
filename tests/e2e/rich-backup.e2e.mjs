@@ -128,6 +128,31 @@ async function openBackup(page, bytes) {
 const chat = (page, id) => page.locator(`#threadList li[data-id="${id}"] .thread-name`);
 const message = (page, id) => page.locator(`#messages .message[data-id="${id}"]`);
 
+async function refuseImportedTranscriptOnce(page, thread, individualId) {
+  await page.evaluate(({ threadId, individualId, charactersKey }) => {
+    const setItem = Storage.prototype.setItem;
+    window.richBackupRefusal = { writes: 0, alreadyKeptCharacter: false };
+    Storage.prototype.setItem = function (key, value) {
+      if (this === localStorage && key === 'chatThreads' && JSON.parse(value).some(record => record.id === threadId)) {
+        Storage.prototype.setItem = setItem;
+        window.richBackupRefusal.writes++;
+        window.richBackupRefusal.alreadyKeptCharacter = Boolean(
+          JSON.parse(localStorage.getItem(charactersKey))?.records.some(record => record.individualId === individualId)
+        );
+        throw new DOMException('Synthetic write refusal', 'QuotaExceededError');
+      }
+      return setItem.call(this, key, value);
+    };
+  }, { threadId: thread, individualId, charactersKey });
+}
+
+async function plainRecords(page) {
+  return page.evaluate(() => ({
+    threads: JSON.parse(localStorage.getItem('chatThreads') || '[]'),
+    ledger: JSON.parse(localStorage.getItem('plc.encounters.v1') || 'null')
+  }));
+}
+
 async function assertVisibleNeri(page, individualId) {
   await openInstructions(page);
   await page.locator('#savedCharactersBtn').click();
@@ -244,6 +269,48 @@ try {
   assert.deepEqual(await savedCharacters(target), portable.characters);
   assert.equal(builds[1].api.requests.filter(request => request.url === '/v1/chat/completions').length, 0);
   console.log('PASS copying a conversation gives it a new conversation and event identity and leaves the original available');
+
+  const plain = await fresh('rich-backup-plain-recovery', 18675);
+  await openBackup(plain, richBytes);
+  const plainPreview = plain.locator('.app-dialog:has-text("Restore protected backup")');
+  const restore = plainPreview.getByRole('button', { name: 'Restore saved identities' });
+  await refuseImportedTranscriptOnce(plain, thread, original.individualId);
+  await restore.click();
+  await plain.locator('#toast').filter({ hasText: 'Saved the character records.' }).waitFor();
+  assert.match(await plain.locator('#toast').textContent(), /could not save your chats/);
+  assert.deepEqual(await plain.evaluate(() => window.richBackupRefusal), { writes: 1, alreadyKeptCharacter: true });
+  assert.equal(await chat(plain, thread).count(), 0);
+  const failedPlain = await plainRecords(plain);
+  assert.ok(!failedPlain.threads.some(record => record.id === thread));
+  assert.equal(failedPlain.ledger?.events?.[pair.event], undefined);
+  assert.deepEqual(await savedCharacters(plain), portable.characters);
+  await plainPreview.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await closeTransfer(plain);
+  await assertVisibleNeri(plain, original.individualId);
+
+  await plain.reload();
+  await ready(plain);
+  assert.equal(await chat(plain, thread).count(), 0);
+  assert.deepEqual(await savedCharacters(plain), portable.characters);
+  await openBackup(plain, richBytes);
+  await restore.click();
+  await plainPreview.waitFor({ state: 'detached' });
+  await closeTransfer(plain);
+  await chat(plain, thread).click();
+  await message(plain, pair.message).waitFor();
+  assert.equal(await message(plain, pair.message).getAttribute('data-attr-event'), pair.event);
+  const recovered = await plainRecords(plain);
+  const recoveredThreads = recovered.threads.filter(record => record.id === thread);
+  assert.equal(recoveredThreads.length, 1);
+  assert.equal(recoveredThreads[0].messages.filter(part => part.id === pair.message).length, 1);
+  assert.equal(recovered.ledger.encounters[encounterId(thread)].msgs[pair.message], pair.event);
+  const matchingEvents = Object.values(recovered.ledger.events).filter(event =>
+    event.occ.source === 'test:portable-import' && event.occ.id === 'synthetic-line');
+  assert.deepEqual(matchingEvents.map(event => event.id), [pair.event]);
+  assert.equal(recovered.ledger.participants[pair.actor].individualId, original.individualId);
+  assert.equal(Object.hasOwn(recovered.ledger, 'intent'), false);
+  assert.deepEqual(await savedCharacters(plain), portable.characters);
+  console.log('PASS plain restore recovers after one transcript write refusal, retaining characters and writing exact conversation identities once');
 
   // Optional direct refusal by a previously built application. It is served by
   // the same harness in a separate profile and is never changed by this test.

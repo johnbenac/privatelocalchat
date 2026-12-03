@@ -27,7 +27,7 @@ export function createBackups(host) {
     if (!rich) return backup;
     const snap = host.encounters.snapshot();
     if (!snap.ok || snap.ledger.intent) throw new Error('Conversation records are unavailable. Try again after the current save.');
-    const threads = threadId === null ? backup.threads : backup.threads.filter(thread => thread.id === threadId);
+    const threads = structuredClone(threadId === null ? backup.threads : backup.threads.filter(thread => thread.id === threadId));
     if (threadId !== null && threads.length !== 1) throw new Error('Choose a saved conversation to export.');
     const records = projectPortableEncounters(snap.ledger, threads, { includeStandalone: threadId === null });
     const individualIds = threadId === null ? undefined : [...new Set(Object.values(records.participants)
@@ -36,7 +36,7 @@ export function createBackups(host) {
     const exported = await host.characterStore.snapshotForTransfer({ individualIds });
     if (!exported.ok) throw new Error(exported.message);
     if (host.encounters.snapshot().ledger !== snap.ledger) throw new Error('Conversation records changed while creating the backup. Try again.');
-    const selected = threadId === null ? backup : { exportedAt: backup.exportedAt, app: backup.app, threads };
+    const selected = threadId === null ? { ...backup, threads } : { exportedAt: backup.exportedAt, app: backup.app, threads };
     return buildRichBackup(selected, { characters: exported.records, encounters: records });
   }
   async function askPassphrase(envelope) {
