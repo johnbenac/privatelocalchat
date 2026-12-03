@@ -398,7 +398,7 @@ test('the shipped page gives the controller a real durable write scope (T1290): 
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /import\(modulesAt \+ 'chat\/characters\/write-scope\.mjs'\)/, 'the module is loaded by the page');
   assert.match(html, /createCharacterWriteScope\(\{ storage: appLocal, vault: vaultApp, withWriteMode: vaultWriteMode, key: CHARACTERS_KEY, coordination: characterCoordination \}\)/, 'built from the page storage and the vault');
-  const call = html.match(/createCharactersUi\(\{[^\n]*\}\);/)?.[0] ?? '';
+  const call = html.match(/const characters = createCharactersUi\(\{([\s\S]*?)\}\);/)?.[1] ?? '';
   assert.match(call, /runWriteScope: characterWriteScope/, 'passed to the controller');
   assert.match(call, /storage: appLocal/, 'the same page storage');
 });

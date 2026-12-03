@@ -1,12 +1,13 @@
 // T418 focused UI corrections, through the app's OWN modules (createSender, createThreadState, createConversationList, createEncounters, the real commit) with stand-ins only for the
-// browser (a Map storage, an in-process Web Lock, a few plain objects for the DOM). This is a module-level proof; the real page is driven by tests/e2e/encounters-ui-focused.e2e.mjs.
+// browser (a Map storage, an in-memory CAS record, an in-process Web Lock, and a few objects for the DOM). The real page is driven by tests/e2e/encounters-ui-focused.e2e.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { outcomeOf, sentence } from '../chat/encounters/save-outcome.mjs';
 const { warningSentence = () => '' } = await import('../chat/encounters/save-outcome.mjs');   // (a missing helper is a failing assertion below, not an import crash)
 import { createEncounters } from '../chat/encounters/encounters.mjs';
+import { memoryBackend } from '../chat/encounters/coordination.mjs';
 import { emptyLedger, ensureEncounter } from '../chat/encounters/records.mjs';
-import { memStorage, fakeLocks, thread, msg } from './helpers/encounters-env.mjs';
+import { coordFor, memStorage, fakeLocks, thread, msg } from './helpers/encounters-env.mjs';
 import * as model from '../chat/threads.mjs';
 
 const shim = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
@@ -16,8 +17,11 @@ globalThis.document ??= { querySelectorAll: () => [], getElementById: () => ({ h
 const { createThreadState } = await import('../chat/core/thread-state.mjs');
 const { createSender } = await import('../chat/core/sender.mjs');
 const { createConversationList } = await import('../chat/list/conversation-list.mjs');
+// Let the vault initialize in its Node test mode before supplying this browser binding.
+globalThis.window ??= { localModels: { mode: 'local' } };
 
 const noop = () => {};
+const modelLabel = () => 'Test local model';
 const settle = () => new Promise((r) => setTimeout(r, 25));
 
 // ---------------------------------------------------------------------------------------------------------------- composer
@@ -26,6 +30,7 @@ function composer({ persist, text = 'alpha', attachments = [] } = {}) {
   const th = { id: 't', title: 'T', messages: [], updatedAt: 0 };
   const queue = [...attachments]; const restored = [];
   const sender = createSender({ g: {}, messageInput: input, currentThread: () => th, currentThreadId: () => th.id, getThread: () => null, getChatState: () => ({ ready: true }),
+    modelLabel,
     events: { emit: noop, intercept: async () => false, emitAwait: async () => {} },
     docsUi: { attachments: { count: () => queue.length, take: () => queue.splice(0), restore: (a) => { restored.push(...a); } } },
     M: () => ({ model }), threadTitleInput: { value: 'T' }, persistThreads: persist, growComposer: noop, persistDraftNow: noop, renderThreadList: noop, messagesView: { renderMessages: noop } });
@@ -68,7 +73,7 @@ function page() {
   const storage = memStorage({ chatThreads: JSON.stringify([thread('t', [msg('old', 'user', 'old')])]), 'plc.encounters.v1': ledgerAtMax() });
   const state = { threads: [], currentThreadId: 't', generationBusy: false, gen: null }; const toasts = [];
   const host = { s: state, M: () => ({ model }), showToast: (t) => toasts.push(t), readJson: () => null, writeJson: () => true, THREAD_KEY: 'chatThreads', ACTIVE_THREAD_KEY: 'plc.activeThread.v1' };
-  const encounters = createEncounters({ storage, locks: fakeLocks(), watch: ['chatThreads'], threads: () => state.threads, normalizeThread: model.normalizeThread, newId: model.newId, now: () => 5000 });
+  const encounters = createEncounters({ storage, coordination: coordFor(storage, memoryBackend()), locks: fakeLocks(), watch: ['chatThreads'], threads: () => state.threads, normalizeThread: model.normalizeThread, newId: model.newId, now: () => 5000 });
   host.encounters = encounters; state.threads = JSON.parse(storage.getItem('chatThreads')).map((t) => model.normalizeThread(t));
   return { storage, state, toasts, host, encounters, ts: createThreadState(host) };
 }
@@ -86,10 +91,11 @@ test('outcomeOf/warningSentence: durable transcript with a refused attribution i
 });
 
 test('actual commit at the safe maximum: transcript is stored once, persist() warns truthfully, the sender clears and neither restores nor resends', async () => {
-  const p = page(); p.encounters.init(p.storage.getItem('chatThreads'));
+  const p = page(); await p.encounters.init(p.storage.getItem('chatThreads'));
   const th = p.state.threads[0]; const dispatched = [];
   const input = { value: 'new text', focus: noop };
   const sender = createSender({ g: {}, messageInput: input, currentThread: () => th, currentThreadId: () => th.id, getThread: () => null, getChatState: () => ({ ready: true }),
+    modelLabel,
     events: { emit: noop, intercept: async () => false, emitAwait: async () => {} }, docsUi: { attachments: { count: () => 0, take: () => [], restore: () => dispatched.push('restore') } },
     M: () => ({ model }), threadTitleInput: { value: th.title }, persistThreads: p.ts.persist, growComposer: noop, persistDraftNow: noop, renderThreadList: noop, messagesView: { renderMessages: noop } });
   await sender.handleSendMessage({ preventDefault: noop });

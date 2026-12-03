@@ -544,14 +544,14 @@ The app's own statements about data are not in this document. They are listed in
 | Settings says that browsers can clear site data | `chat/storage/storage-ui.mjs` | `Browsers can clear site data` |
 | An update deletes only the app's saved copy | `index.html` | `clearSavedCopy` |
 | The assistant says each browser and device keeps its own data | `chat/roberta/ivr-content.mjs` | `Each browser and each device keeps its own` |
-| On-device chat runs in a worker on the device | `chat/core/sender.mjs` | `window.localModels.generate` |
+| On-device chat runs in a worker on the device | `runtime/providers/model-host-core.mjs` | `new Worker(url` |
 | The connection check asks the copy's own host for /version.json | `chat/connection/connection-glue.mjs` | `?probe=` |
 | The connection check repeats every 5 minutes | `chat/connection/connection-glue.mjs` | `300000` |
 | The matching model is not downloaded when data saver is on | `chat/embedding/embedder.mjs` | `SAVE_DATA_REASON` |
 | The matching model embeds on the device and sends nothing | `chat/embedding/embedder.mjs` | `It generates nothing and sends nothing` |
 | The mode is changed by the person, from a saved choice or a saved endpoint | `local-models.js` | `existingApi` |
 | Choosing a provider in the model pages is a button | `chat/shell/models-page.mjs` | `setMode("api")` |
-| A request needs an endpoint and a model; there is no fallback to a provider | `chat/core/sender.mjs` | `Endpoint is not configured.` |
+| A request needs an endpoint and a model; there is no fallback to a provider | `chat/core/conversation-invoker.mjs` | `Endpoint is not configured.` |
 | A reply request is a POST to the provider with the conversation | `chat/provider/api-formats.mjs` | `buildApiRequest` |
 | The key goes in the provider's header | `chat/provider/api-formats.mjs` | `x-api-key` |
 | Azure sends the key in the api-key header | `chat/provider/api-formats.mjs` | `headers["api-key"]` |
@@ -569,7 +569,7 @@ The app's own statements about data are not in this document. They are listed in
 | The results of exact tools are sent with the message | `conversation-messages.mjs` | `Exact result computed by the app` |
 | A voice call adds a style instruction | `chat/call/call.mjs` | `VOICE_STYLE` |
 | The Responses format asks the provider not to keep the request | `chat/provider/api-formats.mjs` | `store: false` |
-| A provider that rejects streaming gets the request again without it | `chat/core/sender.mjs` | `response.status === 422` |
+| Ordinary chat retries without streaming if the provider rejects a streaming request | `chat/core/conversation-invoker.mjs` | `response.status === 422` |
 | The model list is requested only in provider mode | `chat/provider/provider-settings.mjs` | `window.localModels?.mode !== "api"` |
 | The model list is requested 1.6 seconds after typing stops | `chat/provider/provider-settings.mjs` | `1600` |
 | The model list is requested at start-up when there is an endpoint and no stored list | `index.html` | `!provider.models.length && provider.config.endpoint` |

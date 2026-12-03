@@ -2,7 +2,7 @@
 //
 // REAL (not mirrored): createSender.handleSendMessage / handleMessageAction, createConversationList (the visible Move and Delete project menu actions), createThreadState.persist and the
 // actual encounters commit / ledger store / records over ONE shared chatThreads + plc.encounters.v1.
-// PROVIDED CONTRACTS (stand-ins, labelled): storage = one fresh Map shared by every controller (no stale views), Web Locks = an in-process FIFO exclusive lock, the DOM/dialog objects,
+// PROVIDED CONTRACTS (stand-ins, labelled): storage = one fresh Map shared by every controller (no stale views), IndexedDB = a shared in-memory CAS record, Web Locks = an in-process FIFO exclusive lock, the DOM/dialog objects,
 // the folder store (one whole-array writer PER controller: its cross-tab protocol is not claimed), and inference (never dispatched: the getThread spy counts how often a reply was
 // attempted). This does NOT cure or exercise the real-browser stale-view / freshness barrier (owned elsewhere) and is not a browser run.
 //
@@ -19,8 +19,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { outcomeOf } from '../chat/encounters/save-outcome.mjs';
 import { createEncounters } from '../chat/encounters/encounters.mjs';
+import { memoryBackend } from '../chat/encounters/coordination.mjs';
 import { emptyLedger, ensureEncounter, encounterId } from '../chat/encounters/records.mjs';
-import { memStorage, fakeLocks, thread, msg } from './helpers/encounters-env.mjs';
+import { coordFor, memStorage, fakeLocks, thread, msg } from './helpers/encounters-env.mjs';
 import * as model from '../chat/threads.mjs';
 
 const shim = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
@@ -30,6 +31,9 @@ globalThis.document ??= { querySelectorAll: () => [], getElementById: () => ({ h
 const { createThreadState } = await import('../chat/core/thread-state.mjs');
 const { createSender: realSender } = await import('../chat/core/sender.mjs');
 const { createConversationList: realList } = await import('../chat/list/conversation-list.mjs');
+// Install only the sender's browser binding after the imports. The vault must
+// stay in its Node test mode, without a browser BroadcastChannel.
+globalThis.window ??= { localModels: { mode: 'local' } };
 
 const REPEAT = Number(process.env.CONC_REPEAT || 20);
 const noop = () => {};
@@ -80,13 +84,13 @@ function seed(N) {
   return { T, ledger };
 }
 
-async function openController(i, shared, locks) {
+async function openController(i, shared, locks, backend) {
   const kind = i >= 0 ? KIND(i) : null;
   const storage = kind === 'records-write-failed'
     ? { getItem: (k) => shared.getItem(k), removeItem: (k) => shared.removeItem(k), setItem: (k, v) => { if (k === 'plc.encounters.v1') throw new Error('QuotaExceededError (stand-in)'); shared.setItem(k, v); } }
     : shared;
   const c = { i, kind, toasts: [], results: [], log: {}, getThreadCalls: {}, folderWrites: [], folderFail: false, state: { threads: [], currentThreadId: null, generationBusy: false, gen: null } };
-  c.enc = createEncounters({ storage, locks: kind === 'unsupported' ? null : locks, watch: ['chatThreads'], threads: () => c.state.threads, normalizeThread: model.normalizeThread, newId: model.newId, now: () => 5000,
+  c.enc = createEncounters({ storage, coordination: coordFor(storage, backend), locks: kind === 'unsupported' ? null : locks, watch: ['chatThreads'], threads: () => c.state.threads, normalizeThread: model.normalizeThread, newId: model.newId, now: () => 5000,
     isReadOnly: () => kind === 'read-only', onResult: (r) => c.results.push(r) });
   const raw = shared.getItem('chatThreads');
   c.state.threads = JSON.parse(raw).map((t) => model.normalizeThread(t));
@@ -108,6 +112,7 @@ const tracked = (c, label, hold, entered) => async (ids, what) => {
 function composer(impl, c, threadId, text, att, persist, label) {
   const input = { value: text, focus: noop }; const queue = [...att]; const restored = []; let calls = 0;
   const sender = impl.sender({ g: {}, messageInput: input, currentThread: () => c.thread(threadId), currentThreadId: () => threadId, getThread: () => { calls++; return null; }, getChatState: () => ({ ready: true }),
+    modelLabel: () => 'Test local model',
     events: { emit: noop, intercept: async () => false, emitAwait: async () => {} },
     docsUi: { attachments: { count: () => queue.length, take: () => queue.splice(0), restore: (a) => { restored.push(...a); } } },
     M: () => ({ model }), threadTitleInput: { value: '' }, persistThreads: persist, growComposer: noop, persistDraftNow: noop, renderThreadList: noop, messagesView: { renderMessages: noop } });
@@ -136,9 +141,10 @@ async function round(N, impl) {
   const { T, ledger } = seed(N);
   const shared = memStorage({ chatThreads: JSON.stringify(T), 'plc.encounters.v1': JSON.stringify(ledger) });
   const locks = fakeLocks();
-  const tabs = []; for (let i = 0; i < N; i++) tabs.push(await openController(i, shared, locks));
+  const backend = memoryBackend();
+  const tabs = []; for (let i = 0; i < N; i++) tabs.push(await openController(i, shared, locks, backend));
   // a sibling actor (its own real controller) changes one chat of every conflict-variant project BEFORE the race; the tabs below still hold the older view
-  const sib = await openController(-1, shared, locks);
+  const sib = await openController(-1, shared, locks, backend);
   for (let i = 0; i < N; i++) if (i % 4 === 1) sib.thread(`pc-${i}-b`).folderId = 'zz';
   const pre = await sib.enc.saveThreads(); ok(pre.ok && !pre.conflicts.length, 'setup', 'sibling pre-change was not stored ' + JSON.stringify(pre));
 
