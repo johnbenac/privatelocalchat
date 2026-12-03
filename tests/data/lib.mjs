@@ -174,6 +174,15 @@ export function encounterProblems({plain,vault}) {
       }
     }
   }
+  const threadEncounters = new Map(Object.values(ledger?.encounters ?? {})
+    .filter(encounter => threads.has(encounter.thread)).map(encounter => [encounter.id, encounter.thread]));
+  const witnessedParticipants = new Set(rows.flatMap(row => row.participants.map(participant => participant.id)));
+  if (Object.values(ledger?.participants ?? {}).some(participant =>
+    threadEncounters.has(participant.encounter) && !witnessedParticipants.has(participant.id))
+    || Object.values(ledger?.events ?? {}).some(event =>
+      threadEncounters.has(event.encounter) && !seenEvents.has(event.id))) {
+    problems.push('the projection omits an attributed record for a captured chat');
+  }
   if (JSON.stringify(vault.expected.encounters) !== JSON.stringify(rows)) {
     problems.push('the encounter register changed across the vault transition');
   }

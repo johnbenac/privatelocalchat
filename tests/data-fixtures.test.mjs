@@ -47,13 +47,13 @@ test('snapshots with attributed encounter readback preserve records and keep the
 });
 
 test('encounter snapshot checks detect missing readback and a plaintext copy', () => {
-  const participants = [{id:'person'}, {id:'assistant'}];
-  const events = [{id:'event-a',speaker:'person',content:{text:'An attributed fixture message'}},
-    {id:'event-b',speaker:'assistant',content:{text:'An attributed fixture response'}}];
+  const participants = [{id:'person',encounter:'encounter'}, {id:'assistant',encounter:'encounter'}];
+  const events = [{id:'event-a',encounter:'encounter',speaker:'person',content:{text:'An attributed fixture message'}},
+    {id:'event-b',encounter:'encounter',speaker:'assistant',content:{text:'An attributed fixture response'}}];
   const rows = [{id:'thread',participants,events}];
   const keyed = list => Object.fromEntries(list.map(item => [item.id,item]));
   const plain = {expected:{encounters:rows,local:{chatThreads:[{id:'thread'}]}},storage:{local:{'plc.encounters.v1':
-    JSON.stringify({participants:keyed(participants),events:keyed(events)})}}};
+    JSON.stringify({encounters:{encounter:{id:'encounter',thread:'thread'}},participants:keyed(participants),events:keyed(events)})}}};
   const vault = {expected:{encounters:rows},storage:{local:{},idb:{}}};
   assert.deepEqual(encounterProblems({plain,vault}), []);
   const leak = { ...vault, storage:{local:{other:JSON.stringify(events)}} };
@@ -63,6 +63,11 @@ test('encounter snapshot checks detect missing readback and a plaintext copy', (
   ledger.events['event-a'].content.text = 'Different persisted words';
   altered.storage.local['plc.encounters.v1'] = JSON.stringify(ledger);
   assert.match(encounterProblems({plain:altered,vault}).join(' '), /differs from the projection/);
+  const extra = structuredClone(plain);
+  const raw = JSON.parse(extra.storage.local['plc.encounters.v1']);
+  raw.events['event-c'] = {...raw.events['event-a'],id:'event-c'};
+  extra.storage.local['plc.encounters.v1'] = JSON.stringify(raw);
+  assert.match(encounterProblems({plain:extra,vault}).join(' '), /omits an attributed record/);
   assert.match(encounterProblems({plain,vault:{...vault,expected:{encounters:[]}}}).join(' '), /changed/);
 });
 
