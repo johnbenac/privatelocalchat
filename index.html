@@ -1410,6 +1410,32 @@
       });
       events.on('vault:locked', () => experienceExchangeUi?.close());
       events.on('thread:selected', () => experienceExchangeUi?.close());
+      let workspaceDialog;
+      let workspaceOpening = false;
+      let workspaceGeneration = 0;
+      const closeWorkspace = () => {
+        workspaceGeneration++;
+        workspaceDialog?.close();
+        workspaceDialog = undefined;
+      };
+      events.on('vault:locked', closeWorkspace);
+      events.on('thread:selected', closeWorkspace);
+      async function openWorkspaceConnection() {
+        if (workspaceOpening) return;
+        closeWorkspace();
+        const generation = workspaceGeneration;
+        workspaceOpening = true;
+        try {
+          const { openWorkspace } = await import(moduleBase() + 'chat/workspace/ui.mjs');
+          if (generation !== workspaceGeneration || window.__plcVaultLocked) return;
+          workspaceDialog = openWorkspace({
+            el, openAppDialog, participants: privateReports.participants,
+            confirm: window.plcDialogs.confirm, alert: window.plcDialogs.alert
+          });
+        } finally {
+          workspaceOpening = false;
+        }
+      }
       document.getElementById('transferChatsBtn')?.addEventListener('click', async () => (await loadTransferUi()).openTransferChats());
       if (aboutCloseBtn) {
         aboutCloseBtn.addEventListener('click', closeAbout);
@@ -1553,6 +1579,7 @@
         threads: () => threads, folders: () => convoList.folders(), currentThreadId: () => currentThreadId, currentThread: () => getThread(currentThreadId) || null,
         newThread: opts => newThread(opts || {}), createThread: opts => createThread(opts || {}), selectThread: id => selectThread(id), persistThreads: (ids, what) => persistThreads(ids, what), renderThreadList: () => renderThreadList(), toggleThreadMenu: (id, anchor) => toggleThreadMenu(id, anchor), moduleBase, loadRoberta,
         createProject: () => createFolder(), openPreparedInteraction: preparedUi.open,
+        openWorkspace: openWorkspaceConnection,
         openLibrary: () => openLibrary(), openCharacters: () => characters.openLibrary(), openPreferences: () => openPreferences(), openStorage: () => openStorage(), openLockSettings: () => lock.openLockSettings(),
         openHelp: async () => (await loadTransferUi()).openHelp(), openShare: async () => (await loadTransferUi()).openShare(),
         attachFiles: () => docsUi.attachFiles(), voiceBusy: () => call.active || voiceUi.recorderOpen(), canRecordNote: () => voiceUi.recordAvailable(), toggleVoiceNote: () => voiceUi.toggleVoiceNote(),

@@ -51,6 +51,10 @@ Step 3 depends on step 4 (the transfer glue is mostly the provider settings), so
 
 - [x] **11. Identity links** (2026-12-01, board T32): link storage and vault transitions use the shared receipt scope. Configured sites include the pure issuer verification flow. The callback and UI remain unwired.
 
+- [x] **12. Selected Workspace work** (2026-12-03, board T1955): the shell opens the
+  optional client and dialog in `chat/workspace/` through `plcApp.openWorkspace`.
+  See [Workspace connection](WORKSPACE-CONNECTION.md).
+
 ## Not part of this plan
 
 - A framework, a bundler or TypeScript. The static, no-build shape is a strength.

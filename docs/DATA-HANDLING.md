@@ -148,7 +148,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 
 ## 2. What the app sends over the network
 
-What the app sends depends on the mode the person is in. This section goes mode by mode. Its own code requests files and `/version.json` from the app host and downloads models from the configured source. A connected model provider, a mind host or relay, a private report feed, or a configured identity issuer receives requests when the person uses that feature. The app has no code that sends a report, a count, an error log or a measurement of use to anyone. Speech services belong to the browser, not the app (section 2c).
+What the app sends depends on the mode the person is in. This section goes mode by mode. Its own code requests files and `/version.json` from the app host and downloads models from the configured source. A connected model provider, a mind host or relay, a private report feed, a configured identity issuer, or selected Workspace services receive requests when the person uses that feature. The app has no code that sends a report, a count, an error log or a measurement of use to anyone. Speech services belong to the browser, not the app (section 2c).
 
 ### a. On-device text chat
 
@@ -265,6 +265,12 @@ The choices are saved in this browser under `plc.receiverPolicy.v1` like other s
 - A configured issuer is contacted when the person selects Connect and completes sign-in. The tab keeps the temporary PKCE state and verifier in session storage. The return to the app host carries a short-lived code and state in the query. The app clears the query during startup and exchanges the code with the configured issuer without provider cookies or authorization headers.
 - The app verifies the signed recognition assertion and signed public documents. It saves a local record containing the issuer, a per-app opaque subject, a link ID and a time, and caches a bounded set of verified public documents. When the encrypted vault is on, these records live inside it. They are excluded from chat history, settings transfer and protected backups.
 - Viewing or removing a saved link makes no request to the issuer. Unlink removes the local link and discards its public documents if no other link uses that issuer. Local chat, vault unlock and passkeys are independent of the issuer.
+
+### o. Selected Workspace work
+
+- Opening the Workspace dialog sends nothing. Connecting contacts the selected installation mounted on the app's own origin. Catalog browsing sends only the separate catalog credential, audience and epoch to the catalog route. Artifact reads and confirmed operations use the selected Workspace participant credential and grant.
+- The dialog verifies the selected revision and byte digest before showing its source preview. Confirming an operation sends the named artifact, expected revision, operation ID and the entered title or text where applicable. Checking a receipt or retrying uses the original operation ID. Workspace retains effects and receipts under its own policies.
+- The connection, credentials, exact source and receipt stay in the open dialog. They are not part of ordinary model requests, the transcript, browser persistence, or export. Disconnecting, switching conversation or locking the vault clears the dialog. See [Workspace connection](WORKSPACE-CONNECTION.md).
 
 ### Hosts the app's files name
 
@@ -457,7 +463,7 @@ What is stored is sealed with AES-256-GCM. Settings are sealed under a random va
 
 ## 4. What the server and the operator tools log or contact
 
-This section is about the Node.js programs that ship beside the app in a release: `serve.mjs`, `plc.mjs`, `operator.mjs`, `overlay.mjs`, `fetch-models.mjs`, `headers.mjs` and `zip.mjs`. In a clone of the repository they are in `scripts/`. They are not the app and are not loaded by it.
+This section is about the Node.js programs that ship beside the app in a release: `serve.mjs`, `plc.mjs`, `operator.mjs`, `overlay.mjs`, `fetch-models.mjs`, `headers.mjs`, `zip.mjs` and `workspace-serve.mjs`. In a clone of the repository they are in `scripts/`. They are not the app and are not loaded by it.
 
 ### The server (`scripts/serve.mjs`)
 
@@ -466,6 +472,8 @@ This section is about the Node.js programs that ship beside the app in a release
 - **It makes no outgoing connection.** It listens (on `127.0.0.1` unless told otherwise) and reads files. It sets no cookie. It sends the headers that the build declared in `_headers`.
 
 ### The operator tools
+
+- **`workspace-serve.mjs`** is an optional loopback launcher. It forwards the selected Workspace and catalog paths to two fixed operator-selected origins. It forwards scoped request headers and operation bodies, drops cookies, refuses redirects and logs no requests. The ordinary static server uses no such route.
 
 - **Upgrade, rollback, check and prune** read and write local files inside the operator folder, and upgrade reads the zip or unpacked release it is given. Without `--online` none of them opens a network connection. They keep no log; what they leave behind is the operator folder itself (`current.json`, the release folders, the launcher).
 - **`--check --online`** is the only request about releases. It sends one GET to `https://api.github.com/repos/johnbenac/privatelocalchat/releases/latest`, the public release record of the project's repository, with the user agent `private-local-chat-check` and a 15 second limit. It reads the version name from the answer and prints whether a newer release exists. It runs only when asked, never by itself and never from the app. GitHub sees the address and time of the request, as any web host does.

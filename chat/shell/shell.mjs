@@ -302,6 +302,8 @@ export function createShell(app) {
     } });
   registry.register("plus", { id: "prepared-interaction", label: "Prepared interaction", icon: "book", order: 60,
     open: () => app.openPreparedInteraction(), visible: () => Boolean(app.currentThread() && !app.currentThread().mind) });
+  registry.register("plus", { id: "workspace", label: "Workspace", icon: "folder", order: 65,
+    open: () => app.openWorkspace(), visible: () => Boolean(app.privateReport.participants().thread) });
   function plusRows() { return registry.list("plus").map((i) => ({ label: i.label, desc: typeof i.desc === "function" ? i.desc() : i.desc, disabled: typeof i.disabled === "function" ? i.disabled() : i.disabled, icon: i.icon, onClick: i.open })); }
 
   // the mic is the dictation button; the voice button becomes the round waveform button; both swap for Send once there is text
