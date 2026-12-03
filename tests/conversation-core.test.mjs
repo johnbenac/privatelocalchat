@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createConversationCore } from '../chat/core/conversation-core.mjs';
-import { textInvocationRequest } from '../chat/core/conversation-invoker.mjs';
+import { createConversationInvoker, textInvocationRequest } from '../chat/core/conversation-invoker.mjs';
 
 test('the same composed turn reaches an injected host execution', async () => {
   const calls = [];
@@ -66,4 +66,22 @@ test('the text envelope maps original attempt identity without transporting cred
     kind: 'text', model: { id: 'selected-model', revision: 'unversioned' },
     mode: 'sync', stream: true, inputs: { messages }, parameters: {}
   });
+});
+
+
+test('the on-device adapter receives the original attempt and retry relation', async () => {
+  const observed = [];
+  const models = { async generate(messages, options) {
+    observed.push(options);
+    options.onFinish({ finishReason: 'stop' });
+    return messages[0].content;
+  } };
+  const invoke = createConversationInvoker({ verifyLocalExecution: () => models });
+  const result = await invoke([{ role: 'user', content: 'Hello.' }], {
+    execution: { kind: 'local', model: 'example' },
+    attemptId: 'attempt-second', retryOf: 'attempt-first'
+  });
+  assert.equal(observed[0].attemptId, 'attempt-second');
+  assert.equal(observed[0].retryOf, 'attempt-first');
+  assert.deepEqual(result, { text: 'Hello.', finishReason: 'stop' });
 });

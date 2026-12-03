@@ -499,7 +499,7 @@ window.localModels={
   async removeTier(tier){await initFinished;downloadRecovery.cancel();for(let i=0;i<1200&&host.getState().busy;i++)await new Promise(r=>setTimeout(r,100));/* the engine refuses to delete files while any model is in memory, so memory is freed first (the next message loads it again) */if(host.getState().load.state!=='unloaded'){userFreed=true;await host.unload();}await host.remove(tier,{confirmed:true});return host.getState();},
   async refreshStorage(){await host.refreshStorage();return state?.storage;},
   async requestPersist(){return host.requestPersist();},
-  async generate(messages,{signal,onToken,onFinish,binding}={}) {
+  async generate(messages,{signal,onToken,onFinish,binding,attemptId=crypto.randomUUID(),retryOf}={}) {
     const loaded = host.getState();
     if ((!binding && mode !== 'local') || loaded.load.state !== 'ready') throw new Error('Load an on-device model before sending.');
     if (binding && (loaded.selection.tier !== binding.tier || loaded.load.tier !== binding.tier
@@ -511,7 +511,7 @@ window.localModels={
     try {
       let streamed="";
       const cachePrompt = promptCache.begin(Boolean(binding));
-      const call=host.provider().generate({attemptId:crypto.randomUUID(),messages:messages.filter(m=>m.role!=='system'||m.content).map(m=>({role:m.role,content:m.content})),temperature:0.6,sampling:loaded.tiers[loaded.selection.tier].info.sampling,cachePrompt},{signal,onToken:ev=>{streamed+=ev.text;onToken?.(streamed);}});
+      const call=host.provider().generate({attemptId,...(retryOf ? {retryOf} : {}),messages:messages.filter(m=>m.role!=='system'||m.content).map(m=>({role:m.role,content:m.content})),temperature:0.6,sampling:loaded.tiers[loaded.selection.tier].info.sampling,cachePrompt},{signal,onToken:ev=>{streamed+=ev.text;onToken?.(streamed);}});
       const end=await call.done;
       if(end.type==='attempt-aborted') throw Object.assign(new DOMException('Generation stopped.','AbortError'),{partialText:streamed});
       if(end.type!=='attempt-completed') throw Object.assign(new Error(end.error?.message || 'Model generation failed.'),end.error,{partialText:streamed});

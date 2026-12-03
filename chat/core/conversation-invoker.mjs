@@ -29,6 +29,7 @@ export function createConversationInvoker({ prepareProviderMessages = messages =
       const request = textInvocationRequest({ attemptId, retryOf, model: execution.model || 'local',
         revision: execution.artifact || 'unversioned', messages });
       const text = await models.generate(request.inputs.messages, { signal, onToken: onText,
+        attemptId: request.operationId, retryOf: request.retryOf,
         ...(scheduled ? { binding: execution } : {}),
         onFinish: info => { finishReason = info?.finishReason || 'stop'; } });
       return { text, finishReason };
