@@ -100,9 +100,8 @@ function startPoller(allowed) {
 }
 
 const ready = async (page) => { await page.waitForSelector('#messageInput'); await page.waitForFunction(() => window.__plcBooted === true && Boolean(window.plcShell), null, {timeout: 30000}); await page.waitForFunction(() => !document.querySelector('#messageInput').disabled); };
-const probe = async (page) => project(await page.evaluate(probeInPage));
-// sessionStorage belongs to one tab by design, so a new tab is judged on what a person keeps: local storage and documents
-const kept = ({local, docs}) => ({local, docs});
+// sessionStorage belongs to one tab by design, so a new tab is judged on persistent data.
+const kept = ({session, ...persistent}) => persistent;
 const buildOf = (page) => page.evaluate(() => window.APP_BUILD);
 const hashFiles = (page, commit, files) => page.evaluate(async ({commit, files}) => {
   const out = [];
@@ -135,6 +134,8 @@ try {
   const fixtures = listFixtures();
   assert.ok(fixtures.length > 0, 'there is a data snapshot in tests/fixtures/data');
   const snapshot = readFixture(fixtures[fixtures.length - 1]);
+  const encounters = Array.isArray(snapshot.plain.expected.encounters);
+  const probe = async (page) => project(await page.evaluate(probeInPage, {encounters}));
 
   // ---- 1. install release A with the real command line, serve, put data in ----------------------------------------------------------------------------
   let r = await run([path.join(rel.a.folder, 'serve.mjs'), '--upgrade', rel.a.zip, '--root', root]);
@@ -166,7 +167,7 @@ try {
   await ready(tabA);
   await tabA.waitForTimeout(1500);
   const before = await probe(tabA);
-  const bad = mismatch(snapshot.plain.expected, await tabA.evaluate(probeInPage).then(project));
+  const bad = mismatch(snapshot.plain.expected, before);
   assert.equal(bad, null, 'the browser holds the snapshot: ' + bad);
   assert.ok(Object.keys(before.local).length > 3, 'and it holds real data');
   ok('release A: cross-origin isolated, service worker registered, APP_BUILD.version 0.0.1, and the snapshot ' + snapshot.name + ' is in the browser');
@@ -292,8 +293,8 @@ try {
   assert.equal(server.stderr, '', 'the server has said nothing so far');
   // a file that becomes invalid while running: the last good one stays in use, and one line is printed
   writeFileSync(path.join(root, 'config', 'app-config.json'), JSON.stringify({format: 'plc-app-config/1', modelSources: [{id: 'Bad Id', label: '', base: 'ftp://nowhere'}]}));
-  await page.reload(); await ready(page);
-  await page.reload(); await ready(page);
+  await page.reload({waitUntil:'domcontentloaded'}); await ready(page);
+  await page.reload({waitUntil:'domcontentloaded'}); await ready(page);
   config = await page.evaluate(() => window.APP_CONFIG);
   assert.equal(config.modelSources[0].base, labSource.modelSources[0].base, 'the last good settings are still in use');
   await until(() => server.stderr.trim() !== '', 'the server to say that the file cannot be used', 5000);
@@ -318,7 +319,7 @@ try {
   assert.equal(r.status, 0, 'fetch-models again: ' + r.stdout + r.stderr);
   const made = JSON.parse(readFileSync(path.join(root, 'config', 'app-config.json'), 'utf8'));
   assert.equal(made.modelSources[0].base, '/models/');
-  await page.reload(); await ready(page);
+  await page.reload({waitUntil:'domcontentloaded'}); await ready(page);
   config = await page.evaluate(() => window.APP_CONFIG);
   assert.equal(config.modelSources[0].base, '/models/');
   const probePath = 'tiny/r1/sub/c.bin';
