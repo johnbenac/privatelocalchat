@@ -54,6 +54,7 @@ export function idbBackend(idb = globalThis.indexedDB, { name = DB_NAME, require
   };
   return {
     kind: 'indexedDB',
+    requireUseWitness,
     get: async () => {
       const { record, used } = await run('readonly', (store) => {
         const main = store.get(RECORD);
@@ -138,8 +139,18 @@ export function createCoordination({ backend, keys, read, hasIntent = () => fals
   let seq = 0;
 
   async function digestOf(key, raw) { const c = cache.get(key); if (c && c.raw === raw) return c.d; const d = await sha256Hex(raw); cache.set(key, { raw, d }); return d; }
-  const raws = () => Object.fromEntries(keys.map((k) => { try { return [k, read(k)]; } catch { return [k, null]; } }));
-  async function view() { const r = raws(); const out = {}; for (const k of keys) out[k] = await digestOf(k, r[k]); return out; }
+  async function view() {
+    const snapshot = Object.fromEntries(keys.map((key) => {
+      try { return [key, read(key)]; }
+      catch (error) {
+        if (backend.requireUseWitness) throw error;
+        return [key, null];
+      }
+    }));
+    const digests = {};
+    for (const key of keys) digests[key] = await digestOf(key, snapshot[key]);
+    return digests;
+  }
   const same = (a, b) => keys.every((k) => (a[k] ?? '-') === (b[k] ?? '-'));
   const member = (list, v) => list.some((p) => same(p, v));
   const valid = (r) => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createCoordination, idbBackend } from '../chat/encounters/coordination.mjs';
+import { createCoordination, idbBackend, sha256Hex } from '../chat/encounters/coordination.mjs';
 import { createFakeIndexedDB } from './helpers/fake-indexeddb.mjs';
 
 const dbName = 'plc-encounters-coord';
@@ -49,4 +49,30 @@ test('pre-witness data remains readable and gains a witness on the next successf
   assert.equal(authority.has('used'), false);
   assert.equal(await backend.cas(original.gen, { ...original, gen: 2 }), true);
   assert.equal(authority.get('used'), true);
+});
+
+test('a first-use read exception cannot pin absence or obstruct recovery in twenty rounds', async () => {
+  for (let round = 0; round < 20; round++) {
+    const idb = createFakeIndexedDB();
+    const backend = idbBackend(idb);
+    const expected = '[{"id":"existing"}]';
+    const read = (key) => key === keys[0] ? expected : null;
+    const bad = () => createCoordination({
+      backend, keys,
+      read(key) {
+        if (key === keys[0]) throw Error('temporary storage read failure');
+        return read(key);
+      },
+    });
+    const good = createCoordination({ backend, keys, read });
+    const failures = await Promise.all(Array.from({ length: 4 }, () => bad().acquire()));
+    assert.ok(failures.every(({ code }) => code === 'coordination-unavailable'));
+    assert.equal(await backend.get(), null);
+    assert.deepEqual([...idb.databases.get(dbName).stores.get('state')], []);
+    assert.equal((await good.acquire()).bootstrapped, true);
+    const prior = await backend.get();
+    assert.equal(prior.keys[keys[0]], await sha256Hex(expected));
+    assert.equal((await bad().acquire()).code, 'coordination-unavailable');
+    assert.deepEqual(await backend.get(), prior);
+  }
 });
