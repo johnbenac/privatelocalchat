@@ -59,5 +59,5 @@ test('the wording names capabilities plainly, never a task or an owner, and neve
   assert.equal(rows.find((x) => x.key === 'text').state, 'ready');
   for (const k of ['lore', 'guidance', 'prepared', 'presentation', 'media', 'evidence']) assert.match(rows.find((x) => x.key === k).text, /Chat does not use it yet/);
   assert.equal(rows.find((x) => x.key === 'other').state, 'absent');
-  assert.match(BACKUP_LIMIT, /not included in protected backups/);
+  assert.match(BACKUP_LIMIT, /Include saved characters and conversation records/);
 });
