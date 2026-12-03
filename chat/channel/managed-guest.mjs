@@ -14,15 +14,16 @@ function record(value) {
 function selectedProfile(profile, receiverOrigin) {
   const bridge = new URL(profile.bridgeOrigin);
   const receiver = new URL(receiverOrigin);
-  const { audience, encounter, resource, actions } = profile;
+  const { audience, encounter, resource, actions, wireProfileId } = profile;
   if (receiver.protocol !== 'https:' || receiver.origin !== profile.receiverOrigin ||
       bridge.protocol !== 'https:' || bridge.origin !== profile.bridgeOrigin ||
       ![audience, encounter, resource].every(s => typeof s === 'string' && s.length > 0 && s.length <= 512) ||
       !Array.isArray(actions) || actions.length === 0 || actions.length > actionsFor.size ||
-      new Set(actions).size !== actions.length || !actions.every(action => actionsFor.has(action))) {
+      new Set(actions).size !== actions.length || !actions.every(action => actionsFor.has(action)) ||
+      (wireProfileId !== undefined && (typeof wireProfileId !== 'string' || !wireProfileId || wireProfileId.length > 200))) {
     throw new TypeError('Invalid managed room profile');
   }
-  return { bridge: bridge.origin, scope: { audience, encounter, resource }, actions: [...actions] };
+  return { bridge: bridge.origin, scope: { audience, encounter, resource }, actions: [...actions], wireProfileId };
 }
 
 // Call during receiving page startup, before loading optional scripts or assets.
@@ -33,16 +34,57 @@ export function consumeManagedGuestInvitation(location, history) {
   return values.length === 1 && /^[a-f0-9]{64}$/.test(values[0]) ? values[0] : null;
 }
 
-function outcome(value) {
+function outcome(value, encounter, expectedNativeId) {
   if (!record(value) || typeof value.ok !== 'boolean') throw new TypeError('Invalid guest frame');
-  const { ok, state, code } = value;
+  const { ok, state, code, result: original, progress } = value;
   const result = { ok };
   if (typeof state === 'string') result.state = state;
   if (typeof code === 'string') result.code = code;
-  if (ok && state === 'terminal' && record(value.result) && typeof value.result.text === 'string') {
-    result.text = value.result.text;
+  if (!ok) return result;
+  const snapshot = progress ?? original;
+  if (record(snapshot) && ['recorded', 'uncertain', 'refused'].includes(snapshot.state)) {
+    if ((original?.id && progress?.id && original.id !== progress.id) ||
+        (!expectedNativeId && snapshot.state !== 'refused') ||
+        (original?.id && original.id !== expectedNativeId) ||
+        (progress?.id && progress.id !== expectedNativeId) ||
+        (snapshot.state !== 'refused' && snapshot.id !== expectedNativeId)) {
+      throw new TypeError('Mismatched original');
+    }
+    const states = Array.isArray(snapshot.states) ? snapshot.states : [];
+    result.receipts = ['accepted', 'delivered', 'exposed', 'interpreted', 'persisted']
+      .filter(receipt => states.includes(receipt));
+    result.runtime = snapshot.state;
+    result.pending = snapshot.pending === true;
+    result.replies = [];
+    if (snapshot.state === 'recorded' && typeof snapshot.id === 'string' && Array.isArray(progress?.replies)) {
+      for (const reply of progress.replies) {
+        if (reply?.kind === 'reply' && typeof reply.id === 'string' && reply.encounter === encounter &&
+            Array.isArray(reply.causes) && reply.causes.length === 1 && reply.causes[0] === snapshot.id &&
+            reply.audience?.kind === 'encounter' && reply.expression === 'said' &&
+            typeof reply.delivered === 'string') {
+          result.replies.push({ id: reply.id, text: reply.delivered, interrupted: reply.status === 'interrupted' });
+        }
+      }
+    }
+  } else if (expectedNativeId && record(original)) {
+    throw new TypeError('Expected a native original');
+  } else if (state === 'terminal' && record(original) && typeof original.text === 'string') {
+    result.text = original.text;
   }
   return result;
+}
+
+// T1797 maps the requested managed original to one exact native T440 UUID.
+async function nativeId(profileId, participant, encounter, epoch, id, words) {
+  async function digest(input) {
+    const bytes = new TextEncoder().encode(JSON.stringify(input));
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  const fingerprint = await digest(['echo', words]);
+  const hash = await digest(['platform/hosted-encounter/1', profileId, participant, encounter, epoch, id, fingerprint]);
+  return [hash.slice(0, 8), hash.slice(8, 12), '8' + hash.slice(13, 16),
+    '8' + hash.slice(17, 20), hash.slice(20, 32)].join('-');
 }
 
 async function readLines(response, signal, isCurrent, onLine, singleDocument = false) {
@@ -91,7 +133,8 @@ export async function joinManagedGuest(profile, { bearer, receiverOrigin, signal
 
   const lifetime = new AbortController();
   const ended = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
-  const { bridge, scope, actions } = config;
+  const { bridge, scope, actions, wireProfileId } = config;
+  const originals = new Map();
   let session;
   let subscription;
   const post = (path, fields, operationSignal) => fetchRequest(bridge + root + path, {
@@ -118,8 +161,9 @@ export async function joinManagedGuest(profile, { bearer, receiverOrigin, signal
     return ended.aborted ? quiet : unavailable;
   }
   if (ended.aborted) return quiet;
-  if (!admitted.ok) return outcome(admitted);
-  if (typeof admitted.session !== 'string' || !admitted.session) return unavailable;
+  if (!admitted.ok) return outcome(admitted, scope.encounter);
+  if (typeof admitted.session !== 'string' || !admitted.session ||
+      (wireProfileId && (typeof admitted.participantId !== 'string' || !Number.isSafeInteger(admitted.epoch)))) return unavailable;
   session = admitted.session;
 
   function stop() {
@@ -137,18 +181,20 @@ export async function joinManagedGuest(profile, { bearer, receiverOrigin, signal
   ended.addEventListener('abort', () => {
     stop();
     session = undefined;
+    originals.clear();
   }, { once: true });
 
   async function call(path, fields) {
     if (ended.aborted) return quiet;
     try {
       const response = await json(path, { ...fields, session });
-      return ended.aborted ? quiet : outcome(response);
+      return ended.aborted ? quiet : outcome(response, scope.encounter, originals.get(fields.id));
     } catch { return ended.aborted ? quiet : path === 'work' ? uncertain : unavailable; }
   }
 
   async function subscribe(id, onFrame) {
     if (!validOperationId(id) || typeof onFrame !== 'function' || ended.aborted) return quiet;
+    if (wireProfileId && !originals.has(id)) return unavailable;
     stop();
     const current = new AbortController();
     subscription = current;
@@ -167,9 +213,10 @@ export async function joinManagedGuest(profile, { bearer, receiverOrigin, signal
       }
       await readLines(response, request, isCurrent, frame => {
         if (!isCurrent()) return false;
-        last = outcome(frame);
+        last = outcome(frame, scope.encounter, originals.get(id));
         onFrame(last);
-        return isCurrent() && last.ok && last.state !== 'terminal' && last.state !== 'cancelled';
+        return isCurrent() && last.ok && last.state !== 'cancelled' &&
+          (last.runtime ? last.pending : last.state !== 'terminal');
       });
       return isCurrent() ? last ?? { ok: true, state: 'stream-ended' } : quiet;
     } catch { return isCurrent() ? unavailable : quiet; }
@@ -183,8 +230,20 @@ export async function joinManagedGuest(profile, { bearer, receiverOrigin, signal
     stop,
     subscribe,
     reconnect: () => call('reconnect', { action: 'read' }),
-    read: id => validOperationId(id) ? call('read', { id }) : unavailable,
-    work: (id, text) => validOperationId(id) && typeof text === 'string'
-      ? call('work', { id, text }) : unavailable,
+    read: id => validOperationId(id) && (!wireProfileId || originals.has(id)) ? call('read', { id }) : unavailable,
+    async work(id, text) {
+      if (!validOperationId(id) || typeof text !== 'string' || new TextEncoder().encode(text).length > 256) {
+        return unavailable;
+      }
+      if (wireProfileId) {
+        try {
+          const expected = await nativeId(wireProfileId, admitted.participantId, scope.encounter, admitted.epoch, id, text);
+          if (ended.aborted) return quiet;
+          if (originals.has(id) && originals.get(id) !== expected) return unavailable;
+          originals.set(id, expected);
+        } catch { return unavailable; }
+      }
+      return call('work', { id, text });
+    },
   };
 }
