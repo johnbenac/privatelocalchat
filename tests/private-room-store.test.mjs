@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { openRoomStore } from '../scripts/private-room/storage.mjs';
 
 const storeUrl = new URL('../scripts/private-room/storage.mjs', import.meta.url).href;
 
 test('room epochs fence stale writers and preserve one original after physical process loss', async () => {
-  const dir = await mkdtemp(join(process.env.PLC_ROOM_TEST_SCRATCH || '/var/lib/cosmoshot', 'scratch-t823-store-'));
+  const scratch = process.env.PLC_ROOM_TEST_SCRATCH || fileURLToPath(new URL('../work/', import.meta.url));
+  await mkdir(scratch, { recursive: true });
+  const dir = await mkdtemp(join(scratch, 'scratch-t823-store-'));
   try {
     for (let round = 0; round < 20; round++) {
       const file = join(dir, String(round));

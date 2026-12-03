@@ -28,9 +28,9 @@ const provider = spawn(process.env.PLC_ROOM_INFERENCE, [
 let modelLog = '';
 provider.stderr.on('data', data => { modelLog += data; });
 const server = 'http://127.0.0.1:' + runtimePort;
-const dir = await mkdtemp('/var/lib/cosmoshot/scratch-t823-browser-');
+const dir = await mkdtemp(join(process.env.PLC_ROOM_TEST_SCRATCH || '/var/lib/cosmoshot', 'scratch-t823-browser-'));
 const dbPath = join(dir, 'room.sqlite');
-const profile = await mkdtemp('/media/Vivarium/t823-browser-');
+const profile = await mkdtemp(join(process.env.PLC_ROOM_TEST_PROFILES || '/media/Vivarium', 't823-browser-'));
 const browsers = [];
 const executors = [];
 let room, db;

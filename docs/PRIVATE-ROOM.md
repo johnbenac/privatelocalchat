@@ -62,7 +62,7 @@ loopback ports. The qualification covers direct loopback.
 Each human chooses the room audience, a specific other participant or their
 own view. A named agent receives only recent events visible to the entire
 selected audience. Its reply has its own contributor ID and the same audience.
-The room keeps a durable log and shows the recent authorized window. To
+The room keeps a durable log of PLC encounter records and shows the recent authorized window. To
 recover an uncertain send, reconnect or select **Check last send**. The host
 reports its original recorded outcome. An absent original can be explicitly
 resent with the same ID. A recorded uncertain agent execution is never
@@ -93,3 +93,5 @@ This proof uses isolated Chromium profiles, two selected T798 executors,
 20 concurrent participant rounds, audience isolation, reconnect, original-ID
 recovery, revocation and durable host reopen. Both executors select the same
 pinned CPU model with separately configured agent identities and instructions.
+Set `PLC_ROOM_TEST_SCRATCH` and `PLC_ROOM_TEST_PROFILES` for a different
+operator-controlled test directory and dedicated browser-profile directory.
