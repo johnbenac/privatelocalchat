@@ -80,7 +80,7 @@ export const restoreInPage=async(dump)=>{
 };
 
 /** What the app itself reads back: every stored value of the kinds a person keeps or chose, and every document, through the app's own storage layer. */
-export const probeInPage=async()=>{
+export const probeInPage=async({encounters=false}={})=>{
   const base=window.plcApp.moduleBase();
   const [{appLocal,appSession},{KEY_CLASSES},{docStore}]=await Promise.all([import(base+'chat/vault/vault-store.mjs'),import(base+'chat/vault/key-classes.mjs'),import(base+'chat/documents/doc-store.mjs')]);
   const out={local:{},session:{},docs:[]};
@@ -90,6 +90,17 @@ export const probeInPage=async()=>{
     const v=store.getItem(key);if(v!==null)out[info.store][key]=v;
   }
   out.docs=(await docStore.all()).filter(d=>!d.temporary);
+  if (encounters) {
+    const facade = window.plcApp.encounters;
+    if (!facade?.ledgerState().ok) throw new Error('The encounter ledger is not available for snapshot readback.');
+    const byId = (a,b) => a.id.localeCompare(b.id);
+    const threads = JSON.parse(out.local.chatThreads || '[]').filter(t => !t.temporary);
+    out.encounters = threads.map(({id}) => ({
+      id,
+      participants: facade.participants({thread:id}).sort(byId),
+      events: facade.events({thread:id}).sort(byId)
+    })).filter(row => row.participants.length || row.events.length).sort(byId);
+  }
   return out;
 };
 
@@ -107,6 +118,7 @@ export function project(probe){
     if(k==='chatEndpointTokens')value='(present)';                                                          // API keys are not written into fixtures
     out.session[k]=value;
   }
+  if (probe.encounters !== undefined) out.encounters=probe.encounters;
   out.docs=probe.docs.map(({chunks,embedding,embeddings,vectors,...rest})=>rest).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
   return out;
 }
@@ -126,6 +138,38 @@ export function mismatch(expected,actual,at='$'){
     const m=mismatch(expected[k],actual[k],`${at}.${k}`);if(m)return m;
   }
   return null;
+}
+
+export function encounterProblems({plain,vault}) {
+  const rows = plain.expected.encounters;
+  const problems = [];
+  if (!Array.isArray(rows) || !rows.length || !rows.some(row => row.participants.length >= 2 && row.events.length >= 2)) {
+    return ['attributed participant and event records are missing'];
+  }
+  const key = 'plc.encounters.v1';
+  const ledger = parse(plain.storage.local[key]);
+  const vaultBytes = JSON.stringify(vault.storage);
+  for (const row of rows) {
+    const participants = new Set(row.participants.map(participant => participant.id));
+    if (row.participants.some(participant => !ledger?.participants?.[participant.id])) {
+      problems.push('a claimed participant is absent from plain storage');
+    }
+    for (const event of row.events) {
+      if (!ledger?.events?.[event.id] || !participants.has(event.speaker)) {
+        problems.push('a claimed event is absent or has no admitted speaker');
+      }
+      const text = event.content?.text;
+      if (typeof text === 'string' && text.length >= 8
+          && (vaultBytes.includes(text) || vaultBytes.includes(JSON.stringify(text).slice(1,-1)))) {
+        problems.push('an encounter message is readable in vault storage');
+      }
+    }
+  }
+  if (JSON.stringify(vault.expected.encounters) !== JSON.stringify(rows)) {
+    problems.push('the encounter register changed across the vault transition');
+  }
+  if (Object.hasOwn(vault.storage.local, key)) problems.push('the plain ledger survived vault migration');
+  return problems;
 }
 
 export const IDENTITY_LINKS_KEY = 'plc.identityLinks.v1';

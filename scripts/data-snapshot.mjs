@@ -2,7 +2,7 @@
 // Capture a data snapshot of the current build: the real app, in a real browser, is used the way a person uses it, and everything the browser then holds
 // is written to <out>/<n>-<release>-<commit>/ together with what the app reads back from it.
 //
-//   node scripts/data-snapshot.mjs capture [--release v0.57.0] [--commit <full sha>] [--out DIR] [--rehearsal] [--identity-fixture]
+//   node scripts/data-snapshot.mjs capture [--release v0.57.0] [--commit <full sha>] [--out DIR] [--rehearsal] [--identity-fixture] [--encounter-fixture]
 //   node scripts/data-snapshot.mjs accept <folder> [--into tests/fixtures/data]
 //
 // Run capture on the commit that becomes a release (or on an extracted release tag, with --release and --commit) and commit the folder it writes. tests/e2e/data-upgrade.e2e.mjs then loads every folder, oldest first, into the build under
@@ -26,7 +26,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 process.env.PLC_E2E_BRANCH??='main'; // the production build, which is what people receive
 const {accept,newStaging,writeDurable,publish,OutputError,resolveProvenance,checkBuildIdentity}=await import('./data-snapshot-output.mjs');
-const {dumpInPage,probeInPage,project,FIXTURES,PASSPHRASE,CHARACTERS_KEY,characterProblems,producerCharacters,IDENTITY_LINKS_KEY,IDENTITY_FIXTURE_LINKS,identityLinkProblems}=await import('../tests/data/lib.mjs');
+const {dumpInPage,probeInPage,project,FIXTURES,PASSPHRASE,CHARACTERS_KEY,characterProblems,producerCharacters,IDENTITY_LINKS_KEY,IDENTITY_FIXTURE_LINKS,identityLinkProblems,encounterProblems}=await import('../tests/data/lib.mjs');
 
 const args=process.argv.slice(2);
 const opt=name=>{const i=args.indexOf('--'+name);return i>=0?args[i+1]:null;};
@@ -36,7 +36,7 @@ if(args[0]==='accept'){
   try{const r=await accept({from:resolve(from),into:resolve(into)});console.log('accepted '+r.path);process.exit(0);}
   catch(e){console.error('not accepted ['+(e.code||'error')+']: '+e.message);process.exit(e instanceof OutputError?1:3);}
 }
-if(args[0]!=='capture'){console.error('Usage: data-snapshot.mjs capture [--release vX.Y.Z] [--commit SHA] [--out DIR] [--rehearsal] [--identity-fixture]  |  accept <folder> [--into DIR]');process.exit(2);}
+if(args[0]!=='capture'){console.error('Usage: data-snapshot.mjs capture [--release vX.Y.Z] [--commit SHA] [--out DIR] [--rehearsal] [--identity-fixture] [--encounter-fixture]  |  accept <folder> [--into DIR]');process.exit(2);}
 const {launch,assert}=await import('../tests/e2e/harness.mjs');
 const {newProfileDir}=await import('../tests/e2e/profile-root.mjs');
 const rehearsal=args.includes('--rehearsal');
@@ -53,6 +53,7 @@ const tail=`${release}-${commit}`;
 const provenance=rehearsal?{captureKind:'rehearsal',unpublished:true,baseRelease:release,sourceCommit:commitFull}:privateBuild?{captureKind:'private-build',unpublished:true,baseRelease:release,sourceCommit:commitFull}:{};
 
 const identityFixture = args.includes('--identity-fixture');
+const encounterFixture = args.includes('--encounter-fixture');
 let identityIssuer;
 if (identityFixture) {
   if (!privateBuild && !rehearsal) throw new Error('Identity fixture capture requires a private writer build.');
@@ -77,7 +78,7 @@ const openSettings=async section=>{if(!await page.locator('#settingsPage').isVis
 const closeSettings=async()=>{if(await page.locator('#settingsPage').isVisible())await page.click('button[aria-label="Close settings"]');};
 const ready=async()=>{await page.waitForSelector('#messageInput');await page.waitForFunction(()=>window.__plcBooted===true&&Boolean(window.plcShell),null,{timeout:20000});await page.waitForFunction(()=>!document.querySelector('#messageInput').disabled);};
 const chatMenu=async(text,item)=>{await page.locator('#threadList li[data-id]').filter({hasText:text}).locator('.thread-menu-btn').click();await page.locator('.thread-menu button',{hasText:item}).click();};
-const probe=async()=>project(await page.evaluate(probeInPage));
+const probe=async()=>project(await page.evaluate(probeInPage,{encounters:encounterFixture}));
 const unlock=async()=>{await page.waitForSelector('#lockScreen',{state:'visible',timeout:20000});await page.fill('#unlockPass',PASSPHRASE);await page.press('#unlockPass','Enter');await page.waitForSelector('#lockScreen',{state:'hidden',timeout:30000});await ready();};
 const noDialog=()=>page.waitForFunction(()=>!document.querySelector('.app-dialog'));
 async function saveFixtureIdentity(subject, encrypted) {
@@ -334,6 +335,15 @@ try{
     await closeSettings();
   }
   const vault={storage:await page.evaluate(dumpInPage),expected:await probe(),passphrase:PASSPHRASE};
+  if (encounterFixture) {
+    const witnesses = plain.expected.encounters;
+    const lines = witnesses.flatMap(row => row.events);
+    assert(hasCharacters && lines.some(event => event.content?.text?.includes('Packing list for a week in Lisbon')),
+      'the writer must produce both saved characters and actual attributed messages');
+    const problems = encounterProblems({plain,vault});
+    assert(!problems.length, 'the encounter snapshot is incomplete or readable at rest: '+problems.join(' | '));
+    console.log('encounter witness: '+witnesses.length+' conversations and '+lines.length+' attributed events');
+  }
   if (identityFixture) {
     const problems = identityLinkProblems({ plain, vault });
     assert(!problems.length, 'identity link snapshot witness: ' + problems.join(' | '));
@@ -366,6 +376,7 @@ try{
   const app=await page.evaluate(()=>window.APP_BUILD);
   checkBuildIdentity(app,commitFull);   // final check, for every kind of capture
   const scenario='two chats (one with a document), a project, a pinned chat, memory, a preset, a character package added as a preset with its look, personal instructions, an unsent draft'+(hasCharacters?', three authentic producer characters saved through Import character, Review and Save (Pip, Neri with a text file and a picture, Bex with a sound)':'')+'; then the encrypted vault'+(hasCharacters?', locked, unlocked and reloaded':'')
+    +(encounterFixture?'; attributed encounters observed through the browser in plain and vault modes':'')
     +(identityFixture?'; synthetic signed identity through the private capture harness and real plain and encrypted link receipts':'')
     +(privateGguf?'; a locally registered private GGUF manifest':'')
     +(ownerGguf?'; a verified synthetic owner-source v2 registration in the vault':'')

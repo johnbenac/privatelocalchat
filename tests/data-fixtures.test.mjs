@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {listFixtures,readFixture,PROJECTION,CHARACTERS_KEY,characterProblems,IDENTITY_LINKS_KEY,identityLinkProblems} from './data/lib.mjs';
+import {listFixtures,readFixture,PROJECTION,CHARACTERS_KEY,characterProblems,IDENTITY_LINKS_KEY,identityLinkProblems,encounterProblems} from './data/lib.mjs';
 import {KEY_CLASSES} from '../chat/vault/key-classes.mjs';
 
 const names=listFixtures();
@@ -38,6 +38,27 @@ test('a vault snapshot holds nothing readable, and no snapshot holds an API key'
       if(s.chatConfig)assert.equal(JSON.parse(s.chatConfig).token??'','','no API key in the provider settings of '+f.name);
     }
   }
+});
+
+test('snapshots with attributed encounter readback preserve records and keep them sealed', () => {
+  for (const f of fixtures.filter(f => f.plain.expected.encounters !== undefined)) {
+    assert.deepEqual(encounterProblems(f), [], f.name);
+  }
+});
+
+test('encounter snapshot checks detect missing readback and a plaintext copy', () => {
+  const participants = [{id:'person'}, {id:'assistant'}];
+  const events = [{id:'event-a',speaker:'person',content:{text:'An attributed fixture message'}},
+    {id:'event-b',speaker:'assistant',content:{text:'An attributed fixture response'}}];
+  const rows = [{id:'thread',participants,events}];
+  const keyed = list => Object.fromEntries(list.map(item => [item.id,item]));
+  const plain = {expected:{encounters:rows},storage:{local:{'plc.encounters.v1':
+    JSON.stringify({participants:keyed(participants),events:keyed(events)})}}};
+  const vault = {expected:{encounters:rows},storage:{local:{},idb:{}}};
+  assert.deepEqual(encounterProblems({plain,vault}), []);
+  const leak = { ...vault, storage:{local:{other:JSON.stringify(events)}} };
+  assert.match(encounterProblems({plain,vault:leak}).join(' '), /readable/);
+  assert.match(encounterProblems({plain,vault:{...vault,expected:{encounters:[]}}}).join(' '), /changed/);
 });
 
 test('every format the code supports was written by some snapshot, so each can be loaded', () => {

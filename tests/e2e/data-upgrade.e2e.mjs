@@ -13,7 +13,7 @@ assert(names.length>0,'there is at least one data snapshot in tests/fixtures/dat
 const h=await launch({port:18481});
 const {page,errors,origin}=h;
 const ready=async()=>{await page.waitForSelector('#messageInput');await page.waitForFunction(()=>window.__plcBooted===true&&Boolean(window.plcShell),null,{timeout:30000});await page.waitForFunction(()=>!document.querySelector('#messageInput').disabled);};
-const probe=async()=>project(await page.evaluate(probeInPage));
+const probe=async encounters=>project(await page.evaluate(probeInPage,{encounters}));
 const guardShown=()=>page.evaluate(()=>({state:window.__plcFormatGuard||null,dialog:document.querySelector('.app-dialog')?.innerText||''}));
 const startFrom=async(dump,vault)=>{
   // a blank page of the same origin: restore before the app has opened anything
@@ -29,12 +29,13 @@ try{
   for(const name of names){
     const fx=readFixture(name);
     for(const [mode,snap] of [['plain',fx.plain],['vault',fx.vault]]){
+      const includeEncounters=Array.isArray(snap.expected.encounters);
       const label=`${fx.meta.release} (${fx.meta.commit}) ${mode}`;
       errors.length=0;
       await startFrom(snap.storage,mode==='vault');
 
       // 1. everything the person had is there
-      let found=await probe();
+      let found=await probe(includeEncounters);
       let bad=mismatch(snap.expected,found);
       assert(!bad,label+': content differs after the upgrade: '+bad);
       const guard=await guardShown();
@@ -46,7 +47,7 @@ try{
       const registry=await page.evaluate(()=>localStorage.getItem('plc.formats.v1'));
       assert(registry&&JSON.parse(registry).formats.chatThreads===1,label+': the format record was written');
       await page.waitForTimeout(1500);
-      bad=mismatch(snap.expected,await probe());
+      bad=mismatch(snap.expected,await probe(includeEncounters));
       assert(!bad,label+': content changed by itself shortly after start: '+bad);
       assert(!errors.length,label+': the page reported errors: '+errors.join(' | '));
       ok(label+': stable after start, format record written, no errors');
@@ -57,7 +58,7 @@ try{
       await page.reload();
       if(mode==='vault'){await page.waitForSelector('#lockScreen',{state:'visible',timeout:20000});await page.fill('#unlockPass',PASSPHRASE);await page.press('#unlockPass','Enter');await page.waitForSelector('#lockScreen',{state:'hidden',timeout:30000});}
       await ready();
-      found=await probe();
+      found=await probe(includeEncounters);
       const expected=JSON.parse(JSON.stringify(snap.expected));
       const items=found.local['plc.memory.v1']?.items||[];
       assert(items.some(i=>i.text==='Added after the upgrade.'),label+': what was written after the upgrade is kept: '+JSON.stringify(items));
