@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Private room</title>
+  <link rel="stylesheet" href="/room.css">
+  <script type="module" src="/room.mjs"></script>
+</head>
+<body>
+<main>
+  <h1>Private room</h1>
+  <p id="status" role="status">Preparing your invitation key…</p>
+  <section id="admission">
+    <label>Your holder key<input id="holder" readonly></label>
+    <p>Share this key with the room operator to request an invitation. Keep the invitation private.</p>
+    <form id="admit">
+      <label>Invitation<textarea id="invite" required autocomplete="off" spellcheck="false"></textarea></label>
+      <button>Join</button>
+    </form>
+  </section>
+  <section id="room" hidden>
+    <div class="actions">
+      <button id="leave">Leave</button>
+      <button id="reconnect">Reconnect</button>
+      <button id="recover" hidden>Check last send</button>
+      <button id="resend" hidden>Resend original</button>
+    </div>
+    <ul id="events" aria-label="Room messages" aria-live="polite"></ul>
+    <form id="post">
+      <label>Audience<select id="audience"><option value="room">Room members</option><option value="self">Only me</option></select></label>
+      <label>Reply from<select id="agent"><option value="">No agent</option></select></label>
+      <label>Message<textarea id="text" required maxlength="4000"></textarea></label>
+      <button id="send">Send</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>
