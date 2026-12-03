@@ -63,6 +63,7 @@ export function parsePresetCandidate(text) {
 
 const BASE64URL = /^[A-Za-z0-9_-]*$/;
 const KEY_AT_START_OR_AFTER_AMP = new RegExp('(^|&)' + PRESET_FRAGMENT_KEY + '=');
+const PRESET_LINK_TOO_LONG = 'This link is too long to open as a preset. Nothing was added. If you have the preset file, open + → Instructions for this chat and choose Import preset… to review it.';
 /**
  * The preset an address fragment carries, as text decoded and parsed with the same limits; null when the address holds no preset at all.
  * The WHOLE fragment is measured first: one that is longer than the envelope (the preset limit plus room for the key and a few other parameters) and that
@@ -71,12 +72,12 @@ const KEY_AT_START_OR_AFTER_AMP = new RegExp('(^|&)' + PRESET_FRAGMENT_KEY + '='
 export function readPresetFragment(hash) {
   const fragment = String(hash || '').replace(/^#/, '');
   if (!KEY_AT_START_OR_AFTER_AMP.test(fragment)) return null;
-  if (fragment.length > PRESET_LIMITS.fragmentEnvelopeChars) return refuse('too-large', 'This link is too long to be a preset link. Nothing was added.');
+  if (fragment.length > PRESET_LIMITS.fragmentEnvelopeChars) return refuse('too-large', PRESET_LINK_TOO_LONG);
   const values = new URLSearchParams(fragment).getAll(PRESET_FRAGMENT_KEY);
   if (!values.length) return null;
   if (values.length > 1) return refuse('ambiguous', 'This link carries more than one preset. Nothing was added.');
   const raw = values[0];
-  if (raw.length > PRESET_LIMITS.fragmentChars) return refuse('too-large', 'This link is too long to be a preset link. Nothing was added.');
+  if (raw.length > PRESET_LIMITS.fragmentChars) return refuse('too-large', PRESET_LINK_TOO_LONG);
   if (!raw || !BASE64URL.test(raw) || raw.length % 4 === 1) return refuse('not-json', 'This link does not carry a readable preset. Nothing was added.');
   let text;
   try {

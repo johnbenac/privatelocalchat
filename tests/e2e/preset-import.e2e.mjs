@@ -143,6 +143,30 @@ try{
   assert(pattern.test(await page.locator('.app-dialog').innerText()),label+': says '+await page.locator('.app-dialog').innerText());
   await dismissAlert();assert(await stored()===before,label+': link refused, nothing changed');
  }
+ // T1967 uses the same UTF-8 bytes for both the refused link and the file review.
+ const longPreset={id:'synthetic:large-file',name:'Synthetic long-link specimen',prompt:'観'.repeat(5000)};
+ const longBytes=Buffer.from(JSON.stringify(longPreset));
+ assert(longBytes.length===15079,'the T463 specimen is 15,079 bytes');
+ for(const width of [1280,390]){
+  await page.setViewportSize({width,height:844});
+  const before=await stored();
+  await page.goto(origin+'/version.json');
+  await page.goto(origin+'/#preset='+longBytes.toString('base64url'));
+  await ready();
+  const refusal=page.locator('.app-dialog:has-text("Preset not added")');
+  await refusal.waitFor();
+  assert(/too long.*Nothing was added.*Instructions for this chat.*Import preset/s.test(await refusal.innerText()),'overlong link explains the file route at '+width+'px');
+  assert(await review().count()===0&&await stored()===before,'link refusal leaves storage unchanged at '+width+'px');
+  await dismissAlert();
+  await openInstructions();
+  await chooseFile('synthetic-long-preset.json',longBytes);
+  await review().waitFor();
+  assert(await page.inputValue('#presetReviewName')===longPreset.name&&await page.inputValue('#presetReviewText')===longPreset.prompt,'same bytes open for file review at '+width+'px');
+  await review().getByRole('button',{name:'Cancel',exact:true}).click();
+  assert(await stored()===before,'file review without adding leaves storage unchanged at '+width+'px');
+ }
+ await page.setViewportSize({width:1280,height:844});
+ ok('T1967 exact overlong link and same-byte file review at desktop and phone widths');
  // an ordinary long fragment that names no preset is somebody else's: no dialog, no refusal
  await page.goto(origin+'/version.json');await page.goto(origin+'/#x='+'a'.repeat(50000));await ready();await page.waitForTimeout(500);
  assert(await page.locator('.app-dialog').count()===0,'a long fragment without a preset is left alone');
