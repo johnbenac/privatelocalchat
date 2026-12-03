@@ -88,7 +88,9 @@ try{
  // a query, which is what tells it that it is offline) and, on a dev build only, the instrumented model runtime that the service worker does not save.
  off.on('requestfailed',r=>{const u=new URL(r.url());if(u.origin===origin&&!(u.pathname==='/version.json'&&(u.search.startsWith('?probe=')||u.search.startsWith('?check=')))&&!/\/vendor\/wllama\/v1q\//.test(u.pathname))failed.push(u.pathname);});
  await off.goto(origin+'/');await off.waitForSelector('#messageInput',{timeout:20000});
- assert(await off.evaluate(()=>window.__plcBooted===true),'the page finished starting offline');
+ await off.waitForFunction(()=>window.__plcBooted===true,null,{timeout:20000}).catch(error=>{
+  throw new Error('the page did not finish starting offline: failed='+JSON.stringify(failed)+' errors='+JSON.stringify(errors),{cause:error});
+ });
  assert(!/couldn.t start/i.test(await off.locator('body').innerText()),'no failure banner');
  ok('offline: the app opens cold');
  assert(await off.evaluate(m=>(localStorage.getItem('chatThreads')||'').includes(m),MARKER),'the conversation is kept');
