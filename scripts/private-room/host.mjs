@@ -26,13 +26,14 @@ function checkAgents(agents) {
   });
 }
 
-function createRoomPage({ bytes, carrierPort }) {
+function createRoomPage({ bytes, carrierPort, ready }) {
   const assets = new Map(bytes);
   for (const [path, filename] of [['/', 'room.html'], ['/room.mjs', 'room.mjs'], ['/room.css', 'room.css']]) {
     assets.set(path, readFileSync(new URL(filename, import.meta.url)));
   }
   assets.set('/room-config.json', JSON.stringify({ carrierPort, route: 'direct' }));
   const http = createServer((req, res) => {
+    if (!ready()) return res.writeHead(503).end();
     const content = req.method === 'GET' && req.headers.host === loopback + ':' + http.address().port
       && assets.get(req.url);
     if (!content) return res.writeHead(404).end();
@@ -55,27 +56,14 @@ export async function startPrivateRoom({ platformRoot, database, room, agents, c
   const platform = await loadPlatform(platformRoot);
   const { invitation: I } = platform;
   const store = openRoomStore(database);
-  let issuer, issuerKey;
-  try {
-    const key = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
-    issuer = store.claim(JSON.stringify({ room, selected }), JSON.stringify(await crypto.subtle.exportKey('jwk', key.privateKey)));
-    issuerKey = await crypto.subtle.importKey('jwk', issuer, 'Ed25519', true, ['sign']);
-  } catch (error) {
-    store.close();
-    throw error;
-  }
+  let issuer, issuerKey, session, ready = false, stopping = false;
   const resource = { kind: 'session', id: room };
-  const session = platform.createSession({
-    sessionId: room, encounter: room, resource, trustedIssuers: [issuer.x], makeChallenge: randomUUID,
-    getRevocation: () => ({ staleness: store.current() ? 'current' : 'unknown', revoked: store.revocations() }),
-  });
-  let stopping = false;
   const links = new Map();
   const work = new Map();
   const authorized = async (member, action) => {
-    if (stopping || !store.current() || store.lookup(member.invitationId)?.revoked) return false;
+    if (!ready || stopping || !store.current() || store.lookup(member.invitationId)?.revoked) return false;
     return (await session.authorize(member.invitationId, member.generation, action, now)).ok
-      && store.current() && !store.lookup(member.invitationId)?.revoked;
+      && !stopping && store.current() && !store.lookup(member.invitationId)?.revoked;
   };
 
   function send(link, frame) {
@@ -84,10 +72,10 @@ export async function startPrivateRoom({ platformRoot, database, room, agents, c
 
   async function show(link, member) {
     if (!await authorized(member, 'read')) return link.close(4005);
-    const members = store.members();
-    send(link, { type: 'room', route: 'direct', members,
+    const snapshot = store.snapshot(member.invitationId);
+    if (!snapshot || !store.current()) return link.close(4005);
+    send(link, { type: 'room', route: 'direct', ...snapshot,
       agents: selected.map(({ id, label }) => ({ id, label })),
-      events: store.events().filter(event => event.audience.includes(member.invitationId)),
     });
   }
   const broadcast = () => Promise.all([...links.values()].map(({ link, member }) => show(link, member)));
@@ -110,7 +98,9 @@ export async function startPrivateRoom({ platformRoot, database, room, agents, c
       return send(link, failure('invalid-turn', requestId));
     }
     const fingerprint = hash(JSON.stringify([text, frame.audience, agentId]));
-    const prior = store.operation(me, requestId);
+    const original = store.original(me, requestId);
+    if (!original || !store.current()) return link.close(4005);
+    const { operation: prior } = original;
     if (prior) return send(link, prior.fingerprint === fingerprint ? { type: 'outcome', requestId, state: prior.state }
       : failure('changed-operation', requestId));
     const audience = audienceFor(frame, me);
@@ -162,7 +152,7 @@ export async function startPrivateRoom({ platformRoot, database, room, agents, c
 
   const carrier = platform.createCarrierServer({
     verifyToken(token) {
-      if (!store.current()) return null;
+      if (!ready || stopping || !store.current()) return null;
       const id = store.token(hash(token));
       return id ? { principal: id } : null;
     },
@@ -190,7 +180,7 @@ export async function startPrivateRoom({ platformRoot, database, room, agents, c
           const admission = await session.join(frame.presented, nonce, now());
           if (!admission.ok) return send(link, failure(admission.code));
           member = admission.member;
-          if (closed || !await authorized(member, 'join')) {
+          if (!await authorized(member, 'join') || closed || !store.markAdmitted(member.invitationId)) {
             session.leave(member.invitationId, member.generation);
             return link.close(4005);
           }
@@ -204,8 +194,9 @@ export async function startPrivateRoom({ platformRoot, database, room, agents, c
         if (frame.type === 'leave') return link.close();
         if (frame.type === 'read') return show(link, member);
         if (frame.type === 'status' && typeof frame.requestId === 'string' && idPattern.test(frame.requestId)) {
-          return send(link, { type: 'outcome', requestId: frame.requestId,
-            state: store.operation(member.invitationId, frame.requestId)?.state ?? 'not-received' });
+          const original = store.original(member.invitationId, frame.requestId);
+          if (!original || !store.current()) return link.close(4005);
+          return send(link, { type: 'outcome', requestId: frame.requestId, state: original.operation?.state ?? 'not-received' });
         }
         if (frame.type === 'post') return post(frame, link, member);
         return send(link, failure('unknown-operation'));
@@ -216,11 +207,20 @@ export async function startPrivateRoom({ platformRoot, database, room, agents, c
   let page;
   try {
     const port = await carrier.listen(carrierPort, loopback);
-    page = createRoomPage({ bytes: platform.bytes, carrierPort: port });
+    page = createRoomPage({ bytes: platform.bytes, carrierPort: port, ready: () => ready && !stopping && store.current() });
     await new Promise((resolve, reject) => {
       page.once('error', reject);
       page.listen(pagePort, loopback, resolve);
     });
+    const key = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
+    issuer = store.claim(JSON.stringify({ room, selected }), JSON.stringify(await crypto.subtle.exportKey('jwk', key.privateKey)));
+    issuerKey = await crypto.subtle.importKey('jwk', issuer, 'Ed25519', true, ['sign']);
+    session = platform.createSession({
+      sessionId: room, encounter: room, resource, trustedIssuers: [issuer.x], makeChallenge: randomUUID,
+      getRevocation: () => stopping ? { staleness: 'unknown', revoked: [] }
+        : { staleness: store.current() ? 'current' : 'unknown', revoked: store.revocations() },
+    });
+    ready = true;
     return {
       url: 'http://' + loopback + ':' + page.address().port,
       async invite(label, holder) {

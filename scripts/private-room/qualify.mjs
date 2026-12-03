@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { createServer as createHttpServer } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -33,19 +34,48 @@ const dbPath = join(dir, 'room.sqlite');
 const profile = await mkdtemp(join(process.env.PLC_ROOM_TEST_PROFILES || '/media/Vivarium', 't823-browser-'));
 const browsers = [];
 const executors = [];
-let room, db;
-async function addHuman(name) {
+let room, db, forwarding;
+const gates = new Map();
+for (const marker of ['Hold through duplicate startup', 'Hold through revocation']) {
+  gates.set(marker, { reached: Promise.withResolvers(), release: Promise.withResolvers() });
+}
+function bounded(promise) {
+  let timeout;
+  return Promise.race([promise, new Promise((_, reject) => {
+    timeout = setTimeout(() => reject(new Error('Qualification gate was not reached.')), 20000);
+  })]).finally(() => clearTimeout(timeout));
+}
+async function prepareHuman(name) {
   const browser = await chromium.launchPersistentContext(join(profile, String(browsers.length)));
   browsers.push(browser);
+  await browser.addInitScript(() => {
+    const send = WebSocket.prototype.send;
+    let original;
+    WebSocket.prototype.send = function (data) {
+      if (typeof data === 'string') {
+        const frame = JSON.parse(data);
+        if (frame.body?.type === 'post') original = frame.body;
+        if (frame.body?.type === 'status' && window.roomProofReplay && original) {
+          const mode = window.roomProofReplay;
+          window.roomProofReplay = null;
+          frame.body = mode === 'conflict' ? { ...original, text: 'Changed original' } : original;
+          data = JSON.stringify(frame);
+        }
+      }
+      return send.call(this, data);
+    };
+  });
   const page = await browser.newPage();
   await page.goto(room.url);
   await page.getByLabel('Your holder key').waitFor();
   await page.waitForFunction(() => document.querySelector('#holder').value.length === 43);
   const invite = await room.invite(name, await page.getByLabel('Your holder key').inputValue());
+  return { page, invite, id: invite.invitation.body.id };
+}
+async function joinHuman({ page, invite }) {
   await page.getByLabel('Invitation').fill(JSON.stringify(invite));
   await page.getByRole('button', { name: 'Join', exact: true }).click();
   await page.getByText('Connected directly.', { exact: true }).waitFor();
-  return { page, id: invite.invitation.body.id };
 }
 async function post(page, text, audience = 'room', agent = '') {
   await page.getByLabel('Audience').selectOption(audience);
@@ -67,18 +97,47 @@ try {
   for (let i = 0; i < 2; i++) {
     executors.push(await startPrivateConversationHost({ endpoint: server + '/v1', model: alias }, { port: 0 }));
   }
+  const endpoint = executor => 'http://127.0.0.1:' + executor.address().port + '/v1/turn';
+  forwarding = createHttpServer(async (request, response) => {
+    try {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const body = Buffer.concat(chunks);
+      const submitted = JSON.parse(body);
+      const gate = [...gates.entries()].find(([marker]) => submitted.messages.at(-1).content.endsWith(marker))?.[1];
+      const result = await fetch(endpoint(executors[1]), {
+        method: 'POST', body, headers: { 'content-type': 'application/json' },
+      });
+      const payload = await result.text();
+      if (gate) {
+        gate.reached.resolve();
+        await gate.release.promise;
+      }
+      if (!response.destroyed) response.writeHead(result.status, { 'content-type': 'application/json' }).end(payload);
+    } catch {
+      if (!response.destroyed) response.writeHead(502).end();
+    }
+  });
+  forwarding.listen(0, '127.0.0.1');
+  await once(forwarding, 'listening');
   const binding = executors.map((executor, i) => ({
     id: 'room-agent-' + i, label: i === 0 ? 'Observer' : 'Summarizer',
-    endpoint: 'http://127.0.0.1:' + executor.address().port + '/v1/turn',
+    endpoint: i ? endpoint(forwarding) : endpoint(executor),
     instructions: i === 0 ? 'Give one short observation.' : 'Give one short summary.',
   }));
   const config = { platformRoot: process.env.PLC_ROOM_PLATFORM, database: dbPath, room: 'proof-room',
     agents: binding, pagePort: await freePort(), carrierPort: await freePort() };
   room = await startPrivateRoom(config);
-  const a = await addHuman('River');
-  const b = await addHuman('River');
+  const a = await prepareHuman('River');
+  const b = await prepareHuman('River');
   assert.notEqual(a.id, b.id);
   db = new DatabaseSync(dbPath, { readOnly: true });
+  await joinHuman(a);
+  await post(a.page, 'Before the second participant joined');
+  await a.page.getByText('Before the second participant joined', { exact: false }).waitFor();
+  assert.deepEqual(records().find(event => event.text === 'Before the second participant joined').audience, [a.id]);
+  await joinHuman(b);
+  assert.equal(await b.page.getByText('Before the second participant joined', { exact: false }).count(), 0);
   await a.page.getByLabel('Audience').locator('option').filter({ hasText: 'River' }).waitFor({ state: 'attached' });
   await post(a.page, 'A private turn for one human', 'self');
   await a.page.getByText('A private turn for one human', { exact: false }).waitFor();
@@ -109,12 +168,35 @@ try {
   await a.page.getByText('Disconnected. Reconnect to resume this participant.').waitFor();
   await a.page.getByRole('button', { name: 'Reconnect' }).click();
   await a.page.getByText('Original send: complete.').waitFor();
+  await a.page.evaluate(() => { window.roomProofReplay = 'identical'; });
   await a.page.getByRole('button', { name: 'Check last send' }).click();
   await a.page.getByText('Original send: complete.').waitFor();
+  await a.page.evaluate(() => { window.roomProofReplay = 'conflict'; });
+  await a.page.getByRole('button', { name: 'Check last send' }).click();
+  await a.page.getByText('Request refused. changed-operation').waitFor();
   assert.equal(records().filter(event => event.source === 'agent').length, 2);
+  assert.equal(records().some(event => event.text === 'Changed original'), false);
   assert.equal(records().filter(event => event.text === 'How do people keep a shared record?' && event.who === a.id).length, 1);
+  const duplicate = gates.get('Hold through duplicate startup');
+  await post(a.page, 'Hold through duplicate startup', 'room', binding[1].id);
+  await bounded(duplicate.reached.promise);
+  await assert.rejects(() => startPrivateRoom(config), { code: 'EADDRINUSE' });
+  duplicate.release.resolve();
+  await a.page.getByText('Original send: complete.').waitFor();
+
+  const revoked = gates.get('Hold through revocation');
+  await post(b.page, 'Hold through revocation', 'room', binding[1].id);
+  await bounded(revoked.reached.promise);
+  const original = records().find(event => event.text === 'Hold through revocation').requestId;
   await room.revoke(b.id);
+  revoked.release.resolve();
   await b.page.getByText('Your invitation was revoked.').waitFor();
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (db.prepare('SELECT state FROM operations WHERE member=? AND id=?').get(b.id, original)?.state === 'uncertain') break;
+    if (attempt === 99) throw new Error('The revoked original remained pending.');
+    await delay(20);
+  }
+  assert.equal(records().some(event => event.source === 'agent' && event.requestId === original), false);
   await post(a.page, 'After the participant cutoff');
   await a.page.getByText('After the participant cutoff', { exact: false }).waitFor();
   assert.equal(await b.page.getByText('After the participant cutoff', { exact: false }).count(), 0);
@@ -130,11 +212,29 @@ try {
   await a.page.getByText('Original send: recorded.').waitFor();
   await a.page.getByText('After the participant cutoff', { exact: false }).waitFor();
   assert.equal(records().filter(event => event.text === 'After the participant cutoff').length, 1);
+  await room.close();
+  room = undefined;
+  const parallelStarts = await Promise.all([
+    startPrivateRoom({ ...config, pagePort: 0, carrierPort: 0 }),
+    startPrivateRoom({ ...config, pagePort: 0, carrierPort: 0 }),
+  ]);
+  try {
+    const statuses = await Promise.all(parallelStarts.map(async host => {
+      const response = await fetch(host.url);
+      await response.text();
+      return response.status;
+    }));
+    assert.deepEqual(statuses.sort(), [200, 503]);
+  } finally {
+    await Promise.all(parallelStarts.map(host => host.close()));
+  }
   console.log(JSON.stringify({ route: 'direct', browser: 'Chromium', people: 2, agents: 2,
     runtime: alias, parallelRounds: 20, auditedRecords: records().length,
-    checks: ['audience', 'reconnect', 'original-id', 'revoke', 'cold-host-reopen'] }));
+    checks: ['audience', 'reconnect', 'original-id', 'replay-conflict', 'revoke-in-flight', 'cold-host-reopen', 'duplicate-startup', 'parallel-owner-fence'] }));
 } finally {
+  for (const { release } of gates.values()) release.resolve();
   db?.close();
+  if (forwarding) await new Promise(resolve => forwarding.close(resolve));
   for (const browser of browsers) await browser.close();
   await room?.close();
   for (const executor of executors) await new Promise(resolve => executor.close(resolve));

@@ -59,6 +59,7 @@ Two local browser profiles can open it directly. For a remote participant,
 the operator would need to arrange a trusted private transport for both
 loopback ports. The qualification covers direct loopback.
 
+A signed invitation joins the room audience only after its holder proves it.
 Each human chooses the room audience, a specific other participant or their
 own view. A named agent receives only recent events visible to the entire
 selected audience. Its reply has its own contributor ID and the same audience.
@@ -91,7 +92,10 @@ node scripts/private-room/qualify.mjs
 
 This proof uses isolated Chromium profiles, two selected T798 executors,
 20 concurrent participant rounds, audience isolation, reconnect, original-ID
-recovery, revocation and durable host reopen. Both executors select the same
+recovery and conflicting replay, revocation with an in-flight result, and
+durable host reopen. It also checks that failed duplicate binds leave the
+active host running and concurrent ownership claims leave one current host.
+Both executors select the same
 pinned CPU model with separately configured agent identities and instructions.
 Set `PLC_ROOM_TEST_SCRATCH` and `PLC_ROOM_TEST_PROFILES` for a different
 operator-controlled test directory and dedicated browser-profile directory.
