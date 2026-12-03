@@ -5,7 +5,8 @@ const quiet = Object.freeze({ ok: false, state: 'closed' });
 const uncertain = Object.freeze({ ok: false, state: 'uncertain' });
 const unavailable = Object.freeze({ ok: false, state: 'unavailable' });
 const validOperationId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(id);
-const actionsFor = new Set(['read', 'work']);
+export const managedRoomActions = Object.freeze(['room-join', 'room-read', 'room-post', 'asset-read']);
+const actionsFor = new Set(['read', 'work', ...managedRoomActions]);
 
 function record(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -20,6 +21,8 @@ function selectedProfile(profile, receiverOrigin) {
       ![audience, encounter, resource].every(s => typeof s === 'string' && s.length > 0 && s.length <= 512) ||
       !Array.isArray(actions) || actions.length === 0 || actions.length > actionsFor.size ||
       new Set(actions).size !== actions.length || !actions.every(action => actionsFor.has(action)) ||
+      (actions.some(action => managedRoomActions.includes(action)) &&
+        (!actions.every(action => managedRoomActions.includes(action)) || wireProfileId !== undefined)) ||
       (wireProfileId !== undefined && (typeof wireProfileId !== 'string' || !wireProfileId || wireProfileId.length > 200))) {
     throw new TypeError('Invalid managed room profile');
   }
@@ -163,7 +166,7 @@ export async function joinManagedGuest(profile, { bearer, receiverOrigin, signal
   if (ended.aborted) return quiet;
   if (!admitted.ok) return outcome(admitted, scope.encounter);
   if (typeof admitted.session !== 'string' || !admitted.session ||
-      (wireProfileId && (typeof admitted.participantId !== 'string' || !admitted.participantId.trim() ||
+      ((wireProfileId || actions.includes('room-join')) && (typeof admitted.participantId !== 'string' || !admitted.participantId.trim() ||
         !Number.isSafeInteger(admitted.epoch) || admitted.epoch < 0))) return unavailable;
   session = admitted.session;
 
@@ -230,6 +233,19 @@ export async function joinManagedGuest(profile, { bearer, receiverOrigin, signal
     close,
     stop,
     subscribe,
+    async room(operation, fields = {}) {
+      if (!managedRoomActions.includes(operation) || !actions.includes(operation) || ended.aborted) return quiet;
+      const request = AbortSignal.any([ended, AbortSignal.timeout(operation === 'room-post' ? 90000 : 10000)]);
+      try {
+        const response = await fetchRequest(receiverOrigin + '/v1/plc-room', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...fields, operation, session }), signal: request,
+          cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
+        });
+        const value = await readLines(response, request, () => !request.aborted, value => value, true);
+        return ended.aborted ? quiet : value;
+      } catch { return ended.aborted ? quiet : operation === 'room-post' ? uncertain : unavailable; }
+    },
     reconnect: () => call('reconnect', { action: 'read' }),
     read: id => validOperationId(id) && (!wireProfileId || originals.has(id)) ? call('read', { id }) : unavailable,
     async work(id, text) {

@@ -1,10 +1,16 @@
+import { managedRoomActions } from './managed-guest.mjs';
+
 // Managed host invitation controls. A fresh host recognition proof comes
 // from the selected operator connection and stays inside this transport.
 export function createManagedRoomHost(profile, { hostOrigin, authorize, fetchRequest = fetch }) {
-  const { bridgeOrigin, receiverOrigin, audience, encounter, resource, sponsorId } = profile;
+  const { bridgeOrigin, receiverOrigin, audience, encounter, resource, sponsorId, actions = ['work', 'read'], guestPath = '/' } = profile;
   const bridge = new URL(bridgeOrigin);
   const receiver = new URL(receiverOrigin);
-  if (bridge.origin !== bridgeOrigin || bridge.protocol !== 'https:' || hostOrigin !== bridgeOrigin ||
+  if (bridge.origin !== bridgeOrigin || bridge.protocol !== 'https:' || ![bridgeOrigin, receiverOrigin].includes(hostOrigin) ||
+      !/^\/(?:[a-z0-9-]+\/)*[a-z0-9-]*$/.test(guestPath) ||
+      !Array.isArray(actions) || !actions.length || new Set(actions).size !== actions.length ||
+      !(actions.every(action => ['work', 'read'].includes(action)) ||
+        actions.every(action => managedRoomActions.includes(action))) ||
       receiver.origin !== receiverOrigin || receiver.protocol !== 'https:' ||
       ![audience, encounter, resource, sponsorId].every(value => typeof value === 'string' && value.length) ||
       typeof authorize !== 'function') {
@@ -43,7 +49,7 @@ export function createManagedRoomHost(profile, { hostOrigin, authorize, fetchReq
       const result = { ok: true, participantId: reply.participantId, epoch: reply.epoch };
       if (operation === 'issue' || operation === 'rotate') {
         if (typeof reply.bearer !== 'string' || !/^[a-f0-9]{64}$/.test(reply.bearer)) return { ok: false };
-        const invitation = new URL('/', receiver.origin);
+        const invitation = new URL(guestPath, receiver.origin);
         invitation.hash = new URLSearchParams({ invite: reply.bearer }).toString();
         result.invitation = invitation.href;
       }
@@ -55,7 +61,7 @@ export function createManagedRoomHost(profile, { hostOrigin, authorize, fetchReq
   return {
     issue(label, expires, fromParticipantId) {
       return post('issue', { ...scopes, origin: receiver.origin, sponsorId, expires, label,
-        actions: ['join', 'work', 'read'], ...(fromParticipantId ? { fromParticipantId } : {}) });
+        actions: ['join', ...['work', 'read', ...managedRoomActions].filter(action => actions.includes(action))], ...(fromParticipantId ? { fromParticipantId } : {}) });
     },
     rotate: (row, expires) => post('rotate', { ...participant(row), expires }),
     revoke: row => post('revoke', participant(row)),

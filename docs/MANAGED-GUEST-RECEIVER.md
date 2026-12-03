@@ -62,3 +62,34 @@ sponsor result does not establish native exposure. The browser displays only
 public replies bearing the one matching original cause in the selected
 encounter. Replies are deduplicated by occurrence ID as the operator reopens
 the stream.
+
+## Shared-room grants
+
+The room receiver uses its own managed grant resource and actions. A resident
+invitation opens the resident link. A separately issued room invitation opens
+`/guest` and uses room join, read, post, and attachment read. The hosted
+receiver must serve the room UI and `/v1/plc-room` at the exact selected HTTPS
+receiver origin. The bridge stays on its selected origin.
+
+`scripts/managed-room-receiver.mjs` supplies the Fetch handler for the
+selected listener. Configure the three scope fields, a disposable private CA,
+a dedicated SQLite path, an optional host-page handler, and the room's
+explicitly selected agents. Each agent supplies an ID, display label, and
+an asynchronous reply function. The receiver never picks a fallback model
+or sends work to an unselected model. The optional resident profile can be
+served at `/resident`.
+
+The relay asks Platform's room checker for the current grant on every
+operation and rechecks it after awaiting any agent reply. Presence is based on
+recent room activity with a still-current grant. A message retains the exact
+audience and grant epochs observed at posting. Attachments and causal agent
+replies inherit that audience. A replacement grant receives new messages
+after joining. An original post ID within a grant epoch is durable and
+retryable. Retrying the same original never schedules additional model work.
+A relay restart during model generation can leave a recorded human turn
+without an agent reply.
+
+Give this operator-only service a private database directory. Room messages
+and attachments are stored in this database in readable form. Presence
+sessions live only in memory for the active room window. Shut the listener
+before removing the disposable fixture database or its certificate directory.
