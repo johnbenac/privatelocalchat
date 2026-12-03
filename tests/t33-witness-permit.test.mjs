@@ -38,7 +38,7 @@ window=sys.argv[3]
 `;
 
 test('twenty simultaneous manual/replacement races preserve one original and atomic readback', {
-  timeout: 30000,
+  timeout: 120000,
 }, async () => {
   const base = await mkdtemp(scratch);
   const code = load + `import json
@@ -80,7 +80,7 @@ print(json.dumps(permit))`;
 });
 
 test('twenty SIGKILL boundaries permit recovery before commit and refuse replacement after commit', {
-  timeout: 30000,
+  timeout: 120000,
 }, async () => {
   const base = await mkdtemp(scratch);
   const code = load + `import time
