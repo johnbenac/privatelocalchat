@@ -5,6 +5,7 @@
 //
 // host: g (the running answer: gen, controller, busy, with setters), M(), moduleBase(), currentThreadId(), and the page capabilities named in the destructure below
 // (threads, the messages view, the provider settings, documents, the event list)
+import { newId } from '../threads.mjs';
 import { createConversationCore } from './conversation-core.mjs';
 import { createConversationInvoker } from './conversation-invoker.mjs';
 import { assistantId, audienceWithin, digestOf, personId } from '../encounters/records.mjs';
@@ -141,13 +142,18 @@ export function createSender(host) {
         if (threadId === host.currentThreadId()) messagesView.renderMessages(thread, { keepScroll: false });
       }
       const context = structuredClone(await buildInferenceMessages(thread, index, mode, { receiver, sharedReply: true }));
-      let result;
+      let result, retryOf;
       for (let attempt = 0; ; attempt++) {
-        try { result = await sendToApi(context, controller.signal, onText, execution); break; }
+        const attemptId = globalThis.crypto?.randomUUID?.() ?? newId();
+        try {
+          result = await sendToApi(context, controller.signal, onText, execution, null, { attemptId, retryOf });
+          break;
+        }
         catch (err) {
           // A model that was only just loaded can fail its very first request. That is the app's problem to retry, not the person's.
           const transient = local && err?.code !== 'local-model-changed' && attempt === 0 && !streamed && err?.name !== 'AbortError' && !['context-overflow', 'invalid-request', 'aborted'].includes(err?.class);
           if (!transient) throw err;
+          retryOf = attemptId;
           console.warn('Retrying the first request once:', err);
           generationStatus.textContent = 'Getting the model ready again…';
           await verifyLocalExecution(execution).ensureReady({ signal: controller.signal });
@@ -348,8 +354,8 @@ export function createSender(host) {
     } finally { sending = false; }
   }
 
-  function sendToApi(messages, signal, onText, execution = captureExecution(), markDispatched = null) {
-    return conversation.invoke(messages, { signal, onText, execution, markDispatched });
+  function sendToApi(messages, signal, onText, execution = captureExecution(), markDispatched = null, identity) {
+    return conversation.invoke(messages, { signal, onText, execution, markDispatched, ...identity });
   }
 
   async function runScheduledReply({ id, threadId, receiver, individualId, signal, current = () => true }, execution, prompt, scheduledScope) {
@@ -421,7 +427,7 @@ export function createSender(host) {
         controller.signal.throwIfAborted();
         if (!reportsCurrent()) throw Object.assign(new Error('Sharing choices or a saved report changed.'), { code: 'context-changed' });
         dispatched = true;
-      });
+      }, { attemptId: id });
       controller.signal.throwIfAborted();
       if (typeof result.text !== 'string' || !result.text.trim() || !['stop', 'length'].includes(result.finishReason)) {
         return { status: 'failed', code: 'no-final-reply' };

@@ -83,7 +83,7 @@ function providerBinding({ endpoint, model, format = 'chat', authStyle = '', tok
   const url = new URL(endpoint);
   const literalLoopback = url.hostname === LOOPBACK || url.hostname === '[::1]';
   if (!(url.protocol === 'https:' || (url.protocol === 'http:' && literalLoopback))
-    || url.username || url.password || url.hash
+    || url.username || url.password || url.hash || url.search
     || typeof model !== 'string' || !model.trim() || !isFormat(format)
     || !['', 'bearer', 'api-key', 'x-api-key'].includes(authStyle)) {
     throw new Error('Choose a model and an HTTPS or literal loopback HTTP provider.');

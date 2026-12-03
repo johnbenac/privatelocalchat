@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createConversationCore } from '../chat/core/conversation-core.mjs';
+import { textInvocationRequest } from '../chat/core/conversation-invoker.mjs';
 
 test('the same composed turn reaches an injected host execution', async () => {
   const calls = [];
@@ -51,4 +52,18 @@ test('continuation keeps the established joining and rollback behavior', async (
   await reply.saveStart(async () => { throw new Error('host unavailable'); });
   assert.deepEqual(message, { role: 'assistant', content: 'First sentence.', error: 'retry' });
   assert.equal(thread.updatedAt, 1);
+});
+
+
+test('the text envelope maps original attempt identity without transporting credentials', () => {
+  const messages = [{ role: 'user', content: 'Hello.' }];
+  const request = textInvocationRequest({
+    attemptId: 'attempt-second', retryOf: 'attempt-first', model: 'selected-model',
+    messages, token: 'not part of an invocation'
+  });
+  assert.deepEqual(request, {
+    contract: 'platform/invocation/0', operationId: 'attempt-second', retryOf: 'attempt-first',
+    kind: 'text', model: { id: 'selected-model', revision: 'unversioned' },
+    mode: 'sync', stream: true, inputs: { messages }, parameters: {}
+  });
 });

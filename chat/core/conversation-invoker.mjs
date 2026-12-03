@@ -1,9 +1,22 @@
 // Selected execution with injected model verification, document projection and transport.
+import { newId } from '../threads.mjs';
 import { buildApiRequest, readApiStream, errorDetail } from '../provider/api-formats.mjs';
+
+// The local text subset of the T785 envelope. The provider below it receives
+// only its own format, so local attempt identifiers and credentials stay apart.
+export function textInvocationRequest({ attemptId, retryOf, model, revision = 'unversioned', messages }) {
+  return {
+    contract: 'platform/invocation/0', operationId: attemptId,
+    ...(retryOf ? { retryOf } : {}),
+    kind: 'text', model: { id: model, revision }, mode: 'sync', stream: true,
+    inputs: { messages }, parameters: {}
+  };
+}
 
 export function createConversationInvoker({ prepareProviderMessages = messages => messages,
   fetchRequest, baseUrl, verifyLocalExecution }) {
-  return async function invoke(messages, { signal, onText = () => {}, execution, markDispatched = null } = {}) {
+  return async function invoke(messages, { signal, onText = () => {}, execution, markDispatched = null,
+    attemptId = globalThis.crypto?.randomUUID?.() ?? newId(), retryOf } = {}) {
     const scheduled = markDispatched !== null;
     if (execution.kind === 'local') {
       let finishReason = 'stop';
@@ -13,7 +26,9 @@ export function createConversationInvoker({ prepareProviderMessages = messages =
         throw Object.assign(new Error('The selected on-device model is no longer loaded.'), { code: 'local-model-changed' });
       }
       markDispatched?.();
-      const text = await models.generate(messages, { signal, onToken: onText,
+      const request = textInvocationRequest({ attemptId, retryOf, model: execution.model || 'local',
+        revision: execution.artifact || 'unversioned', messages });
+      const text = await models.generate(request.inputs.messages, { signal, onToken: onText,
         ...(scheduled ? { binding: execution } : {}),
         onFinish: info => { finishReason = info?.finishReason || 'stop'; } });
       return { text, finishReason };
@@ -22,10 +37,11 @@ export function createConversationInvoker({ prepareProviderMessages = messages =
     if (!endpoint) throw new Error('Endpoint is not configured.');
     if (!model) throw new Error('Model is not selected.');
     // The provider's API format (Chat Completions, Responses or Anthropic Messages) decides the address, the key header, the body and how the answer is read: chat/provider/api-formats.mjs
-    const payloadMessages = await prepareProviderMessages(messages);
+    const invocation = textInvocationRequest({ attemptId, retryOf, model,
+      messages: await prepareProviderMessages(messages) });
     const post = stream => {
       let request;
-      try { request = buildApiRequest({ format, endpoint, model, messages: payloadMessages, token, authStyle, stream, base: baseUrl() }); }
+      try { request = buildApiRequest({ format, endpoint, model: invocation.model.id, messages: invocation.inputs.messages, token, authStyle, stream, base: baseUrl() }); }
       catch (err) { throw new Error('Invalid endpoint: ' + err.message); }
       signal?.throwIfAborted();
       markDispatched?.();

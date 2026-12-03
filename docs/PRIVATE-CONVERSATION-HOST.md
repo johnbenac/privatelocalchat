@@ -55,3 +55,24 @@ resolved documents. Images and voice stay in the browser host.
 
 Run the provider-boundary and concurrent-call checks with
 `node --test tests/private-conversation-host.test.mjs`.
+
+
+## Released inputs and selected adapter behavior
+
+- T784 portable connections draft.4 is pinned to Platform
+  `1c3222dc4f050bea8234fc9da5e6ff311655f258`. A host selects the compute
+  destination and resolves transport credentials outside the turn. The
+  loopback host accepts literal loopback for HTTP and requires query-free URLs.
+- T785 common invocation draft.6 is pinned to Platform
+  `1dae29e1390a50823d72f88540851778979f3e9e`. The shared text invoker maps
+  the PLC attempt and retry relation to the local synchronous invocation
+  envelope. The selected provider adapter takes the enclosed model and
+  messages and handles the provider's own wire format. Job mode, responder
+  reconciliation, and streaming invocation envelopes are outside the
+  private endpoint's selected request and response contract.
+- T797 repository adapters are pinned to Platform
+  `f2b3c8f1c5eb0ce001995312691625149bdf199e`. The shared turn uses the
+  host's confirmed write port before browser dispatch. The browser host
+  supplies its existing thread and vault repositories. The private host
+  runs caller-supplied turns and keeps no transcript between requests.
+  The Sonalon keeper SQLite adapter stays with its own record model.
