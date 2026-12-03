@@ -211,10 +211,13 @@ try {
   rec = await recovery(page); assert(rec.writer === false && rec.held.some((h) => h.key === CH && h.reason === 'read-only') && rec.recovered.length === 0, 'C: read-only tab holds: ' + JSON.stringify(rec));
   assert(await facade(page) === rawC, 'C: read-only tab still reads the exact characters (never empty)');
   assert(await logCount(page) === oc.n, 'C: no vault record written');
-  await text(page, /only stored unencrypted/);
-  await openSecurity(page); await page.click('.app-dialog button:has-text("Remove the unencrypted copy")'); await text(page, /Nothing was removed/);
+  await openSecurity(page);
+  await page.locator('.app-dialog').getByText(/only stored unencrypted/).waitFor();
+  await page.click('.app-dialog button:has-text("Remove the unencrypted copy")'); await text(page, /Nothing was removed/);
   assert(await raw(page) === rawC && await logCount(page) === oc.n, 'C: cleanup in a read-only tab refuses and writes nothing');
-  await holder.close(); await page.close(); const p2 = await context.newPage(); await p2.goto(ORIGIN + '/'); await unlock(p2);
+  const p2 = await context.newPage();
+  await holder.close(); await page.close();
+  await p2.goto(ORIGIN + '/'); await unlock(p2);
   rec = await recovery(p2); assert(rec.writer === true && rec.recovered.includes(CH), 'C: next start recovers: ' + JSON.stringify(rec));
   assert(await facade(p2) === rawC, 'C: exact after recovery');
   ok('C: read-only tab neither migrates nor cleans, never shows empty; recovers once the holder is gone');
