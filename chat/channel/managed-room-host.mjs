@@ -33,7 +33,8 @@ export function createManagedRoomHost(profile, { hostOrigin, authorize, fetchReq
       });
       const reply = await response.json();
       if (signal.aborted || !response.ok || reply?.ok !== true ||
-          typeof reply.participantId !== 'string' || !Number.isSafeInteger(reply.epoch)) {
+          typeof reply.participantId !== 'string' || !reply.participantId.trim() ||
+          !Number.isSafeInteger(reply.epoch) || reply.epoch < 0) {
         return { ok: false };
       }
       if (data.participantId && (reply.participantId !== data.participantId || reply.epoch !== data.expectedEpoch + 1)) {

@@ -163,7 +163,8 @@ export async function joinManagedGuest(profile, { bearer, receiverOrigin, signal
   if (ended.aborted) return quiet;
   if (!admitted.ok) return outcome(admitted, scope.encounter);
   if (typeof admitted.session !== 'string' || !admitted.session ||
-      (wireProfileId && (typeof admitted.participantId !== 'string' || !Number.isSafeInteger(admitted.epoch)))) return unavailable;
+      (wireProfileId && (typeof admitted.participantId !== 'string' || !admitted.participantId.trim() ||
+        !Number.isSafeInteger(admitted.epoch) || admitted.epoch < 0))) return unavailable;
   session = admitted.session;
 
   function stop() {
