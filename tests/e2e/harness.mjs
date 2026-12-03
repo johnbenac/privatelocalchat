@@ -22,19 +22,34 @@ export async function launch({build=true,port:basePort=18271,viewport={width:128
  const browser=profileDir?null:await browserType.launch({args:launchArgs});
  const context=profileDir?await browserType.launchPersistentContext(profileDir,{...contextOptions,args:launchArgs}):await browser.newContext(contextOptions);
  const page=profileDir?(context.pages()[0]||await context.newPage()):await context.newPage();
- const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource|WebGPU|webgpu|^Viewport argument key "interactive-widget" not recognized and ignored/i.test(m.text()))errors.push(m.text());});
- await page.addInitScript(({endpoint,storage})=>{
-  if(!sessionStorage.getItem('chatConfig'))sessionStorage.setItem('chatConfig',JSON.stringify({endpoint,token:'',model:'fake-model',theme:'light'}));
-  if(!sessionStorage.getItem('chatModels'))sessionStorage.setItem('chatModels',JSON.stringify(['fake-model']));
-  if(!localStorage.getItem('plc.inferenceMode.v1'))localStorage.setItem('plc.inferenceMode.v1','api');
-  if(!('plc.lockSplash.v1' in storage)&&!localStorage.getItem('plc.lockSplash.v1'))localStorage.setItem('plc.lockSplash.v1','off'); // the not-locked reminder is tested on its own
-  for(const [k,v] of Object.entries(storage))if(!localStorage.getItem(k))localStorage.setItem(k,v);
- },{endpoint:`http://127.0.0.1:${api.port}/v1`,storage});
- if(init)await page.addInitScript(init);
+ const errors=[];
+ const preparePage=async page=>{
+  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource|WebGPU|webgpu|^Viewport argument key "interactive-widget" not recognized and ignored/i.test(m.text()))errors.push(m.text());});
+  await page.addInitScript(({endpoint,storage})=>{
+   if(!sessionStorage.getItem('chatConfig'))sessionStorage.setItem('chatConfig',JSON.stringify({endpoint,token:'',model:'fake-model',theme:'light'}));
+   if(!sessionStorage.getItem('chatModels'))sessionStorage.setItem('chatModels',JSON.stringify(['fake-model']));
+   if(!localStorage.getItem('plc.inferenceMode.v1'))localStorage.setItem('plc.inferenceMode.v1','api');
+   if(!('plc.lockSplash.v1' in storage)&&!localStorage.getItem('plc.lockSplash.v1'))localStorage.setItem('plc.lockSplash.v1','off'); // the not-locked reminder is tested on its own
+   for(const [k,v] of Object.entries(storage))if(!localStorage.getItem(k))localStorage.setItem(k,v);
+  },{endpoint:`http://127.0.0.1:${api.port}/v1`,storage});
+  if(init)await page.addInitScript(init);
+ };
+ await preparePage(page);
+ const freshPage=async()=>{
+  const freshContext=await browser.newContext(contextOptions);
+  try {
+   const fresh=await freshContext.newPage();
+   await preparePage(fresh);
+   return fresh;
+  } catch (error) {
+   await freshContext.close();
+   throw error;
+  }
+ };
  await page.goto(`http://127.0.0.1:${port}/`);
  await page.waitForSelector('#messageInput');
  await page.waitForFunction(()=>(window.__plcBooted===true&&Boolean(window.plcShell))||window.__plcVaultLocked===true,null,{timeout:10000}).catch(()=>{}); // the page finished starting and drew its shell (fresh.e2e strips the flag, so this only waits, it does not fail)
  const close=async()=>{await (browser||context).close();web.kill();await api.close();};
- return {page,context,browser,api,errors,close,web,origin:`http://127.0.0.1:${port}`}; // web: the static server process (stopping it makes the origin truly unreachable, even for the service worker)
+ return {page,context,browser,api,errors,close,web,freshPage,origin:`http://127.0.0.1:${port}`}; // web: the static server process (stopping it makes the origin truly unreachable, even for the service worker)
 }
 export const assert=(cond,msg)=>{if(!cond)throw new Error('E2E assertion failed: '+msg);};

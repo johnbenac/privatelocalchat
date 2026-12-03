@@ -12,10 +12,21 @@ const ok=n=>console.log('PASS '+n);
 const names=listFileFixtures();
 assert(names.length>0,'there is at least one saved-file snapshot in tests/fixtures/files');
 const h=await launch({port:18531});
-const {page,errors,origin}=h;
+const {errors,origin}=h;
+let {page}=h;
 const ready=async()=>{await page.waitForSelector('#messageInput');await page.waitForFunction(()=>window.__plcBooted===true&&Boolean(window.plcShell),null,{timeout:30000});await page.waitForFunction(()=>!document.querySelector('#messageInput').disabled);};
-const blank=async dump=>{await page.goto(origin+'/version.json');if(dump)await page.evaluate(restoreInPage,dump);else await page.evaluate(async()=>{localStorage.clear();sessionStorage.clear();for(const {name} of await indexedDB.databases())await new Promise(r=>{const q=indexedDB.deleteDatabase(name);q.onsuccess=q.onerror=q.onblocked=()=>r();});localStorage.setItem('plc.lockSplash.v1','off');});};
-const open=async dump=>{await blank(dump);await page.goto(origin+'/');await ready();};
+// Each independent import starts in an empty browser context. This also drops
+// the preceding run's pending module fetches and model-list request.
+const open=async dump=>{
+  await page.context().close();
+  page=await h.freshPage();
+  if(dump){
+    await page.goto(origin+'/version.json');
+    await page.evaluate(restoreInPage,dump);
+  }
+  await page.goto(origin+'/');
+  await ready();
+};
 const probe=async()=>project(await page.evaluate(probeInPage));
 const dialogText=async()=>{await page.waitForSelector('.app-dialog',{timeout:15000});return page.locator('.app-dialog').innerText();};
 const closeDialog=async()=>{await page.keyboard.press('Escape');await page.waitForSelector('.app-dialog',{state:'detached',timeout:5000}).catch(()=>{});};
