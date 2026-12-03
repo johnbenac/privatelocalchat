@@ -35,9 +35,9 @@ test('verified ID, explicit lore gates, budget and authored provenance', async (
   assert.equal(result.entries[0].authored.standing, 'authored');
   assert.deepEqual(result.entries[0].audience, [receiver.id, personId(thread.id)]);
   assert.equal(result.current(), true);
+  assert.deepEqual((await lookup(thread, twin, {}, 'begin')).entries.map(item => item.text), ['Other design']);
   valid = false;
   assert.equal(result.current(), false);
-  assert.deepEqual((await lookup(thread, twin, {}, 'begin')).entries.map(item => item.text), ['Other design']);
   const wrong = createCharacterContext({ open: async () => saved(twin.individualId) });
   assert.deepEqual((await wrong(thread, receiver, {})).entries, []);
   assert.deepEqual((await lookup({ ...thread, temporary: true }, receiver, {})).entries, []);
@@ -88,7 +88,8 @@ test('twenty four-reader races fence mutations without retargeting any in-flight
     const results = await Promise.all(pending);
     for (let index = 0; index < results.length; index++) {
       assert.equal(results[index].current(), false);
-      assert.ok(results[index].entries.every(entry => entry.individualId === callers[index].individualId));
+      assert.equal(results[index].stale, true);
+      assert.deepEqual(results[index].entries, []);
     }
   }
 });
@@ -105,4 +106,14 @@ test('authored context that becomes stale while gathering other inputs never rea
   assert.equal(result.error.code, 'context-changed');
   assert.deepEqual(result.items, []);
   assert.equal(staged, false);
+});
+
+
+test('invisible audience handles cannot authorize lore even with an exact stored mapping', async () => {
+  const invisible = '\u200b\u0001 ';
+  const source = { ...subject, aspects: [{ id: 'lore', definition: 'authored:lore-v1',
+    scope: { kind: 'subject' }, value: { entries: [{ id: 'hidden', text: 'withheld', audience: [invisible] }] } }] };
+  const lookup = createCharacterContext({ open: async id => ({ ...saved(id, source), current: () => true }) });
+  const result = await lookup(thread, receiver, { handleMap: { [invisible]: receiver.id } });
+  assert.deepEqual(result.entries.map(entry => entry.text), [subject.summary]);
 });

@@ -1,5 +1,6 @@
 // Project the one locally admitted design bound to this receiver.
 import { personId, tupleDigest } from '../encounters/records.mjs';
+import { handleState } from './attribution.mjs';
 
 const empty = { entries: [], current: () => true };
 
@@ -36,7 +37,8 @@ export function createCharacterContext({ open }) {
       for (const item of [...(aspect.value.entries ?? [])].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0))) {
         if (item.contexts?.length || (item.eligibleInputs?.length && !item.eligibleInputs.includes(inputId))) continue;
         const everyone = item.audience.includes('public');
-        if (!everyone && !item.audience.some(handle => Object.hasOwn(policy.handleMap ?? {}, handle) && policy.handleMap[handle] === receiver)) continue;
+        if (!everyone && !item.audience.some(handle => handleState(handle) === 'named'
+          && Object.hasOwn(policy.handleMap ?? {}, handle) && policy.handleMap[handle] === receiver)) continue;
         if (item.text.length > remaining) continue;
         remaining -= item.text.length;
         add('lore', aspect.id, item.id, item.text, everyone ? audience : [receiver], item.audience);
