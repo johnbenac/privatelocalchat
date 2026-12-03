@@ -15,7 +15,7 @@ import { createCharacterStore, createTemporaryCharacterStore } from './character
 import { checkPackageFileSize, readCharacterFragment, CHARACTER_FRAGMENT_KEY } from './character-package.mjs';
 import { reviewIntake } from './intake-port.mjs'; // the one door a package enters by (file, link, store; catalogue and peer later)
 import { externalResourcesOf, checkResourceFiles, matchResourceFiles } from './character-resources.mjs';
-import { describeCapabilities, describeOmissions, describeResource, describeSourceClaims, BACKUP_LIMIT, KEEP_PRIVATE } from './character-describe.mjs';
+import { describeCapabilities, describeOmissions, describeResource, describeReviewDetails, describeSourceClaims, BACKUP_LIMIT, KEEP_PRIVATE } from './character-describe.mjs';
 import { PRESET_FRAGMENT_KEY } from '../assistant/preset-candidate.mjs';
 
 // The one browser storage key rich characters use: owned here, classified in chat/vault/key-classes.mjs and the storage inventory, format 1.
@@ -95,7 +95,7 @@ export function createCharactersUi(host) {
   const section = (title) => el('h3', 'char-heading', title);
   const note = (text, cls = 'muted') => el('p', cls, text);
 
-  function previewNode(record, resource, bytes) {
+  function previewNode(record, resource, bytes, alt) {
     const wrap = el('div', 'char-resource-preview'); wrap.dataset.hash = resource.sha256;
     const p = resource.preview || { kind: 'unavailable' };
     if (!bytes) { wrap.append(note('No bytes are held for this file, so nothing can be shown.')); return wrap; }
@@ -105,10 +105,10 @@ export function createCharactersUi(host) {
     } else if (p.kind === 'refused-text') wrap.append(note('This text is not shown (' + (p.reason === 'not-utf-8' ? 'it is not readable text' : 'it holds characters that are unsafe to show') + '). It is kept as received.'));
     else if (p.kind === 'image' && resource.mediaType === 'image/png' && p.signatureMatches) {
       const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' })); record?.urls.push(url);
-      const img = el('img', 'char-image-preview'); img.src = url; img.alt = 'Picture ' + resource.id; img.style.maxWidth = '14rem'; img.style.imageRendering = 'pixelated'; wrap.append(img);
+      const img = el('img', 'char-image-preview'); img.src = url; img.alt = alt || 'Picture ' + resource.id; img.style.maxWidth = '14rem'; img.style.imageRendering = 'pixelated'; wrap.append(img);
     } else if (p.kind === 'audio' && resource.mediaType === 'audio/wav' && p.signatureMatches) {
       const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })); record?.urls.push(url);
-      const audio = el('audio', 'char-audio-preview'); audio.controls = true; audio.preload = 'none'; audio.autoplay = false; audio.src = url; audio.setAttribute('aria-label', 'Sound ' + resource.id); wrap.append(audio);
+      const audio = el('audio', 'char-audio-preview'); audio.controls = true; audio.preload = 'none'; audio.autoplay = false; audio.src = url; audio.setAttribute('aria-label', alt || 'Sound ' + resource.id); wrap.append(audio);
       wrap.append(note('Plays only when you press play. This is the original file, not a claim about voice quality.'));
     } else wrap.append(note(p.kind === 'image' || p.kind === 'audio' ? 'This file is not a valid ' + (p.kind === 'image' ? 'picture' : 'sound') + ' of its declared kind, so it is not shown. It is kept as received.' : 'No preview for this kind of file. It is kept as received.'));
     return wrap;
@@ -116,13 +116,20 @@ export function createCharactersUi(host) {
   function resourceList(record, candidate, admittedAudio = false) {
     const box = el('div', 'char-resources');
     if (!candidate.resources.length) { box.append(note('No separate files come with this character.')); return box; }
+    const declared = (candidate.structured?.media || []).flatMap((aspect) => aspect.value.resources);
     for (const r of candidate.resources) {
       const d = describeResource(r);
       const row = el('div', 'char-resource'); row.dataset.resource = r.id;
       row.append(el('p', 'char-resource-line', d.line));
+      const descriptions = declared.filter((description) => description.asset === r.id);
+      for (const { purpose, alt, author, license } of descriptions) {
+        const fields = [['Purpose', purpose], ['Description', alt], ['Author', author], ['Licence', license]]
+          .filter(([, value]) => value).map(([label, value]) => label + ': ' + value);
+        if (fields.length) row.append(note('As supplied: ' + fields.join(' · '), 'char-resource-source'));
+      }
       const hash = el('p', 'muted char-hash', 'SHA-256 ' + r.sha256.slice(7)); hash.title = r.sha256; row.append(hash);
       if (!admittedAudio || !r.mediaType.startsWith('audio/')) {
-        row.append(previewNode(record, r, candidate.resourceBytes(r.sha256)));
+        row.append(previewNode(record, r, candidate.resourceBytes(r.sha256), descriptions.find(({ alt }) => alt)?.alt));
       }
       box.append(row);
     }
@@ -259,6 +266,14 @@ export function createCharactersUi(host) {
     const text = el('textarea'); text.id = 'charReviewText'; text.readOnly = true; text.rows = 8; text.value = candidate.preview.instructions;
     root.append(nameLabel, nameInput, textLabel, text);
     root.append(section('What it comes with'), capabilityList(candidate.capabilities));
+    for (const [label, id, rows] of describeReviewDetails(candidate.structured)) {
+      const details = el('details', 'char-structure');
+      details.append(el('summary', null, label + ' as supplied'));
+      const list = el('ul');
+      for (const row of rows) list.append(el('li', null, row));
+      details.append(note(id), list);
+      root.append(details);
+    }
     const omitted = omissionList(candidate.omissions); if (omitted) root.append(omitted);
     root.append(section('Files'));
     const record = { urls: [] }; // swapped for the tracked record below
@@ -273,7 +288,7 @@ export function createCharactersUi(host) {
     const upd = el('input'); upd.type = 'radio'; upd.name = 'charPurpose'; upd.id = updateId; upd.value = 'update'; upd.checked = Boolean(target);
     const updLabel = el('label', null, ' Update a character I already saved'); updLabel.htmlFor = updateId; updLabel.prepend(upd);
     const pick = el('select'); pick.id = 'charUpdateTarget'; pick.setAttribute('aria-label', 'Saved character to update');
-    fieldset.append(freshLabel, document.createElement('br'), updLabel, document.createElement('br'), pick);
+    fieldset.append(freshLabel, updLabel, pick);
     fieldset.append(note('A new character gets its own local reference, even if you saved the same package before or one has the same name. An update keeps the reference of the character you pick and replaces what it holds; nothing in the package picks it for you.'));
     root.append(fieldset);
     const status = el('p', 'char-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');

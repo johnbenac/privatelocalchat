@@ -112,6 +112,27 @@ const CAPABILITIES = [
 ];
 const DESIGN_DEFINITION = 'authored:identity-v1';
 
+function receivingRefusal(error, document) {
+  const aspects = document.subjects.flatMap((subject) => subject.aspects || []);
+  if (error.code === 'required-aspect') {
+    const aspect = aspects.find((part) => part.id === error.path);
+    const part = {
+      'authored:lore-v1': 'background and lore',
+      'authored:guidance-v1': 'writing guidance',
+      'authored:prepared-v1': 'prepared interaction',
+      'authored:presentation-v1': 'appearance and presentation',
+    }[aspect?.definition] || 'authored part';
+    return 'This package requires the ' + part + ' “' + error.path + '”, which this version cannot use.';
+  }
+  if (error.code === 'missing-resource') {
+    const purpose = aspects.filter((part) => part.definition === 'authored:media-v1')
+      .flatMap((part) => part.value.resources)
+      .find((resource) => resource.asset === error.path && resource.required)?.purpose;
+    return 'The required file “' + error.path + '”' + (purpose ? ' (' + purpose + ')' : '') + ' is unavailable.';
+  }
+  return 'This package needs something this version cannot provide (' + String(error.message || error.code) + ').';
+}
+
 function previewOf(asset, bytes) {
   if (!bytes) return { kind: 'unavailable' };
   const type = String(asset.mediaType || '');
@@ -303,7 +324,8 @@ async function review(text, { purpose = 'fresh', subjectId, targetIndividualId, 
   try { received = await receivingFixture(text, { target: 'plc', subjectId: subject.id, purpose: 'fresh-design', route: 'file', ...adapters }); } catch (error) { return reviewFailure(error); }
   if (received.errors.length || !received.value) {
     const first = received.errors[0];
-    return refuse(String(first?.code || 'unsupported'), 'This package needs something this version cannot provide' + (first ? ' (' + String(first.message || first.code) + ')' : '') + '. Nothing was added.', received.errors.map((e) => ({ code: e.code, path: e.path, message: e.message })));
+    const message = first ? receivingRefusal(first, opened.document) : 'This package needs something this version cannot provide.';
+    return refuse(String(first?.code || 'unsupported'), message + ' Nothing was added.', received.errors.map((e) => ({ code: e.code, path: e.path, message: e.message })));
   }
   // The plain projection must also pass the same text rules as any instructions this app keeps.
   const plain = parsePresetCandidate(JSON.stringify({ name: received.value.name, prompt: received.value.prompt }));

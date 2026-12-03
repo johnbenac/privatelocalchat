@@ -66,6 +66,12 @@ test('local admission and the review words: a blank handle is shown as unnamed a
   assert.equal(claim.verified, false); assert.equal(claim.authority, 'none');
   const nrow = describeSourceClaims(named).find(([k]) => k === 'Report report:rehearsal');
   assert.ok(nrow[1].includes('individual “ ind:handle ”') && nrow[1].includes('“ part:guest ”') && !nrow[1].includes('not usable'), nrow[1]);
+  assert.ok(nrow[1].includes('Source: “' + claim.source + '”'), nrow[1]);
+  assert.ok(nrow[1].includes('Standing: synthetic-report'), nrow[1]);
+  const [, summary] = describeSourceClaims({
+    unverifiedSourceClaims: [{ entry: 'report:summary', standing: 'derived' }],
+  })[0];
+  assert.match(summary, /Standing: derived.*as supplied, not verified/);
   assert.equal(named.individual.individualId, null, 'a handle never becomes a local identity');
   assert.ok(!JSON.stringify(named.individual).includes('ind:handle'));
   assert.equal(reportAttribution(claim).usable, true); assert.equal(reportAttribution(claim).authenticated, false);

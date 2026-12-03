@@ -61,12 +61,37 @@ export function describeSourceClaims(candidateLike) {
   // Reported attribution: the handles exactly as supplied (never trimmed or rewritten); a blank one is shown as unnamed. None of it is verified (chat/context/attribution.mjs).
   for (const c of candidateLike.unverifiedSourceClaims || []) {
     const a = reportAttribution(c);
-    const parts = ATTRIBUTION_FIELDS.filter((f) => a.fields[f].state !== 'absent').map((f) => f + ' ' + (a.fields[f].state === 'named' ? '“' + a.fields[f].value + '”' : '(unnamed)'));
+    const parts = ATTRIBUTION_FIELDS.filter((f) => a.fields[f].state !== 'absent').map((f) => (f === 'source' ? 'Source: ' : f + ' ') + (a.fields[f].state === 'named' ? '“' + a.fields[f].value + '”' : '(unnamed)'));
+    if (c.standing) parts.push('Standing: ' + c.standing);
     if (!parts.length && !a.audience.total) continue;
     if (a.audience.total) parts.push('for ' + (a.audience.named.length ? a.audience.named.map((h) => '“' + h + '”').join(', ') : 'nobody named') + (a.audience.blank ? ' and ' + a.audience.blank + ' unnamed' : ''));
     rows.push(['Report ' + c.entry, parts.join(' · ') + (a.usable ? '' : ' · not usable as a scoped report') + ' · as supplied, not verified']);
   }
   return rows;
+}
+
+/** Declared review details only. Internal notes and instructions stay out of this summary. */
+export function describeReviewDetails(structured) {
+  const groups = [];
+  for (const { id, value } of structured.lore || []) {
+    const rows = Number.isInteger(value.budgetChars) ? ['Declared budget: ' + value.budgetChars + ' characters'] : [];
+    for (const entry of value.entries) {
+      const eligibility = [
+        entry.eligibleInputs?.length ? 'inputs ' + entry.eligibleInputs.join(', ') : '',
+        entry.contexts?.length ? 'contexts ' + entry.contexts.join(', ') : '',
+      ].filter(Boolean).join(' · ');
+      const priority = Number.isInteger(entry.priority) ? ' · Priority: ' + entry.priority : '';
+      rows.push(entry.id + priority + ' · Declared eligibility: ' + (eligibility || 'no input or context specified'));
+    }
+    groups.push(['Background and lore', id, rows]);
+  }
+  for (const { id, value } of structured.guidance || []) {
+    if (value.adapter) groups.push(['Writing guidance', id, ['Declared adapter: ' + value.adapter]]);
+  }
+  for (const { id, value } of structured.prepared || []) {
+    groups.push(['Prepared interactions', id, ['Initial state: ' + value.initial, 'Declared states: ' + value.states.map((state) => state.id).join(', ')]]);
+  }
+  return groups;
 }
 
 /** What to tell a person about keeping the original files. Shown wherever saved characters are offered. */

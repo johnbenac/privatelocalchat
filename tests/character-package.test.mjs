@@ -188,12 +188,18 @@ test('unknown or incompatible declared versions refuse', async () => {
 });
 
 test('required unsupported semantics refuse atomically; optional ones are named omissions', async () => {
-  for (const id of ['aspect:neri-prepared', 'aspect:neri-lore', 'aspect:neri-presentation']) {
+  for (const [id, label] of [
+    ['aspect:neri-prepared', 'prepared interaction'],
+    ['aspect:neri-lore', 'background and lore'],
+    ['aspect:neri-guidance', 'writing guidance'],
+    ['aspect:neri-presentation', 'appearance and presentation'],
+  ]) {
     const b = parsed('neri');
     aspect(b, id).required = true;
     const r = await review(reroot(b));
     assert.equal(r.ok, false, id);
     assert.equal(r.code, 'required-aspect', id);
+    assert.ok(r.message.includes('requires the ' + label + ' “' + id + '”'), r.message);
     assert.equal(r.candidate, undefined, 'no partial candidate');
   }
   const p = parsed('neri');
@@ -211,6 +217,7 @@ test('missing resources: required bytes refuse, optional bytes are a named omiss
   const required = await review(reroot(strip('neri', 0)));
   assert.equal(required.ok, false);
   assert.equal(required.code, 'missing-resource');
+  assert.match(required.message, /required file “asset:chart” \(illustration\) is unavailable/);
   const optional = await review(reroot(strip('bex', 0)));
   assert.equal(optional.ok, true);
   assert.equal(optional.candidate.resources[0].status, 'missing');
