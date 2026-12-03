@@ -5,8 +5,8 @@
 //
 //   node scripts/mind-real-host-check.mjs --sonalon <checkout> [--sonalon-commit <sha>] [--case baseline|F03|F08] [--carrier <dir>] [--report <file>]
 //
-// WHAT IT IS: a CHECKED SOURCE of Sonalon (a checkout of its repository at the commit the report names), a scripted provider (no model, no network), the carrier of the platform
-// repository loaded by path. The report identifies the checked source and fixture by commit and hash. The published T440 adapter and cross-device paths need separate qualification.
+// For an installed release, pass its --release-archive and --release-manifest, plus the published --release-sha256 and --release-manifest-sha256.
+// Both modes use the scripted provider and loopback. The report records the exact installation or checked source, carrier and fixture hashes.
 // Exit 0 only when every check in the selected scenario passed.
 // The checkout needs its own node_modules at contracts/fabric (ajv) and the carrier needs `ws` next to it (SONALON_CARRIER_DIR, default as Sonalon's carrier-load.mjs).
 import { spawn, execFileSync } from 'node:child_process';
@@ -19,12 +19,16 @@ import { createInterface } from 'node:readline';
 import { randomUUID, createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launch } from '../tests/e2e/harness.mjs';
+import { newProfileDir } from '../tests/e2e/profile-root.mjs';
 
 const arg = (name, fallback = null) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : fallback; };
 const checkout = arg('sonalon');
 if (!checkout) throw new Error('Pass --sonalon <checkout> for the exact Sonalon source to check');
 const repo = path.resolve(checkout);
-const carrierDir = path.resolve(arg('carrier', process.env.SONALON_CARRIER_DIR || '/cosmoshot/platform/contracts/carrier/0.1.0-draft.1'));
+const manifestPath = arg('release-manifest');
+const carrierDir = path.resolve(arg('carrier', manifestPath
+  ? path.join(repo, 'contracts/carrier/0.1.0-draft.1')
+  : process.env.SONALON_CARRIER_DIR || '/cosmoshot/platform/contracts/carrier/0.1.0-draft.1'));
 const reportPath = arg('report', null);
 const OFFSET = Number(process.env.E2E_PORT_OFFSET || 0);   // the browser harness moves its server by this
 const PORT = 18462 + OFFSET, CARRIER_PORT = 18463 + OFFSET, MSG_PORT = 18464 + OFFSET;
@@ -33,11 +37,39 @@ const scenario = arg('case', 'baseline');
 const contractFiles = { F03: 'F03-uncertain-then-resolved.json', F08: 'F08-reply.json' };
 if (scenario !== 'baseline' && !Object.hasOwn(contractFiles, scenario)) throw new Error('Unknown scenario: ' + scenario);
 const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, ...a], { encoding: 'utf8' }).trim();
-const sonalonCommit = git(repo, 'rev-parse', 'HEAD');
-const expectedCommit = arg('sonalon-commit');
-if (expectedCommit && sonalonCommit !== expectedCommit) throw new Error('Sonalon checkout is at ' + sonalonCommit + ', expected ' + expectedCommit);
-if (git(repo, 'status', '--porcelain', '--untracked-files=no')) throw new Error('Sonalon checkout has modified tracked files');
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+let release;
+if (manifestPath) {
+  const archive = arg('release-archive');
+  const expected = arg('release-sha256');
+  const manifestPin = arg('release-manifest-sha256');
+  if (!manifestPin || sha(manifestPath) !== manifestPin) throw new Error('Pin the exact published manifest with --release-manifest-sha256');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  if (!archive || !expected || sha(archive) !== expected || manifest.archive_sha256 !== expected) {
+    throw new Error('Release archive must match the pinned --release-sha256');
+  }
+  const listed = new Set();
+  for (const file of manifest.files) {
+    if (!file.path || path.isAbsolute(file.path) || file.path.split('/').includes('..') || listed.has(file.path)) {
+      throw new Error('Invalid manifest filename');
+    }
+    const bytes = readFileSync(path.join(repo, file.path));
+    if (bytes.length !== file.bytes || createHash('sha256').update(bytes).digest('hex') !== file.sha256) {
+      throw new Error('Installed file differs from its release manifest: ' + file.path);
+    }
+    listed.add(file.path);
+  }
+  if (!listed.has('SOURCE.json') || carrierDir !== path.join(repo, 'contracts/carrier/0.1.0-draft.1')) {
+    throw new Error('Use the installed release source and bundled carrier');
+  }
+  const source = JSON.parse(readFileSync(path.join(repo, 'SOURCE.json'), 'utf8'));
+  release = { package: source.package, version: source.version, sourceCommit: source.source.commit,
+    archiveSha256: expected, manifestSha256: sha(manifestPath), carrierRevision: source.carrier.platformRevision };
+}
+const sonalonCommit = release?.sourceCommit ?? git(repo, 'rev-parse', 'HEAD');
+const expectedCommit = arg('sonalon-commit');
+if (expectedCommit && sonalonCommit !== expectedCommit) throw new Error('Sonalon source is at ' + sonalonCommit + ', expected ' + expectedCommit);
+if (!release && git(repo, 'status', '--porcelain', '--untracked-files=no')) throw new Error('Sonalon checkout has modified tracked files');
 const contractPath = scenario === 'baseline' ? null : path.join(repo, 'docs/contracts/message-handoff/fixtures', contractFiles[scenario]);
 const contract = contractPath ? JSON.parse(readFileSync(contractPath, 'utf8')) : null;
 const messages = contract?.steps.filter((step) => step.message?.kind === 'message').map((step) => step.message) ?? [];
@@ -47,7 +79,7 @@ const fixture = contract ? {
   draft: contract.steps.find((step) => step.host?.kind === 'composing')?.host.text,
 } : { resident: 'individual:room-1-resident', encounter: 'enc:plc:real-1', admitted: ['p:plc:tester-1'], limit: 2000 };
 const runConfigSource = path.join(repo, 'tests/support/host-node-run-config.mjs');
-const dir = mkdtempSync(path.join(tmpdir(), 'mind-real-host-'));
+const dir = mkdtempSync(path.join(process.env.PLC_REAL_HOST_SCRATCH || tmpdir(), 'mind-real-host-'));
 const cfgPath = path.join(dir, 'run-config.mjs');
 // Keep the restart check on one endpoint port while using Sonalon's checked-in fixture configuration.
 writeFileSync(cfgPath, `import config from ${JSON.stringify(pathToFileURL(runConfigSource).href)};
@@ -65,7 +97,7 @@ const check = (name, cond, detail = '') => (cond ? pass(name, detail) : fail(nam
 
 const children = new Set();
 function launchChild(file, args, env) {
-  const child = spawn(process.execPath, [path.join(repo, file), ...args], { cwd: repo, env: { PATH: '/usr/bin:/bin', HOME: dir, TMPDIR: dir, DIR: dir, ...(carrierDir ? { SONALON_CARRIER_DIR: carrierDir } : {}), ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.env.SONALON_NODE || process.execPath, [path.join(repo, file), ...args], { cwd: repo, env: { PATH: '/usr/bin:/bin', HOME: dir, TMPDIR: dir, DIR: dir, ...(carrierDir ? { SONALON_CARRIER_DIR: carrierDir } : {}), ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   const lines = [], errs = []; children.add(child);
   child.on('exit', () => children.delete(child));
   child.stderr.on('data', (d) => errs.push(String(d)));
@@ -85,7 +117,10 @@ async function startBody(ready) {
 const stop = async (c, signal = 'SIGKILL') => { if (c.child.exitCode === null) { c.child.kill(signal); await new Promise((r) => c.child.once('exit', r)); } };
 
 const header = {
-  what: 'the PLC conversation screen against the pinned Sonalon source (real host and body processes, scripted provider and loopback HTTP). Published T440 adapter, real-model and cross-device qualification are separate',
+  what: release
+    ? 'PLC conversation screen against the installed Sonalon own-host release, scripted provider and loopback HTTP'
+    : 'PLC conversation screen against checked Sonalon source, scripted provider and loopback HTTP',
+  ...(release ? { release } : {}),
   plc: { commit: git(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'rev-parse', 'HEAD'),
     runnerSha256: sha(fileURLToPath(import.meta.url)),
   },
@@ -189,7 +224,10 @@ async function checkBaseline(page, posts) {
   const newStages = await page.locator('#mindLog .mind-msg.person').last().locator('.mind-meter i[data-on="1"]').count();
   check('reconnect: a new message is accepted and delivered by the restarted host', newStages >= 2, newStages + ' stages');
 
-  // ---- not admitted: the participant the host does not know -----------------------------------------------------------------------------------------------------------------------------
+  await checkRefusal(page);
+}
+
+async function checkRefusal(page) {
   await page.click('#mindConnection');
   await page.waitForSelector('#mind-setup-participant', { timeout: 15000 });
   await page.fill('#mind-setup-participant', 'p:plc:stranger');
@@ -198,6 +236,7 @@ async function checkBaseline(page, posts) {
   await page.fill('#mindInput', 'Let me in'); await page.click('#mindSend');
   await page.waitForFunction(() => /does not know this participant id/.test([...document.querySelectorAll('#mindStatus .mind-live-text')].map((n) => n.textContent).join('')), null, { timeout: 40000 }).catch(() => {});
   const refusedStatus = await statusText(page);
+  check('refusal is announced as an alert', /does not know this participant id/.test(await page.locator('#mindStatusAssertive[role=alert]').innerText()));
   check('not admitted: the host refuses an unknown participant and the screen says so', /does not know this participant id/.test(refusedStatus), refusedStatus.slice(0, 140));
   check('not admitted: composer off, the message marked refused, nothing said in her place', await page.locator('#mindInput').isDisabled() && await page.locator('#mindLog .mind-msg.person[data-marker="refused"]').count() >= 1);
 }
@@ -261,7 +300,13 @@ async function checkUncertain(page) {
         outcome?.known === recorded && (recorded
           ? ['accepted', 'delivered'].every((state) => outcome.states.includes(state))
           : outcome.states.length === 0), hiddenId);
-      if (!recorded) await row.getByRole('button', { name: 'Send again' }).click();
+      const resend = row.getByRole('button', { name: 'Send again' });
+      if (!recorded) {
+        check('F03: confirmed absence gives an accessible explicit resend', await resend.isVisible());
+        await resend.click();
+      } else {
+        check('F03: a known original has no resend action', await resend.count() === 0);
+      }
       await row.locator('.mind-meter i[data-on="1"]').nth(1).waitFor({ state: 'attached' });
       check('F03: ' + (recorded ? 'one accepted send and one local record' : 'resend uses the unchanged frame and creates one local record'),
         attempts.length === (recorded ? 1 : 2) && (recorded || JSON.stringify(attempts[0]) === JSON.stringify(attempts[1])) &&
@@ -289,6 +334,10 @@ async function checkInterruption(page) {
     await row.count() === 1 && await row.getAttribute('data-marker') === 'interrupted' &&
     await row.locator('.mind-text').innerText() === interrupted.delivered &&
     /was interrupted/.test(await row.locator('.mind-marker').innerText()), interrupted.delivered);
+  const announced = page.locator('#mindAnnounce[role=status][aria-live=polite]');
+  await announced.filter({ hasText: /replied, and was interrupted/ }).waitFor({ state: 'attached' });
+  check('F08: the interrupted reply uses the polite status announcer',
+    /replied, and was interrupted/.test(await announced.innerText()));
   const matching = (await threadMind(page)).messages.filter((message) => message.role === 'assistant' && message.content === interrupted.delivered);
   check('F08: the interrupted ending and a single occurrence were stored',
     matching.length === 1 && matching[0].mind?.status === 'interrupted' && Boolean(matching[0].mind?.occ));
@@ -307,7 +356,7 @@ try {
   note('host ready: ' + new URL(endpointUrl).origin + new URL(endpointUrl).pathname);
   body = await startBody(host.ready);
   await host.h.wait('started');
-  t = await launch({ port: PORT - OFFSET });
+  t = await launch({ port: PORT - OFFSET, profileDir: newProfileDir('mind-real-host-' + scenario) });
   const { page } = t;
   const posts = [];
   page.on('request', (r) => { if (r.url() === endpointUrl && r.method() === 'POST') posts.push(r.postData() || ''); });
@@ -327,7 +376,10 @@ try {
   await waitStatus(page, /^Connected to /);
   check('available: connected, composer on', !(await page.locator('#mindInput').isDisabled()), await statusText(page));
 
-  if (scenario === 'F03') await checkUncertain(page);
+  if (scenario === 'F03') {
+    await checkUncertain(page);
+    await checkRefusal(page);
+  }
   else if (scenario === 'F08') await checkInterruption(page);
   else await checkBaseline(page, posts);
   // Headless WebKit logs an error when it ignores this viewport hint.

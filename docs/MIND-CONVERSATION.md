@@ -11,7 +11,7 @@ through the message handoff contract, over HTTP on the same computer or through 
 * **Storage** (T966): both sides are ordinary messages of the chat; hers carry `mind.occ` (source + id) and a message id made from it, so a reload, a repeated poll or a second tab writes a word once. Deleting the chat
   deletes her words (the vault compacts as for any chat). `plc.mind.v1` holds bookkeeping only (ids, receipts, cursor): no words. **Records (T1649)**: the encounter ledger observes these chats with the shapes it already has (no new key, no new record kind): she is ONE agent participant per resident-and-encounter the person configured (`standing: asserted`, `individualId` = the resident id: opaque, never proof; pointing the chat at another resident or encounter makes a NEW participant, so her new words are never attributed to the old one), her words are EXTERNAL expressions under HER OWN occurrence (`mind.occ`, so a replay, a reconnect or a second tab is the same event), her own word for how an utterance ended is kept as given (`sourceOutcome`; an interrupted utterance, and one she could not finish, are `interrupted`), the person's party label and her resident id are mapped as holders of the two participants, and the handoff's encounter id IS her participant's provenance note, exactly (the chat also keeps it as `thread.mind.encounter`); the full rules are in docs/ENCOUNTERS.md. The ledger claims nothing about delivery: that is the receipts' business. Deleting the chat deletes the records with it; a temporary conversation records nothing; with the vault on they are typed encrypted records; a ledger that cannot be used leaves the conversation saving without attribution (docs/ENCOUNTERS.md). The mind still receives only what the person sends: recording changes nothing on the wire.
 * **Tests**: `tests/mind-model.test.mjs`, `tests/mind-store.test.mjs`, `tests/channel-*.test.mjs`, `node scripts/e2e.mjs mind-conversation`, and the optional `scripts/mind-host-check.mjs` (a real host).
-  `scripts/mind-real-host-check.mjs` (optional, not in `npm test`, T443) drives the screen against a REAL Sonalon host and body (a checked source, a scripted provider, loopback, no network): available, five receipts and her one word, a replayed message id, the same id with other words, the body gone, the host gone, the host started again on the same address and store, and a participant the host does not admit; its JSON report names the PLC commit and the Sonalon commit and hashes and says it is a checked source, not the published adapter.
+  `scripts/mind-real-host-check.mjs` (optional, not in `npm test`, T443) drives the screen against a REAL Sonalon host and body (a checked source, a scripted provider, loopback, no network): available, five receipts and her one word, a replayed message id, the same id with other words, the body gone, the host gone, the host started again on the same address and store, and a participant the host does not admit; its JSON report names the PLC commit, the Sonalon input and the hashes. The runner also accepts an independently pinned installed release for T1650.
 
 * **Wording of the status**: a configured name reads "Connected to Ada on this computer."; the neutral default "a mind on this computer" reads "Connected to a mind on this computer."
 * **Setup**: Check sits directly above its answer in the scrolling part of the dialog (assertive for a failure, scrolled into view). On a plain http page on this computer the address is prefilled, and `/host.json` names her.
@@ -49,5 +49,24 @@ the sub-line is "Reached through a relay.", the status "Connected to Ada through
   fixture F08 (delivered "The river is wide and"). The paired check in `scripts/mind-real-host-check.mjs` runs F08 with the same scripted speech reports through the pinned Sonalon host and body
   processes, then checks the delivered words, interruption mark and stored occurrence in PLC through a reload. The F03 run lets the real host accept and deliver a message, drops that response and
   automatic status answers at the browser transport, then uses the visible **Check status** action to recover the original ID without resending. It also drops a second message before the host sees it, checks that the original ID is unknown to
-  the host, and verifies that **Send again** repeats the unchanged message. The JSON report records the checked source commits, runner and fixture hashes. Published T440 adapter qualification
-  is a separate check.
+  the host, and verifies that **Send again** repeats the unchanged message. The JSON report records the source, runner and fixture hashes.
+
+For an installed T440 release, unpack the pinned archive, install its dependencies
+as directed in `docs/handoffs/t440/OWN-HOST.md` within the package, and run each
+case separately. Set `PLC_E2E_PROFILE_ROOT` to a dedicated browser profile
+directory, and set `PLC_REAL_HOST_SCRATCH` to an existing scratch directory.
+Set `SONALON_NODE` when the released host and PLC use different Node versions.
+
+```sh
+node scripts/mind-real-host-check.mjs \
+  --sonalon "$release_dir" --sonalon-commit "$source_commit" \
+  --release-archive "$archive" --release-sha256 "$archive_sha256" \
+  --release-manifest "$manifest" --release-manifest-sha256 "$manifest_sha256" \
+  --case F03 --report "$report_dir/F03.json"
+```
+
+Repeat with `--case F08` and its own report. The runner checks the archive,
+manifest and installed files, and uses the bundled carrier. F03 also confirms
+the accessible refusal and resend controls. F08 checks the interruption's
+polite announcement and reload persistence. The installed processes run a
+scripted provider. Actual addressed resident evidence belongs to T443.
