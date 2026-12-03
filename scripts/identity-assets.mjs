@@ -56,6 +56,10 @@ export async function buildIdentityAssets(releaseDir, releaseUrl) {
     await writeFile(dest, content);
   }
 
+  return '<script type="importmap">' + identityImportMap(releaseUrl) + '</script>';
+}
+
+export function identityImportMap(releaseUrl = '') {
   const scope = releaseUrl + '/' + verifierDir + '/';
   const nobleUrl = releaseUrl + '/' + publicNobleDir + '/';
   // Pages excludes node_modules paths from uploads. Map the original relative
@@ -64,5 +68,5 @@ export async function buildIdentityAssets(releaseDir, releaseUrl) {
     '@noble/': nobleUrl,
     [releaseUrl + '/' + nobleDir + '/']: nobleUrl
   } } };
-  return '<script type="importmap">' + JSON.stringify(mappings).replace(/</g, '\\u003c') + '</script>';
+  return JSON.stringify(mappings).replace(/</g, '\\u003c');
 }

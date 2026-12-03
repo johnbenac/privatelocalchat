@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import {
   createManagedHostRecognition, managedHostClient, managedHostOrigin, managedHostReturn,
@@ -113,6 +114,18 @@ test('operator HTML contains only public pins and a same-origin adapter', () => 
   assert.ok(html.includes(adapterPath));
   assert.ok(html.includes('connect-src ' + selected.issuer + ' ' + bridgeOrigin));
   assert.ok(!html.includes('forbidden-private-value'));
+  const map = /<script type="importmap">(.*?)<\/script>/s.exec(html)[1];
+  const module = /<script type="module">(.*?)<\/script>/s.exec(html)[1];
+  assert.ok(html.indexOf(map) < html.indexOf(module));
+  const scope = '/vendor/identity/issuer-verifier/';
+  const noble = scope + 'profile/vendor/noble/';
+  assert.deepEqual(JSON.parse(map).scopes[scope], {
+    '@noble/': noble, [scope + 'profile/vendor/node_modules/@noble/']: noble,
+  });
+  for (const script of [map, module]) {
+    const hash = createHash('sha256').update(script).digest('base64');
+    assert.ok(html.includes("'sha256-" + hash + "'"));
+  }
   assert.throws(() => render({ adapterPath: '//example.test/host.mjs' }));
   assert.throws(() => render({ bridgeOrigin: managedHostOrigin + '/path' }));
 });

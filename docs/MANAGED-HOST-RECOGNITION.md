@@ -10,7 +10,10 @@ Serve it on the selected receiver on a dedicated operator path and at `/connect/
 with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Configure the
 public issuer `provider` (including its pinned public roots), the selected
 `bridgeOrigin`, and a same-origin JavaScript `adapterPath`. Serve the app and
-vendored modules imported by the launcher from the same origin. The guest
+vendored modules imported by the launcher from the same origin. Publish the
+Noble verifier modules at the browser paths listed in `IDENTITY_PUBLISHED_FILES`
+through `scripts/identity-assets.mjs`. The operator document uses the ordinary
+build's scoped import map to resolve those modules. The guest
 document has its own route and receives no operator module or credential.
 
 The adapter exports `mountHost(root, { hostOrigin, authorize })`. It owns the

@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { identityImportMap } from './identity-assets.mjs';
 import { identityHandoffConfig } from '../chat/connections/identity-flow.mjs';
 import { managedHostClient, managedHostOrigin } from '../chat/connections/managed-host-recognition.mjs';
 
@@ -22,12 +23,15 @@ export function renderManagedHostPage({ provider, bridgeOrigin, adapterPath }) {
 import {mountHost} from ${JSON.stringify(adapterPath)};
 mountManagedHostLaunch(document.querySelector('main'), {provider: ${publicProvider}, mountHost})
   .catch(() => { document.querySelector('main').textContent = 'The room host page could not start.'; });`;
-  const hash = createHash('sha256').update(code).digest('base64');
-  const policy = `default-src 'none'; script-src 'self' 'sha256-${hash}'; base-uri 'none'; ` +
+  const importMap = identityImportMap();
+  const digest = value => createHash('sha256').update(value).digest('base64');
+  const scripts = `'self' 'sha256-${digest(importMap)}' 'sha256-${digest(code)}'`;
+  const policy = `default-src 'none'; script-src ${scripts}; base-uri 'none'; ` +
     `form-action 'none'; connect-src ${issuer} ${bridgeOrigin}`;
   return `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="${policy}">
+<script type="importmap">${importMap}</script>
 <title>Manage room access</title><main>Opening the room host page…</main><script type="module">${code}</script></html>
 `;
 }
