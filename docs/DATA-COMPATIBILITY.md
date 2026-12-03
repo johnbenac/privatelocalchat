@@ -55,6 +55,13 @@ node scripts/data-snapshot.mjs capture --release v0.57.0 --commit <full sha> --o
 
 The script uses the real app through its interface: two chats (one with an attached document), a project, a pinned chat, a memory item, a preset, personal instructions and an unsent draft, then turns the vault on. It also checks that what the app reads back does not change across a reload. Run it on the commit that becomes a release, or on an extracted release tree (copy `scripts/data-snapshot.mjs` and `tests/data/lib.mjs` into it), and commit the folder it writes.
 
+Use `capture --encounter-fixture --out DIR` to capture a browser build that
+writes both admitted characters and attributed encounters. The capture compares
+the exact participant and event projection before and after enabling, locking,
+and reopening the vault. The capture requires the raw plaintext encounter key
+to disappear. The upgrade suite requests the encounter projection for fixtures
+that carry it. Earlier fixtures retain their existing projection.
+
 A snapshot is needed when a stored format changes (the format-coverage test fails until one exists from a build that writes it) and at least every 15 releases.
 
 ## A newer store, an older vault, then the newer build again
