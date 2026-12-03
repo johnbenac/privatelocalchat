@@ -85,7 +85,7 @@ const isVersion = (v) => Number.isSafeInteger(v) && v >= 1;
 const REFUSED_BEFORE_WRITE = new Set(['session-changed', 'adapter-changed', 'lease-changed', 'no-exclusive', 'read-only', 'blocked', 'held', 'authority', 'not-vaulted', 'no-session', 'no-store', 'no-adapter']);
 // T1666: why the write scope could not prove its view of the stored characters fresh (nothing was written). `not-fresh` = try again; `no-freshness` = this browser cannot prove it at all.
 const NOT_FRESH = new Set(['stale-view', 'recovery-unproven', 'coordination-conflict', 'recover-failed']);
-const NO_FRESHNESS = new Set(['no-coordination', 'coordination-unavailable', 'coordination-newer', 'coordination-malformed', 'coordination-absent-journal', 'exhausted']);
+const NO_FRESHNESS = new Set(['no-coordination', 'coordination-unavailable', 'coordination-newer', 'coordination-malformed', 'coordination-missing-main', 'coordination-absent-journal', 'exhausted']);
 const freshnessFailure = (code) => (NOT_FRESH.has(code) ? fail('not-fresh', MESSAGES['not-fresh']) : NO_FRESHNESS.has(code) ? fail('no-freshness', MESSAGES['no-freshness']) : null);
 // Private to this module: only createTemporaryCharacterStore can mark a store as the per-chat memory-only one. A caller's storage that merely says `memoryOnly` is persistent.
 const TEMPORARY_PATH = Symbol('temporary-character-store');

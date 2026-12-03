@@ -331,6 +331,36 @@ try {
   assert(await stored() === beforeTemp, 'a reload leaves the saved characters as they were');
   ok('temporary chat: memory only, separate per chat, never persisted, gone after leaving');
 
+  // Partial loss of the real IndexedDB proof must not let a tab adopt its current view.
+  const authority = (action, main) => page.evaluate(({ action, main }) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('plc-characters-coord', 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('state', 'readwrite');
+      const state = tx.objectStore('state');
+      const used = state.get('used');
+      const storedMain = state.get('main');
+      if (action === 'lose') state.delete('main');
+      if (action === 'restore') state.put(main, 'main');
+      tx.oncomplete = () => { db.close(); resolve({ used: used.result, main: storedMain.result }); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  }), { action, main });
+  const priorAuthority = await authority('lose');
+  assert(priorAuthority.used === true && priorAuthority.main?.state === 'stable', 'genuine first use saved main and witness');
+  await openInstructions();
+  await chooseFile('no-main.json', bundles.minimal);
+  await review().waitFor();
+  await page.click('.app-dialog .dialog-actions .primary');
+  await page.waitForFunction(() => /couldn’t confirm it has the latest saved characters/.test(document.querySelector('.char-status')?.textContent || ''));
+  const lost = await authority('restore', priorAuthority.main);
+  assert(lost.used === true && lost.main === undefined, 'the refusal does not reconstruct missing authority');
+  assert(await stored() === beforeTemp, 'the refusal leaves all saved characters byte-identical');
+  await page.click('.app-dialog button:has-text("Cancel")');
+  await noDialog();
+  ok('character authority: a surviving used witness with missing IndexedDB main refuses a save');
+
   // 12. the encrypted vault: save with it on, nothing readable at rest, lock, unlock, reload; a second tab is read-only
   const fingerprints = ['neri', 'bex', 'minimal'].map((n) => JSON.parse(bundles[n]).root);
   const plain = JSON.stringify(await dump());

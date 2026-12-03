@@ -958,7 +958,7 @@
       // the durable write scope (chat/characters/write-scope.mjs): the vault's write mode while the vault is on, a checked compare-and-swap on appLocal while it is off; without it the store refuses every save
       // the Web Lock orders the tabs but not what each tab's storage has received (WebKit: a tab can hold the lock and still read the value from a few ms ago, so a second save overwrote the first):
       // the scope proves the view fresh against a small durable record in IndexedDB (chat/encounters/coordination.mjs, a database of its own) before every plain write
-      const characterCoordination = globalThis.indexedDB && globalThis.crypto?.subtle ? createCoordination({ backend: idbBackend(globalThis.indexedDB, { name: 'plc-characters-coord' }), keys: [CHARACTERS_KEY], read: (k) => appLocal.getItem(k) }) : null;
+      const characterCoordination = globalThis.indexedDB && globalThis.crypto?.subtle ? createCoordination({ backend: idbBackend(globalThis.indexedDB, { name: 'plc-characters-coord', requireUseWitness: true }), keys: [CHARACTERS_KEY], read: (k) => appLocal.getItem(k) }) : null;
       const characterWriteScope = createCharacterWriteScope({ storage: appLocal, vault: vaultApp, withWriteMode: vaultWriteMode, key: CHARACTERS_KEY, coordination: characterCoordination });
       const characters = createCharactersUi({ el, openAppDialog, showToast, events, storage: appLocal, vault: vaultApp, runWriteScope: characterWriteScope, currentThread, mountCharacterAudio: (...args) => mountCharacterAudio(...args),
         alert: (...a) => alertDialog(...a), confirm: (...a) => confirmDialog(...a) });

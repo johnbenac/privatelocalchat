@@ -139,7 +139,7 @@ test('"Erase everything" also deletes the two freshness databases, so nothing st
 
 test('the page gives the scope a freshness record from IndexedDB (a database of its own) and the erase path knows its name', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /createCoordination\(\{ backend: idbBackend\(globalThis\.indexedDB, \{ name: 'plc-characters-coord' \}\), keys: \[CHARACTERS_KEY\]/, 'a coordination over its own database');
+  assert.match(html, /createCoordination\(\{ backend: idbBackend\(globalThis\.indexedDB, \{ name: 'plc-characters-coord', requireUseWitness: true \}\), keys: \[CHARACTERS_KEY\]/, 'a coordination over its own database');
   assert.match(html, /coordination: characterCoordination \}\)/, 'handed to the write scope');
 });
 

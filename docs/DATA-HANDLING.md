@@ -124,7 +124,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 
 | Name | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
-| `plc-characters-coord` | indexedDB | `plain` | one record: the generation and SHA-256 digest of the last complete state of plc.characters.v1 (no payload), the proof that a tab's view of the saved characters is fresh before it writes (chat/characters/write-scope.mjs, chat/encounters/coordination.mjs); derived and rebuildable (a missing record is rebuilt from the exact stored text at the next save), so an older build ignores it and dropping it is always safe; removed while the vault is on and by the erase in chat/lock/lock.mjs | 1 | unreleased |
+| `plc-characters-coord` | indexedDB | `plain` | generation and SHA-256 digest of the last complete state of plc.characters.v1, with an atomic use witness (no payload); surviving witness with missing authority refuses plain writes; both entries are removed while the vault is on or during explicit erase | 1 | unreleased |
 | `plc-connections-coord` | indexedDB | `plain` | generation and SHA-256 digest of the plain identity link document, with no link contents; used to confirm freshness across tabs and cleared when erasing saved data | 1 | unreleased |
 | `plc-docs` | indexedDB | `user` | attached and library documents | 1 | v0.8.0 |
 | `plc-encounters-coord` | indexedDB | `plain` | generation and SHA-256 digests of the last complete state of chatThreads and plc.encounters.v1 and an atomic use witness (no payload); a surviving witness with missing authority refuses writes; both entries removed while the vault is on | 1 | unreleased |

@@ -52,6 +52,13 @@ for (const lag of [0, Infinity]) test('W05: a failed coordination acknowledgemen
   const receipt = await within(3000, scope(async (mode) => { const got = await mode.readDurable([KEY]); return mode.putKV(KEY, got[KEY], '{"a":1}', { operationId: 'op-w05' }); }), 'the receipt');
   assert.equal(receipt.status, 'unknown'); assert.equal(receipt.observed, '{"a":1}'); assert.equal(receipt.reason, 'coordination-unavailable');
   assert.equal(storage.getItem(KEY), '{"a":1}', 'the text is stored');
+  const pending = backend.peek();
+  assert.equal(pending.state, 'open');
+  const digest = /^[0-9a-f]{64}$/;
+  assert.equal(pending.keys[KEY], '-', 'absence does not become an empty string');
+  assert.match(pending.ph[1][KEY], digest);
+  assert.ok(pending.pos.every((view) => view[KEY] === '-' || digest.test(view[KEY])));
+  assert.ok(!JSON.stringify(pending).includes('{"a":1}'), 'pending state holds digests only');
   backend.failing.casCount = null;
   // A fresh tab sees the forward pair. A stale tab can settle back, so the first result must remain unconfirmed.
   const other = tab(shared, () => lag);
@@ -91,7 +98,7 @@ test('W10 the guard is asked again after the freshness proof: a guard that turns
 // ---- C06: the database name is the parameter, so the two stores never share a database --------------------------------------------------------------------------------
 test('C06 each coordination backend opens the database it was named for: characters and encounters never share a record', async () => {
   const idb = createFakeIndexedDB();
-  const characters = idbBackend(idb, { name: 'plc-characters-coord' }), encounters = idbBackend(idb, { name: 'plc-encounters-coord' }), byDefault = idbBackend(idb);
+  const characters = idbBackend(idb, { name: 'plc-characters-coord', requireUseWitness: true }), encounters = idbBackend(idb, { name: 'plc-encounters-coord' }), byDefault = idbBackend(idb);
   assert.equal(await characters.cas(null, { gen: 1, marker: 'characters' }), true);
   assert.equal(await encounters.get(), null, 'the encounters database has none of it');
   assert.equal(await byDefault.get(), null, 'the default name is the encounters database');
@@ -100,7 +107,7 @@ test('C06 each coordination backend opens the database it was named for: charact
   assert.equal((await characters.get()).marker, 'characters');
   assert.deepEqual([...new Set(idb.log)].sort(), ['plc-characters-coord', 'plc-encounters-coord']);
   const wired = createFakeIndexedDB(); const storage = tab(backing(), () => 0);
-  await createCoordination({ backend: idbBackend(wired, { name: 'plc-characters-coord' }), keys: [KEY], read: read(storage), freshMs: 20 }).acquire();
+  await createCoordination({ backend: idbBackend(wired, { name: 'plc-characters-coord', requireUseWitness: true }), keys: [KEY], read: read(storage), freshMs: 20 }).acquire();
   assert.deepEqual([...wired.databases.keys()], ['plc-characters-coord'], 'a characters coordination touches only its own database');
 });
 
@@ -188,7 +195,7 @@ async function round({ tabs, lag, control }) {
   const shared = backing(); const idb = createFakeIndexedDB(); const locks = createMemoryLocks();
   const members = Array.from({ length: tabs }, () => {
     const storage = tab(shared, lag);
-    const coordination = control ? lockOnly() : createCoordination({ backend: idbBackend(idb, { name: 'plc-characters-coord' }), keys: [KEY], read: read(storage), freshMs: 400 });
+    const coordination = control ? lockOnly() : createCoordination({ backend: idbBackend(idb, { name: 'plc-characters-coord', requireUseWitness: true }), keys: [KEY], read: read(storage), freshMs: 400 });
     return { storage, store: mkStore(storage, coordination, locks) };
   });
   const preps = await Promise.all(members.map(async (m) => ({ m, preparation: await prep(m.store) })));
@@ -214,7 +221,7 @@ function invariants({ state, acked, total, idb }, label) {
   assert.equal(new Set(state.records.map((r) => r.individualId)).size, total, label + ' F3 unique ids');
   for (const a of acked) { const rec = state.records.find((r) => r.individualId === a.out.individualId); assert.ok(rec, label + ' F1 an acknowledged save is stored'); assert.deepEqual(rec.admissions, [a.admissionId], label + ' F3'); }
   const record = idb && idb.databases.get('plc-characters-coord')?.stores.get('state')?.get('main');
-  if (record) { assert.equal(record.state, 'stable', label + ' F5 nothing left open'); assert.ok(record.gen >= 1 + 3 * 0, label + ' F5 a generation'); }
+  if (record) { assert.equal(idb.databases.get('plc-characters-coord').stores.get('state').get('used'), true); assert.equal(record.state, 'stable', label + ' F5 nothing left open'); assert.ok(record.gen >= 1 + 3 * 0, label + ' F5 a generation'); }
 }
 for (const tabs of [4, 8, 16]) {
   test(`concurrency: ${tabs} tabs saving at once, 20 repeats, read lag 1-9, fake lock and fake IndexedDB: F1-F5 hold`, async () => {
@@ -257,4 +264,44 @@ test('a completed vault round trip during write proof blocks the older character
   assert.equal(outcome.status, 'not-written');
   assert.equal(outcome.reason, 'authority');
   assert.equal(shared.map.get(KEY), '{"restored":true}');
+});
+
+test('character authority refuses a missing main with a surviving use witness after parallel first use', async () => {
+  // Four actors share a lock and the same durable authority. Every first-use
+  // save must survive. After partial data loss, no actor may adopt its view.
+  const name = 'plc-characters-coord';
+  for (let round = 0; round < 20; round++) {
+    const idb = createFakeIndexedDB(), shared = backing(), locks = createMemoryLocks();
+    const actor = (requireUseWitness) => {
+      const storage = tab(shared, () => 0);
+      const backend = idbBackend(idb, { name, requireUseWitness });
+      return mkStore(storage, createCoordination({ backend, keys: [KEY], read: read(storage) }), locks);
+    };
+    const actors = Array.from({ length: 4 }, () => actor(true));
+    const first = await Promise.all(actors.map(async (store) => ({ store, preparation: await prep(store) })));
+    const acknowledged = await Promise.all(first.map(({ store, preparation }) => store.commit(preparation)));
+    assert.equal(acknowledged.filter(({ ok }) => ok).length, 4);
+    const raw = shared.map.get(KEY);
+    const state = JSON.parse(raw);
+    assert.equal(state.revision, 4);
+    assert.deepEqual(state.records.map((r) => r.admissions[0]).sort(),
+      first.map(({ preparation }) => preparation.admissionId).sort());
+    const authority = idb.databases.get(name).stores.get('state');
+    assert.equal(authority.get('used'), true);
+    assert.equal(authority.get('main').state, 'stable');
+    authority.delete('main');
+
+    const second = await Promise.all(actors.map(async (store) => ({ store, preparation: await prep(store) })));
+    const refused = await Promise.all(second.map(({ store, preparation }) => store.commit(preparation)));
+    assert.ok(refused.every(({ code, ok }) => !ok && code === 'no-freshness'));
+    assert.equal(shared.map.get(KEY), raw);
+    assert.deepEqual([...authority], [['used', true]]);
+
+    if (round === 0) {
+      const withoutWitness = actor(false);
+      assert.equal((await withoutWitness.commit(await prep(withoutWitness))).ok, true,
+        'negative control: without the witness, the lost authority is silently adopted');
+      assert.equal(JSON.parse(shared.map.get(KEY)).revision, 5);
+    }
+  }
 });
