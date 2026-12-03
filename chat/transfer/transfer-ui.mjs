@@ -397,8 +397,28 @@ export function createTransferUi({ app, el, openAppDialog, showToast, icon, doc 
     const backupTitle = el("h3", null, "Protected backup"); backupTitle.id = "backupCardTitle";
     const docsRow = el("label", "flow-check"); const docsBox = el("input"); docsBox.type = "checkbox"; docsBox.id = "bkDocs";
     docsRow.append(docsBox, el("span", null, "Include attached files and the document library (can be large)"));
+    const richRow = el("label", "flow-check");
+    const richBox = el("input"); richBox.type = "checkbox"; richBox.id = "bkRich";
+    richRow.append(richBox, el("span", null, "Include saved characters and conversation records (requires a recent version to restore)"));
+    const scopeRow = el("label", "flow-check");
+    const scopeBox = el("input"); scopeBox.type = "checkbox"; scopeBox.disabled = true;
+    scopeRow.append(scopeBox, el("span", null, "Only the current conversation and its referenced characters"));
+    richBox.addEventListener("change", () => {
+      scopeBox.disabled = !richBox.checked;
+      if (scopeBox.disabled) scopeBox.checked = false;
+      docsBox.disabled = scopeBox.checked;
+    });
+    scopeBox.addEventListener("change", () => {
+      docsBox.disabled = scopeBox.checked;
+      if (scopeBox.checked) renderBackup(null);
+      else if (docsBox.checked) app.documentCount().then(renderBackup);
+    });
     const backupSummary = el("div");
-    const backupRows = (docCount) => [
+    const backupRows = (docCount) => scopeBox.checked ? [
+      ["Conversation", "Current saved conversation", true],
+      ["Characters", "Referenced saved characters", true],
+      ["Encryption", "Encrypted with the password you choose", true],
+    ] : [
       ["Conversations", counts.conversations + " saved conversation" + (counts.conversations === 1 ? "" : "s"), true],
       ["Projects", counts.projects + " project" + (counts.projects === 1 ? "" : "s"), true],
       ["Memory", counts.memory + " remembered item" + (counts.memory === 1 ? "" : "s"), true],
@@ -414,7 +434,7 @@ export function createTransferUi({ app, el, openAppDialog, showToast, icon, doc 
     p1.input.autocomplete = "new-password"; p2.input.autocomplete = "new-password";
     const backupMsg = status(); backupMsg.setAttribute("role", "alert"); backupMsg.classList.add("danger");
     const backupBtn = button("Create protected backup", { primary: true, id: "createBackupBtn" });
-    backupCard.append(backupTitle, notice(NOTICE_BACKUP), backupSummary, docsRow, p1.wrap, p2.wrap, backupMsg, backupBtn);
+    backupCard.append(backupTitle, notice(NOTICE_BACKUP), backupSummary, richRow, scopeRow, docsRow, p1.wrap, p2.wrap, backupMsg, backupBtn);
 
     const importRow = el("div", "flow-card flow-import-row");
     importRow.append(el("h3", null, "Receiving chats"), el("p", "hint-text", "Import a chat file or a protected backup you exported earlier, or a ChatGPT or Claude export. You review it and choose Merge or Replace first."));
@@ -433,7 +453,7 @@ export function createTransferUi({ app, el, openAppDialog, showToast, icon, doc 
       if (p1.input.value.length < 8) { backupMsg.textContent = "Use at least 8 characters."; return; }
       if (p1.input.value !== p2.input.value) { backupMsg.textContent = "The two passwords do not match."; return; }
       busy(backupBtn, true); backupMsg.textContent = "Encrypting…";
-      try { await app.createProtectedBackup({ passphrase: p1.input.value, includeDocs: docsBox.checked }); p1.input.value = p2.input.value = ""; handle.close(); showToast("Protected backup saved. Keep the password: it cannot be recovered.", 7000); }
+      try { await app.createProtectedBackup({ passphrase: p1.input.value, includeDocs: docsBox.checked, rich: richBox.checked, selected: scopeBox.checked }); p1.input.value = p2.input.value = ""; handle.close(); showToast("Protected backup saved. Keep the password: it cannot be recovered.", 7000); }
       catch (error) { backupMsg.textContent = "The backup could not be created: " + (error?.message || error); }
       finally { busy(backupBtn, false); }
     });

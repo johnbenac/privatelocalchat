@@ -65,7 +65,10 @@ try{
     await open();
     await chooseHistory('backup.encrypted.json',fx.text('encrypted-backup.json'));
     await unlock(fx.meta.passphrase);
-    await importAll();
+    if (fx.meta.files['encrypted-backup.json'].inner === 'plc-backup/2') {
+      await page.getByRole('button', { name: 'Restore saved identities' }).click();
+      await page.waitForFunction(() => /Restored .* conversations and .* characters/.test(document.body.innerText));
+    } else await importAll();
     found=await probe();
     bad=mismatch(chatsOf(data),chatsOf(found));
     assert(!bad,label+': the backup lost a chat: '+bad);

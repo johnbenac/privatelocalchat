@@ -51,6 +51,7 @@ try{
 
   // 2. the protected backup, with documents
   await page.check('#bkDocs');
+  if (args.includes('--rich-backup')) await page.check('#bkRich');
   await page.fill('#bkPass1',PASSPHRASE);await page.fill('#bkPass2',PASSPHRASE);
   const backup=await download(()=>page.click('#createBackupBtn'));
   assert(/\.encrypted\.json$/.test(backup.name),'the backup is an .encrypted.json file: '+backup.name);

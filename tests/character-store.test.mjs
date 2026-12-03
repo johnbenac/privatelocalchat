@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash, webcrypto } from 'node:crypto';
 import { createCharacterStore, createTemporaryCharacterStore, createMemoryStorage, createMemoryLocks, checkStoredRecord, CHARACTER_STORE_LIMITS, CHARACTER_LOCK_NAME } from '../chat/characters/character-store.mjs';
-import { plainWriteScope } from './helpers/character-write-scope.mjs'; // contract-only provided scope for the persistent store (this file tests other contracts)
+import { plainWriteScope, realKvBackend } from './helpers/character-write-scope.mjs';
 import { encodeCharacterFragment } from '../chat/characters/character-package.mjs';
 import { openAuthored, exportAuthored } from '../vendor/authored-profiles/authored-profiles/index.mjs';
 
@@ -78,6 +78,129 @@ test('a genuine external-bytes export keeps its resources through admission, a n
   const opened = await reload.open(rec.individualId);
   assert.equal(opened.ok, true, JSON.stringify(opened));
   for (const r of opened.candidate.resources) { assert.equal(r.status, 'verified-external'); assert.deepEqual(opened.candidate.resourceBytes(r.sha256), new Uint8Array(ext.bytes.get(r.sha256))); }
+});
+
+test('portable restore retains local identity, revision and bytes; an ordinary copy gets its own identity', async () => {
+  const source = newStore();
+  const original = (await admit(source.store, bundle('minimal'))).outcome;
+  const ext = await externalNeri();
+  const updated = (await admit(source.store, ext.text, { openExternal: ext.openExternal, hasherFactory, purpose: 'update', target: original })).outcome;
+  const snapshot = await source.store.snapshotForTransfer({ individualIds: [updated.individualId, 'individual:missing'] });
+  assert.equal(snapshot.ok, true, JSON.stringify(snapshot));
+  assert.deepEqual(snapshot.missing, ['individual:missing']);
+  assert.equal(snapshot.records[0].recordVersion, 2);
+
+  const destination = newStore();
+  const prepared = await destination.store.prepareRestore(snapshot.records);
+  assert.equal(prepared.ok, true, JSON.stringify(prepared));
+  const plan = destination.store.planRestore(prepared.preparation, null);
+  assert.equal(plan.ok, true);
+  assert.equal(plan.added, 1);
+  assert.equal(raw(destination.storage), null);
+  assert.equal((await destination.store.restore(prepared.preparation)).added, 1);
+  assert.equal(raw(destination.storage), plan.nextRaw);
+  assert.equal((await destination.store.restore(prepared.preparation)).unchanged, 1);
+  assert.equal(raw(destination.storage), plan.nextRaw);
+  assert.equal(source.store.planRestore(prepared.preparation, null).code, 'unknown-preparation');
+  assert.equal(destination.store.planRestore(prepared.preparation, '{"format":2}').code, 'newer');
+
+  const reopened = await destination.store.open(updated.individualId);
+  assert.equal(reopened.ok, true, JSON.stringify(reopened));
+  assert.deepEqual(reopened.record, source.store.get(updated.individualId).record);
+  for (const resource of reopened.candidate.resources) {
+    assert.deepEqual(reopened.candidate.resourceBytes(resource.sha256), new Uint8Array(ext.bytes.get(resource.sha256)));
+  }
+  const copy = await destination.store.prepare({ purpose: 'copy', source: updated });
+  assert.notEqual((await destination.store.commit(copy.preparation)).individualId, updated.individualId);
+});
+
+test('portable characters refuse duplicate, altered, conflicting and temporary records before mutation', async () => {
+  const source = newStore();
+  const { outcome } = await admit(source.store, bundle('neri'));
+  const { records } = await source.store.snapshotForTransfer();
+  const dest = newStore();
+  assert.equal((await dest.store.prepareRestore([...records, ...records])).code, 'malformed');
+  const altered = structuredClone(records);
+  altered[0].preview.instructions += ' changed';
+  assert.equal((await dest.store.prepareRestore(altered)).code, 'verification-failed');
+  const missing = structuredClone(records);
+  missing[0].source.bytes.pop();
+  assert.equal((await dest.store.prepareRestore(missing)).ok, false);
+  const prepared = await dest.store.prepareRestore(records);
+  assert.equal((await dest.store.restore(prepared.preparation)).added, 1);
+  const another = await dest.store.prepareRestore([{ ...records[0], individualId: 'individual:duplicate-admission' }]);
+  assert.equal((await dest.store.restore(another.preparation)).code, 'id-conflict');
+  const temp = createTemporaryCharacterStore({ scope: { current: () => 0 }, crypto: webcrypto });
+  assert.equal((await temp.snapshotForTransfer()).code, 'temporary');
+  assert.equal((await temp.prepareRestore(records)).code, 'temporary');
+  await admit(dest.store, bundle('bex'), { purpose: 'update', target: outcome });
+  const before = raw(dest.storage);
+  assert.equal(dest.store.planRestore(prepared.preparation, before).code, 'id-conflict');
+  assert.equal((await dest.store.restore(prepared.preparation)).code, 'id-conflict');
+  assert.equal(raw(dest.storage), before);
+});
+
+test('portable restore names an absent optional asset and does not invent a replacement', async () => {
+  const optional = JSON.parse(bundle('bex'));
+  const { root, assets, ...metadata } = optional;
+  const asset = assets[0];
+  delete asset.data;
+  asset.status = 'missing';
+  const canonical = (value) => {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])]));
+  };
+  const manifest = { ...metadata, assets: assets.map(({ data, ...rest }) => rest) };
+  optional.root = 'sha256:' + createHash('sha256').update(JSON.stringify(canonical(manifest))).digest('hex');
+  assert.notEqual(optional.root, root);
+  const source = newStore();
+  const { outcome } = await admit(source.store, JSON.stringify(optional));
+  const snapshot = await source.store.snapshotForTransfer();
+  const expected = { individualId: outcome.individualId, omission: { id: 'asset:cue', reason: 'optional bytes unavailable' } };
+  const omission = snapshot.omissions.find((entry) => entry.omission.reason === expected.omission.reason);
+  assert.equal(omission.individualId, expected.individualId);
+  assert.equal(omission.omission.id, expected.omission.id);
+
+  const dest = newStore();
+  const planned = await dest.store.prepareRestore(snapshot.records);
+  assert.deepEqual(planned.omissions, snapshot.omissions);
+  assert.equal((await dest.store.restore(planned.preparation)).ok, true);
+  const restored = await dest.store.open(outcome.individualId);
+  assert.equal(restored.candidate.resourceBytes(asset.sha256), null);
+});
+
+test('parallel portable restores are idempotent and an interrupted encrypted receipt reconciles on cold reopen', async () => {
+  const source = newStore();
+  await admit(source.store, bundle('minimal'));
+  const { records } = await source.store.snapshotForTransfer();
+  // Four actors collide on one same-origin character lock. One durable record and
+  // one store revision survive. A failure before or after append never duplicates it.
+  for (let round = 0; round < 20; round++) {
+    const backend = await realKvBackend();
+    const locks = createMemoryLocks();
+    const createStore = () => createCharacterStore({
+      storage: backend.mirrorStorage, key: KEY, locks, crypto: webcrypto,
+      runWriteScope: backend.runWriteScope
+    });
+    const first = createStore();
+    const prepared = await first.prepareRestore(records);
+    if (round % 2) backend.control.dropNext = 1;
+    else backend.control.rejectNext = 1;
+    assert.equal((await first.restore(prepared.preparation)).ok, false);
+    await backend.reload();
+    const outcomes = await Promise.all(Array.from({ length: 4 }, async () => {
+      const actor = createStore();
+      const incoming = await actor.prepareRestore(records);
+      return actor.restore(incoming.preparation);
+    }));
+    assert.ok(outcomes.every((outcome) => outcome.ok), JSON.stringify(outcomes));
+    assert.equal(outcomes.reduce((n, outcome) => n + outcome.added, 0), round % 2 ? 0 : 1);
+    const cold = JSON.parse(await backend.coldRaw());
+    assert.equal(cold.revision, 1);
+    assert.deepEqual(cold.records, records);
+    backend.session.lock();
+  }
 });
 
 test('all three producer packages and a fragment package are admitted', async () => {

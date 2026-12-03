@@ -525,5 +525,5 @@ export function createCharactersUi(host) {
     } };
   }
   const reportCharacters = { list: persistent.list, open: persistent.open };
-  return { chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, preparedCharacters, reportCharacters, openCharacterContext, get temporaryStore() { return temp?.store || null; } };
+  return { portableStore: persistent, chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, preparedCharacters, reportCharacters, openCharacterContext, get temporaryStore() { return temp?.store || null; } };
 }

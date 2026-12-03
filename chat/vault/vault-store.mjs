@@ -137,6 +137,11 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
     let basis = projection;   // the projection the caller's next plan is made from: the one read at the start, then the one read after each commit
     return run({
       projection,
+      readCharacters() {
+        const key = "plc.characters.v1";
+        if (!guard() || held.has(key) || blocked.has(key)) throw sessionChanged();
+        return current.state.kv.get(ns("local", key)) ?? null;
+      },
       readLegacy: () => realLocal.getItem(LEGACY_EN),
       privateLegacy: current.state.kv.has(ns("local", LEGACY_EN)),
       removeLegacy(raw) {
@@ -179,7 +184,9 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
         return false;
       },
       async commit(plan, sourceGuard = () => true) {
-        const guardedSource = () => guard() && sourceGuard() === true;
+        const characterKey = "plc.characters.v1";
+        const guardedSource = () => guard() && sourceGuard() === true &&
+          (!plan.characters || (!held.has(characterKey) && !blocked.has(characterKey)));
         const deletion = plan.threads?.remove?.length || plan.standalone?.destroy?.length;
         if (deletion && guardedSource()) removed();
         let receipt = await current.commitChatProjection(plan, { guard: guardedSource });
@@ -204,6 +211,10 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
         catch { return { receipt: { ...receipt, status: "unknown" } }; }
         if (!guard()) return { receipt: { ...receipt, status: "unknown" } };
         adoptProjectedThreads(after);
+        if (plan.characters) {
+          mirror.local.set(characterKey, current.state.kv.get(ns("local", characterKey)));
+          try { onChange(characterKey); } catch { /* the projection is already committed */ }
+        }
         basis = after;
         if (deletion) removed();
         try { channel?.postMessage({ seq: current.lastSeq }); } catch { /* reload is still available */ }

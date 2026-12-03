@@ -465,6 +465,16 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
       const encPuts = list(en.put, "encounters.put"), encRemoves = list(en.remove, "encounters.remove");
       const work = cloneState(S), events = [], staged = new Map();
       const emit = (keyId, event) => { applyEvent(work, event, keyId); events.push({ keyId, event }); };
+      if (target.characters !== undefined) {
+        const change = target.characters;
+        const key = "l/plc.characters.v1";
+        if (!isPlain(change) || (change.before !== null && typeof change.before !== "string") ||
+            typeof change.after !== "string" || change.after.length > 4_000_000) {
+          throw bad("invalid character restore plan");
+        }
+        if ((S.kv.get(key) ?? null) !== change.before) throw new PlanError("character-conflict", "Saved characters changed while restoring.");
+        if (change.after !== change.before) emit(KEY_DEK, { t: "kv.set", k: key, v: change.after });
+      }
       const mint = (keyId) => { const raw = random(32); staged.set(keyId, raw); emit(KEY_DEK, { t: "key.put", id: keyId, raw: toB64(raw), generation: rid() }); };
       for (const id of creates) { if (S.threads.has(id) || S.keys.has(chatKeyId(id))) throw bad("thread " + id + " already exists"); if (!putIds.includes(id)) throw bad("a created thread must be put"); }
       for (const id of putIds) if (!creates.includes(id) && !S.threads.has(id)) throw bad("thread " + id + " would be created implicitly");

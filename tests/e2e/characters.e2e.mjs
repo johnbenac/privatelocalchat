@@ -78,7 +78,7 @@ try {
   assert(await page.locator('#charReviewText').evaluate((n) => n.readOnly), 'the instructions cannot be edited in the review');
   const pipText = await review().innerText();
   assert(/Nothing has been saved yet/.test(pipText) && /no model is started and nothing is sent anywhere/.test(pipText), 'it says nothing is saved, started or sent');
-  assert(/not included in protected backups yet/.test(pipText) && /Keep the original package file/.test(pipText), 'the backup limitation is stated in the review');
+  assert(/Include saved characters and conversation records/.test(pipText) && /Keep the original package file/.test(pipText), 'the backup choice is stated in the review');
   assert(!/\bT\d{2,3}\b/.test(pipText) && !/phase/i.test(pipText), 'no internal task numbers or phases in the product text');
   assert(await page.locator('.char-capability[data-capability="lore"]').getAttribute('data-state') === 'absent', 'lore is not in this package');
   assert(await stored() === null, 'reviewing writes nothing');
@@ -135,7 +135,7 @@ try {
   assert(await stored() === raw, 'the stored characters are identical after a whole reload');
   await openLibrary();
   assert(await page.locator('.char-item').count() === 3, 'the library lists three characters');
-  assert(/not included in protected backups yet/.test(await page.locator('.char-library').innerText()), 'the backup limitation is in the library');
+  assert(/Include saved characters and conversation records/.test(await page.locator('.char-library').innerText()), 'the backup choice is in the library');
   await item('Neri').locator('button:has-text("Details")').click();
   await page.waitForSelector('.app-dialog .char-details');
   const details = page.locator('.char-details');

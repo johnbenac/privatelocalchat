@@ -169,3 +169,96 @@ test('four overlapping controllers preserve distinct writes and reject a stale e
     replay.lock();
   }
 });
+
+test('portable restore writes stable transcript and occurrence IDs through the plain and typed writers', async () => {
+  const { projectPortableEncounters } = await import('../chat/encounters/portable-encounters.mjs');
+  const source = setup();
+  await seed(source);
+  const origin = source.actor();
+  const records = projectPortableEncounters(origin.enc.snapshot().ledger, origin.threads, { includeStandalone: true });
+  for (const encrypted of [false, true]) {
+    const target = setup();
+    if (encrypted) await target.enable();
+    const { enc } = target.actor();
+    await enc.init();
+    const restored = await enc.commit.restorePortable(origin.threads, records);
+    assert.equal(restored.ok, true, restored.message);
+    assert.deepEqual(restored.addedThreads.map(value => value.id), ['before']);
+    const reload = target.actor();
+    const actual = projectPortableEncounters(reload.enc.snapshot().ledger, reload.threads, { includeStandalone: true });
+    assert.deepEqual(JSON.parse(JSON.stringify(actual)), JSON.parse(JSON.stringify(records)));
+    const retry = await reload.enc.commit.restorePortable(origin.threads, records);
+    assert.equal(retry.ok, true, retry.message);
+    assert.equal(retry.wrote, false);
+  }
+});
+
+test('four concurrent portable restores settle once in both storage modes, 20 repeats', async () => {
+  const { projectPortableEncounters } = await import('../chat/encounters/portable-encounters.mjs');
+  const source = setup();
+  await seed(source);
+  const origin = source.actor();
+  const records = projectPortableEncounters(origin.enc.snapshot().ledger, origin.threads, { includeStandalone: true });
+  for (const encrypted of [false, true]) {
+    for (let repeat = 0; repeat < 20; repeat++) {
+      const target = setup();
+      if (encrypted) await target.enable();
+      const actors = Array.from({ length: 4 }, () => target.actor().enc);
+      await Promise.all(actors.map(actor => actor.init()));
+      const results = await Promise.all(actors.map(actor => actor.commit.restorePortable(origin.threads, records)));
+      assert.equal(results.every(result => result.ok), true, JSON.stringify(results.map(({ code }) => code)));
+      assert.equal(results.filter(result => result.wrote).length, 1);
+      const reload = target.actor();
+      assert.deepEqual(reload.threads.map(value => value.id), ['before']);
+      assert.deepEqual(Object.keys(reload.enc.snapshot().ledger.events), Object.keys(records.events));
+    }
+  }
+});
+
+test('portable restore recovers an interrupted typed commit at either write boundary, 20 repeats', async () => {
+  const { projectPortableEncounters } = await import('../chat/encounters/portable-encounters.mjs');
+  const source = setup();
+  await seed(source);
+  const origin = source.actor();
+  const records = projectPortableEncounters(origin.enc.snapshot().ledger, origin.threads, { includeStandalone: true });
+  const characters = JSON.stringify({ format: 1, rev: 1, records: [] });
+  const planCharacters = before => ({ ok: true, nextRaw: characters, added: before === characters ? 0 : 1 });
+  for (const cut of [1, 2]) {
+    for (let repeat = 0; repeat < 20; repeat++) {
+      const adapter = createMemoryAdapter();
+      const replaceLog = adapter.replaceLog.bind(adapter);
+      const target = setup(adapter);
+      const { session, lease } = await target.enable();
+      const { enc } = target.actor();
+      await enc.init();
+      let phases = 0;
+      adapter.replaceLog = async args => {
+        const result = await replaceLog(args);
+        if (args.expected && ++phases === cut) {
+          lease.owned = false;
+          target.vault.detach();
+        }
+        return result;
+      };
+      const interrupted = await enc.commit.restorePortable(origin.threads, records, { planCharacters });
+      assert.equal(interrupted.ok, false);
+      session.lock();
+      adapter.replaceLog = replaceLog;
+      const reopened = await unlock(adapter);
+      target.attach(reopened);
+      const recovered = target.actor().enc;
+      assert.equal((await recovered.prepare()).ok, true);
+      await recovered.init();
+      assert.equal(reopened.state.kv.get('l/plc.characters.v1'), cut === 1 ? undefined : characters);
+      const retry = await recovered.commit.restorePortable(origin.threads, records, { planCharacters });
+      assert.equal(retry.ok, true, retry.message);
+      assert.equal(retry.wrote, cut === 1);
+      const view = await reopened.readChatProjection();
+      assert.deepEqual(view.order, ['before']);
+      assert.equal(view.index.pending, null);
+      assert.equal(reopened.state.kv.get('l/plc.characters.v1'), characters);
+      assert.equal(view.encounters.length, 2);
+      reopened.lock();
+    }
+  }
+});

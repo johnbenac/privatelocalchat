@@ -3,13 +3,16 @@
 // createBackups(host) returns { loadCrypto, passField, buildBackup, askPassphrase, restoreExtras }.
 //
 // host: el, moduleBase(), threads(), folders(), saveFolders(), assistant (its restorePresets puts presets back), addMemory, prefs, prefsStore (chat/assistant/prefs-store.mjs: the one writer of the preferences; its restore() puts a backup's preferences back), generateThreadId, loadDocModules(), promptDialog, showToast
+import { projectPortableEncounters } from '../encounters/portable-encounters.mjs';
+import { buildRichBackup } from './portable-backup.mjs';
+
 export function createBackups(host) {
   const { el, assistant, addMemory, prefs, generateThreadId, promptDialog, showToast, saveFolders } = host;
   let cryptoMod = null;
   const loadCrypto = async () => (cryptoMod ||= await import(host.moduleBase() + 'chat/crypto.mjs'));
   const passField = (label, id) => { const w = el('div'); const l = el('label', null, label); l.htmlFor = id; const i = el('input'); i.type = 'password'; i.id = id; i.autocomplete = 'new-password'; w.append(l, i); return [w, i]; };
 
-  async function buildBackup(includeDocs) {
+  async function buildBackup(includeDocs, { rich = false, threadId = null } = {}) {
     const backup = {
       format: 'plc-backup/1', exportedAt: Date.now(), app: { version: window.APP_BUILD?.version, commit: window.APP_BUILD?.commit },
       threads: host.threads().filter(t => !t.temporary), folders: host.folders(), memory: assistant.memory, presets: assistant.customPresets,
@@ -21,7 +24,20 @@ export function createBackups(host) {
       const { store } = await host.loadDocModules();
       backup.docs = (await store.all()).filter(d => !d.temporary).map(({ chunks, ...rest }) => rest);
     }
-    return backup;
+    if (!rich) return backup;
+    const snap = host.encounters.snapshot();
+    if (!snap.ok || snap.ledger.intent) throw new Error('Conversation records are unavailable. Try again after the current save.');
+    const threads = threadId === null ? backup.threads : backup.threads.filter(thread => thread.id === threadId);
+    if (threadId !== null && threads.length !== 1) throw new Error('Choose a saved conversation to export.');
+    const records = projectPortableEncounters(snap.ledger, threads, { includeStandalone: threadId === null });
+    const individualIds = threadId === null ? undefined : [...new Set(Object.values(records.participants)
+      .map(participant => participant.individualId)
+      .filter(id => /^individual:[A-Za-z0-9._-]{1,120}$/.test(id)))];
+    const exported = await host.characterStore.snapshotForTransfer({ individualIds });
+    if (!exported.ok) throw new Error(exported.message);
+    if (host.encounters.snapshot().ledger !== snap.ledger) throw new Error('Conversation records changed while creating the backup. Try again.');
+    const selected = threadId === null ? backup : { exportedAt: backup.exportedAt, app: backup.app, threads };
+    return buildRichBackup(selected, { characters: exported.records, encounters: records });
   }
   async function askPassphrase(envelope) {
     const c = await loadCrypto();

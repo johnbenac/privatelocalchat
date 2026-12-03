@@ -13,10 +13,10 @@ test('a format name is name/number, and anything else is not a format', () => {
 });
 
 test('a file says whether its format is current, older, newer, unknown, or not named at all', () => {
-  assert.equal(checkFormat({format:'plc-backup/1'}).state,'current');
+  assert.equal(checkFormat({format:'plc-backup/1'}).state,'older');
   assert.equal(checkFormat({format:'plc-settings-transfer/2'}).state,'current');
   assert.equal(checkFormat({format:'plc-settings-transfer/1'}).state,'older');
-  assert.equal(checkFormat({format:'plc-backup/2'}).state,'newer');
+  assert.equal(checkFormat({format:'plc-backup/2'}).state,'current');
   assert.equal(checkFormat({format:'plc-encrypted-backup/99'}).state,'newer');
   assert.equal(checkFormat({format:'plc-from-the-future/1'}).state,'unknown');
   for(const none of [[],[{id:'a'}],null,'text',7,{},{threads:[]},{format:5},{format:'chatgpt'}])assert.equal(checkFormat(none).state,'none');
@@ -29,7 +29,7 @@ test('the formats this build writes are the numbers in the table', () => {
 });
 
 test('a newer file is refused whole, in one plain sentence, before anything else is judged', () => {
-  for(const [format,label] of [['plc-history/2','chat history file'],['plc-backup/2','backup'],['plc-encrypted-backup/2','encrypted backup'],['plc-settings-transfer/3','settings file or link']]){
+  for(const [format,label] of [['plc-history/2','chat history file'],['plc-backup/3','backup'],['plc-encrypted-backup/2','encrypted backup'],['plc-settings-transfer/3','settings file or link']]){
     assert.throws(()=>refuseIfNewer({format,threads:[{id:'x'}]}),error=>error.code==='newer-format'&&error.message===newerMessage(label)&&/newer version/.test(error.message)&&/Nothing was changed/.test(error.message),format);
   }
   assert.doesNotThrow(()=>refuseIfNewer([]));

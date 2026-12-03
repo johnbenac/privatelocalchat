@@ -70,5 +70,5 @@ export function describeSourceClaims(candidateLike) {
 }
 
 /** What to tell a person about keeping the original files. Shown wherever saved characters are offered. */
-export const BACKUP_LIMIT = 'Saved characters and their pictures, sounds and files are not included in protected backups yet. Keep the original package file and any resource files you were given.';
+export const BACKUP_LIMIT = 'Choose “Include saved characters and conversation records” in Protected backup to keep saved characters and their available resources. Keep the original package file and any resource files you were given.';
 export const KEEP_PRIVATE = 'Nothing is applied to a chat, no model is started and nothing is sent anywhere.';

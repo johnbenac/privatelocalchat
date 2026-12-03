@@ -5,6 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {listFileFixtures,readFileFixture} from './data/files.mjs';
 import {listFixtures,readFixture} from './data/lib.mjs';
 import {FILE_FORMATS,parseFormat} from '../chat/transfer/file-formats.mjs';
+import {readRichBackup, RICH_BACKUP_FORMAT} from '../chat/transfer/portable-backup.mjs';
 import {validateHistory} from '../chat/threads.mjs';
 import {readConfigFile} from '../chat/transfer/settings-transfer.mjs';
 
@@ -14,7 +15,7 @@ const MAX_RELEASES_BEHIND=15;
 const semver=t=>t.replace(/^v/,'').split('.').map(Number);
 const newer=(a,b)=>{const x=semver(a),y=semver(b);for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i];return false;};
 // Formats the code writes now that no released build has written yet: the first snapshot of a release that writes them removes the entry (this test then fails until it does).
-const NOT_YET_RELEASED=new Set([]);
+const NOT_YET_RELEASED=new Set(['plc-backup/2']);
 
 test('the file snapshots are numbered from 001 without gaps, each with metadata and its three files', () => {
   assert.ok(names.length>=1);
@@ -62,7 +63,8 @@ test('the backup inside each encrypted file opens with the passphrase and is the
     const inner=JSON.parse(await decryptString(JSON.parse(f.text('encrypted-backup.json')),f.meta.passphrase));
     assert.equal(inner.format,f.meta.files['encrypted-backup.json'].inner,f.name);
     const expected=readFixture(f.meta.dataFixture).plain.expected;
-    assert.equal(inner.threads.length,expected.local.chatThreads.length,f.name+' chats');
+    const threads = inner.format === RICH_BACKUP_FORMAT ? readRichBackup(inner).threads : inner.threads;
+    assert.equal(threads.length,expected.local.chatThreads.length,f.name+' chats');
     assert.equal(inner.docs.length,expected.docs.length,f.name+' documents');
     assert.ok(inner.memory.items.length>=1&&inner.presets.length>=1&&inner.folders.length>=1,f.name+' memory, presets and projects');
   }

@@ -101,9 +101,11 @@ export function createTransferGlue(host) {
       presets: assistant.customPresets.length, hasInstructions: Boolean((prefs.instructions || '').trim())
     }),
     async documentCount() { const { store } = await loadDocModules(); return (await store.all()).filter(d => !d.temporary).length; },
-    async createProtectedBackup({ passphrase, includeDocs }) {
+    async createProtectedBackup({ passphrase, includeDocs, rich, selected }) {
       const c = await loadCrypto();
-      const backup = await buildBackup(includeDocs);
+      const current = selected ? host.currentThread() : null;
+      if (selected && (!current || current.temporary)) throw new Error('Choose a saved conversation first.');
+      const backup = await buildBackup(!selected && includeDocs, { rich, threadId: current?.id ?? null });
       const envelope = await c.encryptString(JSON.stringify(backup), passphrase, { meta: { exportedAt: backup.exportedAt, app: 'privatelocalchat' } });
       downloadText('private-local-chat-' + new Date().toISOString().slice(0, 10) + '.encrypted.json', JSON.stringify(envelope), 'application/json');
       prefs.lastExportAt = Date.now(); savePrefs(); updateBackupNudge();

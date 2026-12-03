@@ -111,9 +111,10 @@ export function createTypedEncounterStore({ vault, store, ledgerBlocked }) {
       try {
         return await vault.withChatProjection(async (scope) => {
           let projected = scope.projection;
-          async function write(ledger, threads, sourceGuard) {
+          async function write(ledger, threads, sourceGuard, characters) {
             const plan = projectionPlan(projected, ledger, threads);
             if (!plan) return refused('unsupported-ownership', 'Some conversation records have no provable owner.');
+            if (characters) plan.characters = characters;
             const { receipt, projection } = await scope.commit(plan, sourceGuard);
             if (receipt.status === 'committed') {
               projected = projection;
@@ -167,6 +168,7 @@ export function createTypedEncounterStore({ vault, store, ledgerBlocked }) {
             receipt: projected.index.committed ? { op: projected.index.committed.id, outcome: 'applied' } : null,
             read: () => (chatOnly ? refused(chatOnly.code, chatOnly.message) : { ok: true, ledger: materialize(projected) }),
             threads: projected.threads,
+            readCharacters: scope.readCharacters,
             write,
             // the chats alone: every record already in the projection stays exactly as it is
             writeChats: (threads) => write(materialize(projected), threads),

@@ -157,6 +157,34 @@ const summary = (r) => ({
 
 // Preparations are private: only what this module made, held here, can be committed. A caller's object that merely looks like one is refused.
 const PREPARED = new WeakMap();
+const PREPARED_RESTORES = new WeakMap();
+
+// Copy only the store's identity and provenance fields. Package meaning is verified
+// independently; archive metadata cannot add execution or service authority.
+function portableRecord(record) {
+  const { individualId, recordVersion, origin, admissions, createdAt, updatedAt, lastUpdate } = record;
+  const admission = (value) => typeof value === 'string' && OPAQUE.test(value) && value.startsWith('admission:');
+  if (!admission(origin.admissionId) || !['file', 'fragment', 'stored'].includes(origin.route)
+    || admissions.some((value) => !admission(value)) || new Set(admissions).size !== admissions.length
+    || !Number.isSafeInteger(record.transport.bytes) || record.transport.bytes < 0
+    || (updatedAt !== undefined && !Number.isFinite(updatedAt))) return null;
+  const source = { purpose: origin.purpose, admissionId: origin.admissionId, route: origin.route };
+  if (origin.purpose === 'copy') {
+    const from = origin.copiedFrom;
+    if (!from || typeof from.individualId !== 'string' || !ID.test(from.individualId) || !isVersion(from.recordVersion)) return null;
+    source.copiedFrom = { individualId: from.individualId, recordVersion: from.recordVersion };
+  }
+  const portable = { individualId, recordVersion, origin: source, admissions: [...admissions] };
+  if (createdAt !== undefined) portable.createdAt = createdAt;
+  if (updatedAt !== undefined) portable.updatedAt = updatedAt;
+  for (const field of MEANING) portable[field] = record[field];
+  portable.transport = record.transport;
+  if (lastUpdate !== undefined) {
+    if (!lastUpdate || !admission(lastUpdate.admissionId) || lastUpdate.fromRecordVersion !== recordVersion - 1 || recordVersion === 1) return null;
+    portable.lastUpdate = { admissionId: lastUpdate.admissionId, fromRecordVersion: lastUpdate.fromRecordVersion };
+  }
+  return portable;
+}
 
 export function createCharacterStore({ storage, locks = globalThis.navigator?.locks, runWriteScope = null, isReadOnly = () => false, isLocked = () => false, crypto = globalThis.crypto, now = () => Date.now(), scope = null, bindToSession = false, key, lockName = CHARACTER_LOCK_NAME, waitMs = 10000, [TEMPORARY_PATH]: temporaryPath = false } = {}) {
   if (typeof key !== 'string' || !key) throw new TypeError('A character store needs the storage key its owner assigned.');
@@ -326,11 +354,131 @@ export function createCharacterStore({ storage, locks = globalThis.navigator?.lo
   /** Reopen a stored record through the producer validators: a frozen candidate with exact retained resource bytes, or a refusal. */
   async function open(individualId) {
     const got = get(individualId); if (!got.ok) return got;
-    const again = await reviewIntake({ source: { kind: 'store', stored: got.record.source }, subjectId: got.record.subject.id, crypto });
+    return verifyRecord(got.record);
+  }
+
+  async function verifyRecord(record) {
+    const again = await reviewIntake({ source: { kind: 'store', stored: record.source }, subjectId: record.subject.id, crypto });
     if (ended()) return sessionEnded();
     if (!again.ok) return fail('verification-failed', 'The saved character no longer verifies (' + again.code + '). It was left as it is.', { reason: again });
-    if (meaningText(bodyOf(again.candidate)) !== meaningText(got.record)) return fail('verification-failed', 'The saved character does not match its own package. It was left as it is.');
-    return { ok: true, candidate: again.candidate, record: got.record };
+    if (meaningText(bodyOf(again.candidate)) !== meaningText(record)) return fail('verification-failed', 'The saved character does not match its own package. It was left as it is.');
+    return { ok: true, candidate: again.candidate, record };
+  }
+
+  /** Explicit transfer only; a temporary store cannot supply or accept a portable record. */
+  function transferBlock() {
+    if (!durable) return fail('temporary', 'Temporary characters are not included in a transfer.');
+    if (isLocked()) return fail('locked', MESSAGES.locked);
+    return null;
+  }
+
+  async function validateTransferRecords(input) {
+    if (!Array.isArray(input) || input.length > CHARACTER_STORE_LIMITS.records) return fail('malformed', MESSAGES.malformed);
+    // Own a private copy before the first await. A caller cannot change the reviewed records.
+    let incoming;
+    try {
+      const text = JSON.stringify(input);
+      if (typeof text !== 'string') return fail('malformed', MESSAGES.malformed);
+      if (text.length > CHARACTER_STORE_LIMITS.storeChars) return fail('too-large', MESSAGES['too-large']);
+      incoming = JSON.parse(text);
+    } catch { return fail('malformed', MESSAGES.malformed); }
+    if (!Array.isArray(incoming) || incoming.length > CHARACTER_STORE_LIMITS.records) return fail('malformed', MESSAGES.malformed);
+    const records = [], omissions = [], seen = new Set();
+    for (const record of incoming) {
+      const bad = checkStoredRecord(record);
+      if (bad || seen.has(record.individualId)) return fail('malformed', 'A character record in the transfer is invalid or duplicated.');
+      seen.add(record.individualId);
+      if (JSON.stringify(record).length > CHARACTER_STORE_LIMITS.recordChars) return fail('too-large', MESSAGES['too-large']);
+      const portable = portableRecord(record);
+      if (!portable) return fail('malformed', 'A character identity in the transfer is invalid.');
+      const verified = await verifyRecord(record);
+      if (!verified.ok) return verified;
+      // Use the checked projection, while retaining the original transport byte count
+      // recorded by the admitting store.
+      const verifiedBody = bodyOf(verified.candidate);
+      for (const field of MEANING) portable[field] = verifiedBody[field];
+      portable.transport = { ...verifiedBody.transport, bytes: record.transport.bytes };
+      records.push(portable);
+      omissions.push(...portable.omissions.map((omission) => ({ individualId: portable.individualId, omission })));
+    }
+    return { ok: true, records, omissions };
+  }
+
+  async function snapshotForTransfer({ individualIds } = {}) {
+    const blocked = transferBlock(); if (blocked) return blocked;
+    const token = scopeToken();
+    const current = read(); if (!current.ok) return current;
+    let records = current.state.records;
+    const missing = [];
+    if (individualIds !== undefined) {
+      if (!Array.isArray(individualIds) || individualIds.length > CHARACTER_STORE_LIMITS.records
+        || individualIds.some((id) => typeof id !== 'string' || !ID.test(id))) return fail('target', 'Choose saved characters for this transfer.');
+      const selected = new Set(individualIds);
+      records = records.filter((record) => selected.delete(record.individualId));
+      missing.push(...selected);
+    }
+    const result = await validateTransferRecords(records);
+    if (!result.ok) return result;
+    const changed = transferBlock() || (scopeMoved(token) || read().raw !== current.raw ? fail('changed', MESSAGES.changed) : null);
+    return changed || { ...result, missing };
+  }
+
+  async function prepareRestore(records) {
+    const blocked = transferBlock(); if (blocked) return blocked;
+    const token = scopeToken();
+    const result = await validateTransferRecords(records);
+    if (!result.ok) return result;
+    const changed = transferBlock() || (scopeMoved(token) ? sessionEnded() : null);
+    if (changed) return changed;
+    const id = uuid(); if (!id) return fail('crypto-unavailable', 'This browser cannot prepare a private restore.');
+    const preparation = Object.freeze({ kind: 'character-restore', count: result.records.length });
+    PREPARED_RESTORES.set(preparation, { owner: self, token, records: result.records, operationId: 'character-restore:' + id });
+    return { ok: true, preparation, omissions: json(result.omissions) };
+  }
+
+  function preparedRestore(preparation) {
+    const blocked = transferBlock(); if (blocked) return blocked;
+    const held = PREPARED_RESTORES.get(preparation);
+    if (!held || held.owner !== self) return fail('unknown-preparation', 'This character restore was not prepared here.');
+    if (scopeMoved(held.token)) return sessionEnded();
+    return { ok: true, held };
+  }
+
+  function restoreChange(state, records) {
+    const byId = new Map(state.records.map((record) => [record.individualId, record]));
+    const seenAdmissions = new Set(state.records.flatMap((record) => record.admissions));
+    const additions = [];
+    for (const record of records) {
+      const previous = byId.get(record.individualId);
+      if (previous) {
+        if (JSON.stringify(portableRecord(previous)) === JSON.stringify(record)) continue;
+        return { failure: fail('id-conflict', 'A saved character already uses this identity for a different record. Nothing was changed.', { individualId: record.individualId }) };
+      }
+      if (record.admissions.some((id) => seenAdmissions.has(id))) {
+        return { failure: fail('id-conflict', 'A character in the transfer reuses a different character’s admission reference. Nothing was changed.', { individualId: record.individualId }) };
+      }
+      for (const id of record.admissions) seenAdmissions.add(id);
+      additions.push(json(record));
+    }
+    state.records.push(...additions);
+    return { write: additions.length > 0, result: { added: additions.length, unchanged: records.length - additions.length } };
+  }
+
+  /** Pure plan using the authoritative raw value supplied by the enclosing transfer transaction. */
+  function planRestore(preparation, expectedRaw) {
+    const prepared = preparedRestore(preparation); if (!prepared.ok) return prepared;
+    const current = parseRaw(expectedRaw); if (!current.ok) return current;
+    const planned = plan((state) => restoreChange(state, prepared.held.records), current);
+    if (planned.failure) return planned.failure;
+    return planned.done ? { ...planned.done, nextRaw: current.raw } : { ...planned.result, nextRaw: planned.text };
+  }
+
+  /** Standalone restore; the existing fresh read, lock and receipt path owns the write. */
+  async function restore(preparation, { fence } = {}) {
+    if (!fenceOk(fence)) return fail('target', 'The session check for this change is not valid. Nothing was changed.');
+    const prepared = preparedRestore(preparation); if (!prepared.ok) return prepared;
+    const { held } = prepared;
+    return mutate((state) => restoreChange(state, held.records), () => fenced(fence) || scopeMoved(held.token), held.operationId);
   }
 
   // ---- preparing (asynchronous, outside the lock, private) ----
@@ -432,7 +580,7 @@ export function createCharacterStore({ storage, locks = globalThis.navigator?.lo
     }, fence, 'removal:' + removal).then((outcome) => { if (outcome.unconfirmed) pendingRemovals.add(removal); else if (outcome.ok) pendingRemovals.delete(removal); return outcome; });
   }
 
-  return Object.assign(self, { read, ready, list, get, open, prepare, commit, remove, temporary: Boolean(storage?.memoryOnly) });
+  return Object.assign(self, { read, ready, list, get, open, prepare, commit, remove, snapshotForTransfer, prepareRestore, planRestore, restore, temporary: Boolean(storage?.memoryOnly) });
 }
 
 /**

@@ -11,7 +11,7 @@
 // `first` is the lowest number that was ever written (1 when not given). Raise `current` only together with a reader for the old number, a fixture saved by the build that wrote it (scripts/file-snapshot.mjs), and the rule in the docs.
 export const FILE_FORMATS = Object.freeze({
   "plc-history": Object.freeze({ current: 1, label: "chat history file" }),
-  "plc-backup": Object.freeze({ current: 1, label: "backup" }),
+  "plc-backup": Object.freeze({ current: 2, label: "backup" }),
   "plc-encrypted-backup": Object.freeze({ current: 1, label: "encrypted backup" }),
   "plc-settings-transfer": Object.freeze({ current: 2, first: 2, label: "settings file or link" }) // /1 was never written: earlier links and files are the legacy forms the reader also takes
 });

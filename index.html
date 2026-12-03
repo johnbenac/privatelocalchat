@@ -1060,7 +1060,7 @@
 
       // ---- protected backups (chat/transfer/backups.mjs) ----
       const backups = createBackups({
-        el, moduleBase, threads: () => threads, folders: () => convoList.folders(), saveFolders, assistant, addMemory, prefs, prefsStore, generateThreadId, loadDocModules, promptDialog, showToast
+        el, moduleBase, encounters, characterStore: characters.portableStore, threads: () => threads, folders: () => convoList.folders(), saveFolders, assistant, addMemory, prefs, prefsStore, generateThreadId, loadDocModules, promptDialog, showToast
       });
       const { loadCrypto, passField, buildBackup, askPassphrase, restoreExtras } = backups;
 
@@ -1270,7 +1270,7 @@
        */
       // ---- chat history in and out (chat/history/history-io.mjs) ----
       const historyIo = createHistoryIo({
-        encounters, el, M: () => M, moduleBase, threads: () => threads, setThreads: list => { threads = list; }, currentThreadId: () => currentThreadId, clearCurrentThread: () => { currentThreadId = null; },
+        encounters, characterStore: characters.portableStore, el, M: () => M, moduleBase, threads: () => threads, setThreads: list => { threads = list; }, currentThreadId: () => currentThreadId, clearCurrentThread: () => { currentThreadId = null; },
         prefs, savePrefs, saveThreads, persistThreads, getThread, ensureThreadExists, selectThread, renderThreadList: () => renderThreadList(), updateChatAvailability, loadCrypto: () => loadCrypto(),
         askPassphrase: (...a) => askPassphrase(...a), restoreExtras: (...a) => restoreExtras(...a), openAppDialog, confirmDialog, showToast, THREAD_KEY, ACTIVE_THREAD_KEY, importInput,
         threadTitleInput, systemPromptInput, messageInput, messagesEl

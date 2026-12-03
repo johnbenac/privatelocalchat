@@ -21,6 +21,20 @@ People keep files outside the browser: the chat history file, the passphrase-pro
    The preferences of a backup (standing instructions, Enter sends, reading voice and speed: `chat/transfer/prefs-restore.mjs`) come back the same way as the other extras: a value the person has already chosen here is kept, one not chosen here is taken (an explicit Enter sends = off counts as a choice, "not chosen" is `null`), and a value of the wrong type or outside the speed range is skipped; valid text such as a voice id is kept exactly, never cut or rewritten. The write is made by `chat/assistant/prefs-store.mjs`, the one writer of `plc.prefs.v1`, which the manual settings changes use too: under the Web Lock `plc-prefs`, against the preferences stored now, field by field. A browser without Web Locks, a read-only tab or a lock that stays taken does NOT write (the restore is refused with a plain message and nothing changes); a field another tab changed first is kept and a stale manual change to it is reported, not written over it.
 5. **Reading a file never overwrites.** Import adds. Replacing all chats is a separate, confirmed choice that offers a backup first.
 
+## Protected rich backup
+
+Choose **Include saved characters and conversation records** under Protected
+backup to write an encrypted envelope containing `plc-backup/2`. Without that
+choice the app still writes `plc-backup/1`. The rich closure binds transcript,
+character and encounter records by identity and digest. Character resources are
+checked against the admitted package bytes. Missing character dependencies and
+optional resource omissions are shown before restoration.
+
+Restore saved identities keeps stable IDs and refuses conflicting records.
+Copy conversations assigns new conversation and encounter IDs while retaining
+their historical links and references to saved characters. Live bindings,
+holders and credentials are excluded. Temporary chats remain in memory.
+
 ## Changing a file format
 
 1. Add the new number to `FILE_FORMATS` and keep the reader for the old number.

@@ -7,6 +7,9 @@
 import { app as appStorage, appLocal } from "../vault/vault-store.mjs";
 import { refuseIfNewer, buildHistoryFile } from "../transfer/file-formats.mjs";
 import { outcomeOf, sentence } from "../encounters/save-outcome.mjs";
+import { RICH_BACKUP_FORMAT, readRichBackup } from "../transfer/portable-backup.mjs";
+import { FEED_REGISTRY_KEY, permitsPortableThreadRestore } from "../encounters/feed-registry.mjs";
+import { validatePortableEncounters } from "../encounters/portable-encounters.mjs";
 export function createHistoryIo(host) {
   const { el, prefs, savePrefs, saveThreads, persistThreads, getThread, ensureThreadExists, selectThread, renderThreadList, updateChatAvailability, loadCrypto,
     askPassphrase, restoreExtras, openAppDialog, confirmDialog, showToast, THREAD_KEY, ACTIVE_THREAD_KEY, importInput, threadTitleInput,
@@ -56,7 +59,13 @@ export function createHistoryIo(host) {
       refuseIfNewer(data);   // a file from a newer format is refused whole, before anything else is judged
       if (heldReadOnly([THREAD_KEY]).length) throw new Error('The chats in this browser were saved by a newer version of the app, so this version cannot add to them.');
       let extras = null;
-      if ((await loadCrypto()).isEncryptedBackup(data)) { data = await askPassphrase(data); if (!data) return; refuseIfNewer(data); }
+      const protectedFile = (await loadCrypto()).isEncryptedBackup(data);
+      if (protectedFile) { data = await askPassphrase(data); if (!data) return; refuseIfNewer(data); }
+      if (data?.format === RICH_BACKUP_FORMAT) {
+        if (!protectedFile) throw new Error('A rich backup must be opened from its protected backup file.');
+        await previewRichBackup(data);
+        return;
+      }
       if (data && data.format === 'plc-backup/1') extras = data;
       const foreignModule = await import(host.moduleBase() + 'chat/transfer/foreign-import.mjs');
       const foreign = foreignModule.convertForeign(data);
@@ -74,6 +83,97 @@ export function createHistoryIo(host) {
     } finally {
       importInput.value = '';
     }
+  }
+
+  async function previewRichBackup(file) {
+    const { threads, characters, encounters } = readRichBackup(file);
+    const records = validatePortableEncounters(encounters, threads);
+    const prepared = characters.length ? await host.characterStore.prepareRestore(characters) : null;
+    if (prepared && !prepared.ok) throw new Error(prepared.message);
+
+    const included = new Set(characters.map(character => character.individualId));
+    const missing = [...new Set(Object.values(records.participants)
+      .map(participant => participant.individualId)
+      .filter(id => id?.startsWith('individual:') && !included.has(id)))];
+    const content = el('div');
+    content.append(el('p', null, threads.length + ' saved conversations and ' + characters.length + ' saved characters.'));
+    const includedDocuments = new Set((Array.isArray(file.docs) ? file.docs : []).map(doc => doc?.id));
+    const missingDocuments = new Set();
+    for (const thread of threads) {
+      for (const message of thread.messages) {
+        for (const ref of message.attachments || []) if (!includedDocuments.has(ref.id)) missingDocuments.add(ref.name || ref.id);
+        for (const ref of message.sources || []) if (!includedDocuments.has(ref.docId)) missingDocuments.add(ref.name || ref.docId);
+      }
+    }
+    const omittedLineage = Object.values(records.encounters).reduce((count, encounter) =>
+      count + Object.keys(encounter.omittedLineage || {}).length, 0);
+    if (omittedLineage) content.append(el('p', null, omittedLineage + ' branch sources are outside the backup.'));
+    if (threads.some(thread => thread.presetId)) content.append(el('p', null, 'Imported presets receive new IDs. Restored chats keep their instructions and can select a preset again.'));
+    for (const name of missingDocuments) content.append(el('p', null, 'Document outside this backup: ' + name));
+    for (const id of missing) content.append(el('p', null, 'Character dependency outside this backup: ' + id));
+    for (const { individualId, omission } of prepared?.omissions || []) {
+      content.append(el('p', null, 'Omitted resource for ' + individualId + ': ' + (omission.id || omission.reason || 'unavailable')));
+    }
+    const extras = el('input');
+    extras.type = 'checkbox';
+    extras.checked = true;
+    const label = el('label', 'list-row');
+    label.append(extras, el('span', null, 'Also restore projects, memory, presets, preferences and included documents'));
+    content.append(label);
+    const sourceSession = appStorage.vaultSession;
+    const sourceMode = appStorage.active;
+    const stillCurrent = () => appStorage.vaultSession === sourceSession && appStorage.active === sourceMode;
+    const ids = new Set(threads.map(thread => thread.id));
+    const allowsRestore = () => !appStorage.blocked.includes(FEED_REGISTRY_KEY) && permitsPortableThreadRestore(appLocal, ids);
+    let applying = false;
+    let copyIds = null;
+    const apply = async (copy) => {
+      if (!stillCurrent()) { showToast('Encryption changed while reviewing this backup. Open the file again.', 7000); return; }
+      if (!copy && !allowsRestore()) {
+        showToast('Review existing private feed approvals before restoring these identities, or copy the conversations.', 8000);
+        return;
+      }
+      const folders = new Set(extras.checked && Array.isArray(file.folders) ? file.folders.map(folder => folder?.id) : []);
+      const submitted = threads.map(({ presetId, folderId, ...thread }) =>
+        folders.has(folderId) ? { ...thread, folderId } : thread);
+      const preview = await host.encounters.commit.checkPortable(submitted, records, { copy });
+      if (!preview.ok) { showToast(preview.message, 7000); return; }
+      let added = 0;
+      if (prepared && !sourceMode) {
+        const restored = await host.characterStore.restore(prepared.preparation, { fence: () => !stillCurrent() });
+        if (!restored.ok) { showToast(restored.message, 7000); return; }
+        added = restored.added;
+      }
+      const planCharacters = prepared && sourceMode
+        ? raw => host.characterStore.planRestore(prepared.preparation, raw) : null;
+      if (copy && !copyIds) copyIds = new Map(threads.map(thread => [thread.id, crypto.randomUUID()]));
+      const result = await host.encounters.commit.restorePortable(submitted, records, { copy, copyIds, guard: () => stillCurrent() && (copy || allowsRestore()), planCharacters });
+      if (!result.ok) {
+        showToast((added ? 'Saved the character records. ' : '') + result.message, 8000);
+        return;
+      }
+      const visible = host.threads();
+      const visibleIds = new Set(visible.map(thread => thread.id));
+      host.setThreads([...visible, ...result.addedThreads.filter(thread => !visibleIds.has(thread.id))]);
+      renderThreadList();
+      if (result.addedThreads?.length) selectThread(result.addedThreads[0].id);
+      if (extras.checked) await restoreExtras(file, { skip: heldExtras() });
+      showToast('Restored ' + result.addedThreads.length + ' conversations and ' + (result.addedCharacters ?? added) + ' characters.', 6000);
+      return true;
+    };
+    const action = copy => async (dialog, button) => {
+      if (applying) return;
+      applying = true;
+      button.setAttribute('aria-busy', 'true');
+      try { if (await apply(copy)) dialog.close(); }
+      catch (error) { showToast('The restore could not be confirmed. ' + error.message, 8000); }
+      finally { applying = false; button.removeAttribute('aria-busy'); }
+    };
+    openAppDialog({ title: 'Restore protected backup', content, actions: [
+      { label: 'Cancel' },
+      { label: 'Copy conversations', close: false, run: action(true) },
+      { label: 'Restore saved identities', primary: true, close: false, run: action(false) },
+    ] });
   }
 
   function showImportPreview(incoming, note, extras = null) {

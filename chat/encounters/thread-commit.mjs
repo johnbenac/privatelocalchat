@@ -23,6 +23,9 @@
 // prepare(): the host calls it (awaited) BEFORE it reads chatThreads for the screen, so an interrupted earlier commit is finished under the lock before anything is consumed.
 import { diffThread, applyDiff, applyRemoval, clone } from './thread-patch.mjs';
 import { observeThread } from './thread-events.mjs';
+import { planEncounterRestore } from './portable-restore.mjs';
+import { copyPortableEncounters } from './portable-encounters.mjs';
+import { planPortableThreads } from '../transfer/portable-threads.mjs';
 import { sigOf, emptyLedger, sweepThreads, diffLedger, applyUndo, ensureEncounter, recordEvent, newUuid, personId, assistantId } from './records.mjs';
 
 const fail = (code, message, extra = {}) => ({ ok: false, code, message, ...extra });
@@ -121,7 +124,15 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
   // ---- one commit -----------------------------------------------------------------------------------------------------------------
   // `defer(fn)`: what may change this tab's baseline (base, hints) runs ONLY after the stable ACK (run() calls it once store.critical returned ok). An unconfirmed result leaves the baseline
   // untouched, so the next save recomputes the same patch (already stored = no change) and can never erase or duplicate the unconfirmed durable change.
-  async function commitStep(tx, defer, attempt = () => {}) {
+  function portablePlan(ledger, stored, portable) {
+    const threadPlan = planPortableThreads(stored, portable.threads, { copy: portable.copy, makeId: id => portable.copyIds?.get(id) ?? newUuid() });
+    const incoming = portable.copy ? copyPortableEncounters(portable.encounters, threadPlan.ids) : portable.encounters;
+    const incomingThreads = portable.copy ? portable.threads.map(thread => ({ ...thread, id: threadPlan.ids.get(thread.id) })) : portable.threads;
+    const draft = planEncounterRestore(ledger, stored, incoming, incomingThreads);
+    return { ...threadPlan, draft, changed: JSON.stringify(draft) !== JSON.stringify(ledger) };
+  }
+
+  async function commitStep(tx, defer, attempt = () => {}, portable = null) {
     onPhase('in-lock');
     const result = { ok: true, conflicts: [], refused: [], duplicates: [], recording: 'ok', wrote: false, recovered: null };
     let L = tx.read(), settled = null;
@@ -142,9 +153,32 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
     // an earlier attempt of THIS tab whose acknowledgement it never saw: settle its frozen effect from validated durable evidence BEFORE hints are checked and the next patch is calculated
     const unproven = reconcile(tx, settled, storedById);
 
+    let restored = null;
+    if (portable) {
+      if (!portable.guard()) return fail('mode-changed', 'Encryption changed while this backup was waiting. Open the file again.');
+      if (!ledger) return fail('records-unavailable', 'Saved conversation records cannot be restored in this browser.');
+      try {
+        restored = portablePlan(ledger, s.list, portable);
+        result.addedThreads = restored.added;
+        if (portable.planCharacters) {
+          if (!tx.typed) return fail('mode-changed', 'Encryption changed while preparing the character restore.');
+          const before = tx.readCharacters();
+          const plan = portable.planCharacters(before);
+          if (!plan.ok) return plan;
+          result.addedCharacters = plan.added;
+          if (plan.nextRaw !== before) {
+            restored.characters = { before, after: plan.nextRaw };
+            restored.changed = true;
+          }
+        }
+      } catch (error) {
+        return fail('portable-conflict', error.message);
+      }
+    }
+
     // explicit received messages: check them against the fresh ledger first, so a refused or replayed one never reaches the transcript
     // (a replay of an occurrence already held returns that original record and changes nothing; the same occurrence with other bytes is a conflict)
-    if (hints.planned.size) {
+    if (!portable && hints.planned.size) {
       const scratch = ledger ? clone(ledger) : null;
       for (const [mid, p] of [...hints.planned]) {
         const thread = tabThreads.find((t) => t.id === p.thread);
@@ -162,7 +196,7 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
 
     const tabIds = new Set(tabThreads.map((t) => t.id));
     const plans = [], removals = [];
-    for (const t of tabThreads) {
+    for (const t of portable ? [] : tabThreads) {
       const tabCanon = canon(t); if (!tabCanon) continue;
       const diff = diffThread(base.get(t.id) || null, tabCanon);
       if (!diff) continue;
@@ -173,7 +207,13 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
       if (!applied.ok) { result.conflicts.push({ thread: t.id, code: applied.code, detail: applied.detail }); continue; }
       plans.push({ id: t.id, stored: st ? canon(st) : null, patched: applied.thread, changed: applied.changed, tabCanon, existed: Boolean(st) });
     }
-    for (const [id, b] of base) {
+    if (restored) {
+      for (const thread of restored.added) {
+        const tabCanon = canon(thread);
+        plans.push({ id: thread.id, stored: null, patched: tabCanon, changed: true, tabCanon, existed: false });
+      }
+    }
+    for (const [id, b] of portable ? [] : base) {
       if (tabIds.has(id)) continue;
       const st = storedById.get(id);
       const r = applyRemoval(st ? canon(st) : null, b);
@@ -183,7 +223,7 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
     const changedPlans = plans.filter((p) => p.changed || !p.existed);
     const removedIds = removals.filter((r) => r.present).map((r) => r.id);
     const finishBase = () => { for (const p of plans) base.set(p.id, p.tabCanon); for (const r of removals) base.delete(r.id); };
-    if (!changedPlans.length && !removedIds.length) {
+    if (!changedPlans.length && !removedIds.length && !restored?.changed) {
       const capNoChange = captureHints(plans);
       defer(() => { finishBase(); releaseHints(capNoChange); });
       if (ledger && removals.length && !tx.typed) {   // already gone elsewhere: only the leftover records
@@ -215,15 +255,15 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
     // the records
     let draft = null, intentLedger = null, intentText = null, opIdx = null, noLedgerOp = false;
     if (ledger) {
-      draft = clone(ledger);
-      for (const p of changedPlans) {
+      draft = restored?.draft ?? clone(ledger);
+      for (const p of portable ? [] : changedPlans) {
         const r = observeThread(draft, { thread: p.patched, stored: p.stored, now: now(), hints: { imported: hints.imported.has(p.id), branch: !p.existed ? hints.branch.get(p.id) : null, planned: plannedFor(p.id) } });
         for (const x of r.refused || []) result.refused.push({ ...x, thread: p.id });
       }
       if (tx.typed) {
         if (draft.rev >= Number.MAX_SAFE_INTEGER) return fail('exhausted', 'The conversation records cannot be advanced further.');
         sweepThreads(draft, removals.map((r) => r.id));
-        const w = await tx.write({ ...draft, rev: draft.rev + 1 }, newList);
+        const w = await tx.write({ ...draft, rev: draft.rev + 1 }, newList, portable?.guard, restored?.characters);
         if (!w.ok) {
           if (w.unknown?.op) freeze(w.unknown.op);
           return { ...w, conflicts: result.conflicts, refused: result.refused };
@@ -353,14 +393,43 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
   const plannedFor = (threadId) => { const o = {}; for (const [mid, p] of hints.planned) if (p.thread === threadId) o[mid] = { ...p.spec, id: p.eventId }; return o; };
 
   const finish = (r) => { lastResult = r; try { onResult(r); } catch { /* a listener must not stop saving */ } return r; };
-  async function run() {
+  async function run(portable = null) {
     if (isBlocked()) return finish(fail('blocked', BLOCKED));
     let after = null, begun = null;
-    const r = await critical((tx) => commitStep(tx, (fn) => { after = fn; }, (e) => { begun = e; }));
+    const r = await critical((tx) => commitStep(tx, (fn) => { after = fn; }, (e) => { begun = e; }, portable));
     if (r && r.ok && after) after();               // the stable ACK happened: only now does this tab's baseline move
     // an attempt that began but was not acknowledged keeps its frozen effect (memory only) until its outcome is proven; a definite failure (nothing can have been stored) drops it
     else if (begun && (r?.unknown || r?.code === 'write-failed')) attempts.set(begun.op, begun);
     return finish(r);
+  }
+
+  function checkPortable(threads, encounters, { copy = false } = {}) {
+    if (!locksOk || isBlocked()) return Promise.resolve(fail('blocked', BLOCKED));
+    return critical(async tx => {
+      let view = tx.read();
+      if (view.ok && (view.ledger.intent || tx.pending)) {
+        const recovered = await recover(tx);
+        if (!recovered.ok) return recovered;
+        view = tx.read();
+      }
+      if (!view.ok) return view;
+      const stored = tx.typed ? { ok: true, list: tx.threads } : readStored();
+      if (!stored.ok) return stored;
+      try {
+        portablePlan(view.ledger, stored.list, { threads, encounters, copy });
+        return { ok: true };
+      } catch (error) {
+        return fail('portable-conflict', error.message);
+      }
+    });
+  }
+
+  function restorePortable(threads, encounters, { copy = false, copyIds = null, guard = () => true, planCharacters = null } = {}) {
+    if (!locksOk) return Promise.resolve(fail('unsupported', NO_LOCKS));
+    const portable = { ...structuredClone({ threads, encounters, copy, copyIds }), guard, planCharacters };
+    const result = tail.then(() => run(portable));
+    tail = result.catch(() => {});
+    return result;
   }
 
   /** Save now (coalesced): resolves with the result of a commit that started after this call. Every refusal is an explicit { ok: false, code } with no shared write. */
@@ -488,7 +557,7 @@ export function createThreadCommit({ storage, store, typed = null, vaultOn = () 
   }
 
   return {
-    init, prepare, request, clearAll, mutateLedger, lastResult: () => lastResult, epoch: () => epoch, baseSize: () => base.size,
+    init, prepare, request, checkPortable, restorePortable, clearAll, mutateLedger, lastResult: () => lastResult, epoch: () => epoch, baseSize: () => base.size,
     /** the next commit records these new conversations as imported (legacy: their messages carry no attribution) */
     markImported: (ids) => { for (const id of ids) hints.imported.set(id, ++hintSeq); },
     /** the next commit records `id` as a branch of `source`: map is { newMessageId: sourceMessageId } */

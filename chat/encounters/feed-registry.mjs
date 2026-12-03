@@ -64,6 +64,12 @@ function decode(raw) {
   return { ok: true, revision: document.revision, feeds };
 }
 
+// A restored historical identity must not reactivate an existing approval.
+export function permitsPortableThreadRestore(storage, threadIds) {
+  const current = decode(storage.getItem(FEED_REGISTRY_KEY));
+  return current.ok && current.feeds.every(feed => !threadIds.has(feed.approval.thread));
+}
+
 export function createFeedRegistryCoordination(storage, idb = globalThis.indexedDB) {
   if (!idb || !globalThis.crypto?.subtle) return null;
   return createCoordination({
