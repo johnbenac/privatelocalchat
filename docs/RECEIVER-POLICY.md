@@ -15,7 +15,7 @@ A *receiving individual* is a participant of a conversation other than the perso
 
 ## The saved policy
 
-One key, `plc.receiverPolicy.v1`, class `setting` (kept in the vault when it is on), **format 1**. A new key, so no format change of an existing store and no two-release rule (`docs/DATA-COMPATIBILITY.md`).
+One key, `plc.receiverPolicy.v1`, class `setting` (kept in the vault when it is on), **format 1**. The optional revision field advances on every changed write under the existing lock. Legacy format-1 values default to revision zero (`docs/DATA-COMPATIBILITY.md`).
 
 ```json
 { "v": 1, "legacyTranscript": "exclude", "personal": { "memory": false, "preferences": false, "systemPrompt": false }, "standings": null, "handleMap": {} }
@@ -32,7 +32,7 @@ Settings, Data controls, "What a receiving individual is told": a switch for eac
 
 A package report arrives labelled as unverified and has no encounter authority.
 The saved local source version, current receiver binding, and sharing policy are
-checked immediately before sending the request and again before saving its reply.
+checked immediately before sending the request and again before saving its reply. An observed policy edit invalidates the old request even if the person restores the earlier choices.
 A reply using package reports is saved for its receiver alone and omitted from
 later context, so removing a mapping also prevents indirect reuse of that reply.
 Standalone and temporary conversations retain their existing behavior.

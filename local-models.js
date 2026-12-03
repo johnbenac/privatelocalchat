@@ -16,6 +16,7 @@ import {ownerModelTermsKey} from './chat/models/owner-model-terms.mjs';
 import {probeModelSource} from './chat/models/source-probe.mjs';
 import {sourcePosture} from './chat/models/source-posture.mjs';
 import {ensureSourceNotice} from './chat/models/source-notice.mjs';
+import {createPromptCachePolicy} from './chat/models/prompt-cache.mjs';
 
 // If the person has an encrypted vault, nothing below may read a saved setting until it is unlocked (the page's own script waits for the same answer).
 await bootVault();
@@ -235,7 +236,7 @@ window.__plcDiagnosticsStarted=diagnosticsStarted;
 /* DEV_DIAGNOSTICS_END */
 let state, env, downloadRecovery, preparer, activeGeneration = false;
 let initDone;const initFinished=new Promise(resolve=>{initDone=resolve;});
-let resetPromptCache=false;
+const promptCache = createPromptCachePolicy();
 const modeKey = 'plc.inferenceMode.v1';
 let updatePending = false, quality = null, qualityAvailable = true, offlineAppReady = false, autoLoadTried = false, userFreed = false;
 // What the service worker last reported about the saved copy of the app (the offline checklist reads it through window.localModels.offlineApp).
@@ -509,17 +510,15 @@ window.localModels={
     activeGeneration=true; render(state);
     try {
       let streamed="";
-      // A bound receiver can have a different audience and system preamble every turn.
-      // Keep its prompt out of cache reuse, including the next ordinary turn.
-      const cachePrompt=!binding&&!resetPromptCache;
-      resetPromptCache=Boolean(binding);
+      const cachePrompt = promptCache.begin(Boolean(binding));
       const call=host.provider().generate({attemptId:crypto.randomUUID(),messages:messages.filter(m=>m.role!=='system'||m.content).map(m=>({role:m.role,content:m.content})),temperature:0.6,sampling:loaded.tiers[loaded.selection.tier].info.sampling,cachePrompt},{signal,onToken:ev=>{streamed+=ev.text;onToken?.(streamed);}});
       const end=await call.done;
       if(end.type==='attempt-aborted') throw Object.assign(new DOMException('Generation stopped.','AbortError'),{partialText:streamed});
       if(end.type!=='attempt-completed') throw Object.assign(new Error(end.error?.message || 'Model generation failed.'),end.error,{partialText:streamed});
+      promptCache.finish(Boolean(binding));
       onFinish?.({finishReason:end.finishReason});
       return end.text;
-    } catch(e) {if(e.name==='AbortError')resetPromptCache=true;throw e;} finally {activeGeneration=false;render(host.getState());}
+    } catch(e) {if(e.name==='AbortError')promptCache.interrupt();throw e;} finally {activeGeneration=false;render(host.getState());}
   }
 };
 $('reloadApp').addEventListener('click',()=>{try {appSession.setItem('plc.draft',document.querySelector('#messageInput').value);location.reload();}catch(e){showError(new Error('Copy your message draft before reloading; browser storage is unavailable.'));}});

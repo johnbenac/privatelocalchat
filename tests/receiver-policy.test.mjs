@@ -138,7 +138,13 @@ test('three tabs editing at once: no edit is lost, the stored value is never tor
     assert.equal(final.legacyTranscript, 'include'); assert.deepEqual(final.standings, ['recorded', 'correction']);
     assert.equal(Object.keys(final.handleMap).length, 20);
     for (let i = 0; i < 20; i++) assert.equal(final.handleMap['h' + i], 'p' + i);
-    for (const text of seen) { const p = parsePolicy(text); assert.equal(p.ok, true); assert.equal(p.damaged, undefined); assert.equal(JSON.parse(text).v, FORMAT); }
+    for (const [index, text] of seen.entries()) {
+      const p = parsePolicy(text);
+      assert.equal(p.ok, true);
+      assert.equal(p.damaged, undefined);
+      assert.equal(JSON.parse(text).v, FORMAT);
+      assert.equal(p.revision, index + 1, 'every verified durable edit advances one revision');
+    }
   }
 });
 

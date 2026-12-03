@@ -146,11 +146,19 @@ try {
   await openSettings();
   await policy.getByRole('button', { name: 'Remove the name participant:fixture-guest' }).click();
   await policy.getByRole('button', { name: 'Remove the name participant:fixture-guest' }).waitFor({ state: 'hidden' });
+  await policy.getByLabel('Name as the report spells it').fill('participant:fixture-guest');
+  await policy.getByLabel('Who that name stands for').selectOption({ label: 'Rin' });
+  await policy.getByRole('button', { name: 'Add name' }).click();
+  await policy.getByRole('button', { name: 'Remove the name participant:fixture-guest' }).waitFor();
   await closeSettings();
   await page.evaluate(() => window.releasePackageResult());
   assert((await inFlight).includes(reportMarker), 'the in-flight request used its earlier permitted scope');
   await page.waitForFunction(() => !document.querySelector('#stopGeneration')?.offsetHeight);
-  assert(await savedReports() === beforeRevocation, 'the stale in-flight answer was withheld at publication');
+  assert(await savedReports() === beforeRevocation, 'the stale in-flight answer was withheld even after restoring the same map');
+  await openSettings();
+  await policy.getByRole('button', { name: 'Remove the name participant:fixture-guest' }).click();
+  await policy.getByRole('button', { name: 'Remove the name participant:fixture-guest' }).waitFor({ state: 'hidden' });
+  await closeSettings();
   const revoked = await sendFor('Rin', 'Revoked route');
   assert(!revoked.includes(reportMarker) && !revoked.includes('passing is an available interaction path'),
     'a later request cannot recover the revoked report');

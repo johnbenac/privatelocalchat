@@ -1098,7 +1098,7 @@
       const packageReports = createPackageReports(characters.reportCharacters);
       const safePolicy = { personal: { memory: false, preferences: false, systemPrompt: false }, legacyTranscript: 'exclude' };   // the safe default, used when the saved choices cannot be read
       const receiverContext = createReceiverContext({ encounters: encounters.facade, memory: () => assistant.memory, prefs: () => prefs, documents: receiverDocuments.documents, packageReports,
-        policy: () => { const saved = receiverPolicyStore.read(); return saved.ok ? composerPolicy(saved.policy) : safePolicy; } });   // docs/CONTEXT-COMPOSER.md
+        policy: () => { const saved = receiverPolicyStore.read(); return saved.ok ? { ...composerPolicy(saved.policy), revision: saved.revision ?? 0 } : safePolicy; } });   // docs/CONTEXT-COMPOSER.md
       const [
         { createFeedRegistryStore }, { createRegisteredReportFeed }, { createReceiverFeed },
         { createPrivateReportController }, { createScopedReceiverReply }, { createRegistry, apply },

@@ -5,7 +5,7 @@
 //
 //   stored under the key plc.receiverPolicy.v1 (format 1):
 //     { v: 1, legacyTranscript: 'exclude'|'include', personal: { memory, preferences, systemPrompt },
-//       standings: null | [standing...], handleMap: { handle: participantId } }
+//       standings: null | [standing...], handleMap: { handle: participantId }, revision?: number }
 //
 //   handleMap: a package report names a participant ONLY through this map. A handle is kept exactly as supplied (never trimmed or rewritten, never called verified); a blank
 //   handle names nobody and is refused.
@@ -67,7 +67,8 @@ export function parsePolicy(raw) {
     standings: value.standings === undefined || value.standings === null ? base.standings : standings,
     handleMap: map,
   };
-  return { ok: true, policy, stored: true, ...(dropped ? { damaged: true } : {}) };
+  const revision = Number.isSafeInteger(value.revision) && value.revision > 0 ? value.revision : 0;
+  return { ok: true, policy, stored: true, revision, ...(dropped ? { damaged: true } : {}) };
 }
 
 export const serialize = (policy) => JSON.stringify({ v: FORMAT, legacyTranscript: policy.legacyTranscript, personal: { ...policy.personal }, standings: policy.standings === null ? null : [...policy.standings], handleMap: Object.fromEntries(Object.entries(policy.handleMap)) });
@@ -133,11 +134,16 @@ export function createReceiverPolicyStore({ storage, locks = globalThis.navigato
       const current = read();
       if (!current.ok) return current;
       let next; try { next = applyEdit(current.policy, edit); } catch (error) { return { ok: false, code: error.code || 'edit', message: error.message }; }
-      const text = serialize(next);
-      if (current.stored && !current.damaged && text === serialize(current.policy)) return { ok: true, policy: current.policy, changed: false };
+      const policyText = serialize(next);
+      if (current.stored && !current.damaged && policyText === serialize(current.policy)) return { ok: true, policy: current.policy, changed: false };
+      // An edit can restore the same visible choices and still revoke an older request.
+      // Legacy format-1 policies have no revision and start at zero.
+      const revision = (current.revision ?? 0) + 1;
+      if (!Number.isSafeInteger(revision)) return { ok: false, code: 'revision-limit', message: 'Your sharing choices could not be revised.' };
+      const text = JSON.stringify({ ...JSON.parse(policyText), revision });
       try { storage.setItem(KEY, text); } catch { return { ok: false, code: 'write-failed', message: 'Your sharing choice could not be saved. Nothing was changed.' }; }
       const back = read();
-      if (!back.ok || serialize(back.policy) !== text) return { ok: false, code: 'unconfirmed', message: 'Your sharing choice could not be confirmed as saved. Check it and try again.' };
+      if (!back.ok || back.revision !== revision || serialize(back.policy) !== policyText) return { ok: false, code: 'unconfirmed', message: 'Your sharing choice could not be confirmed as saved. Check it and try again.' };
       return { ok: true, policy: back.policy, changed: true };
     });
   }
