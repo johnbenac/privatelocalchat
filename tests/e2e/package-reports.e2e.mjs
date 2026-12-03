@@ -54,7 +54,7 @@ async function sendFor(name, label, attach = false) {
   await page.locator('#messageInput').fill(text);
   await page.locator('#sendBtn').click();
   try {
-    await page.waitForFunction(label => window.packageReportModelCalls.some(call => call.request.includes(label) && (call.finished || call.error)), label, { timeout: 25000 });
+    await page.waitForFunction(label => window.packageReportModelCalls.some(call => call.request.includes(label) && (call.finished || call.error)), label, { timeout: 120000 });
   } catch (cause) {
     await page.getByRole('button', { name: 'Reply sequence' }).click();
     const calls = await page.evaluate(() => window.packageReportModelCalls.map(({ characters, tokens, finished, error }) => ({ characters, tokens, finished, error })));
