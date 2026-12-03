@@ -35,6 +35,13 @@ Copy conversations assigns new conversation and encounter IDs while retaining
 their historical links and references to saved characters. Live bindings,
 holders and credentials are excluded. Temporary chats remain in memory.
 
+With the vault enabled, the character compare-and-set and the conversation
+projection commit together. In a plain profile, the character store commits
+first. If the conversation write is interrupted, retry the same backup.
+Previously saved identical characters are reused. The conversation writer
+recovers or rolls back the transcript and its encounter records together.
+
+
 ## Changing a file format
 
 1. Add the new number to `FILE_FORMATS` and keep the reader for the old number.

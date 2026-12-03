@@ -1,0 +1,31 @@
+{
+ "format": "plc-file-snapshot/1",
+ "release": "v0.96.0",
+ "commit": "04c4a0f",
+ "commitFull": "04c4a0f26ec20aba8988532bf2ae01c6e1f0ad33",
+ "capturedAt": "2026-12-03",
+ "app": {
+  "version": "2.0.0",
+  "commit": "04c4a0f26ec20aba8988532bf2ae01c6e1f0ad33",
+  "branch": "main",
+  "environment": "release",
+  "builtAt": "2026-12-03T19:22:51.948Z"
+ },
+ "dataFixture": "016-v0.96.0-f7d67b4",
+ "passphrase": "correct horse",
+ "files": {
+  "history.json": {
+   "name": "chat-history.json",
+   "format": "plc-history/1"
+  },
+  "encrypted-backup.json": {
+   "name": "private-local-chat-2026-12-03.encrypted.json",
+   "format": "plc-encrypted-backup/1",
+   "inner": "plc-backup/2"
+  },
+  "settings.json": {
+   "name": "private-local-chat-settings.json",
+   "format": "plc-settings-transfer/2"
+  }
+ }
+}

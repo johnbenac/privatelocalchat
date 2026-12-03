@@ -1,0 +1,94 @@
+{
+  "format": "plc-history/1",
+  "exportedAt": 1796325774679,
+  "app": {
+    "version": "2.0.0",
+    "commit": "04c4a0f26ec20aba8988532bf2ae01c6e1f0ad33"
+  },
+  "threads": [
+    {
+      "id": "mx6x0kxn-4a3de8e7",
+      "title": "Packing list for a week in Lisbon, please.",
+      "systemPrompt": "",
+      "messages": [
+        {
+          "id": "mx6x0kzc-7357898b",
+          "role": "user",
+          "content": "Packing list for a week in Lisbon, please.",
+          "at": 1796263678776
+        },
+        {
+          "id": "mx6x0l0c-ed5f8e78",
+          "role": "assistant",
+          "content": "Reply to: Packing list for a week in Lisbon, please.",
+          "at": 1796263678812,
+          "model": "fake-model · 127.0.0.1"
+        },
+        {
+          "id": "mx6x0l4f-6a254e20",
+          "role": "user",
+          "content": "And what about the weather in March?",
+          "at": 1796263678959
+        },
+        {
+          "id": "mx6x0l50-eab47cdb",
+          "role": "assistant",
+          "content": "Reply to: And what about the weather in March?",
+          "at": 1796263678980,
+          "model": "fake-model · 127.0.0.1"
+        }
+      ],
+      "createdAt": 1796263678715,
+      "updatedAt": 1796263679027,
+      "folderId": "mx6x0lf3-782308c8"
+    },
+    {
+      "id": "mx6x0l5h-7fd5a404",
+      "title": "Summarise the launch notes in one line.",
+      "systemPrompt": "",
+      "messages": [
+        {
+          "id": "mx6x0lau-73651e31",
+          "role": "user",
+          "content": "Summarise the launch notes in one line.",
+          "at": 1796263679190,
+          "attachments": [
+            {
+              "id": "mx6x0l8t-cbf86391",
+              "name": "notes.txt",
+              "kind": "text",
+              "size": 70,
+              "pages": null,
+              "chars": 70
+            }
+          ]
+        },
+        {
+          "id": "mx6x0lbf-88e2943e",
+          "role": "assistant",
+          "content": "Reply to: [Attached file: notes.txt] Launch notes: the review is on Thursday and the budget is 4200 euros.  [End of notes.txt]  Summarise the launch notes in one line.",
+          "at": 1796263679211,
+          "model": "fake-model · 127.0.0.1",
+          "sources": [
+            {
+              "docId": "mx6x0l8t-cbf86391",
+              "name": "notes.txt"
+            }
+          ]
+        }
+      ],
+      "createdAt": 1796263678997,
+      "updatedAt": 1796263679318,
+      "pinned": true
+    },
+    {
+      "id": "mx6x0n6g-8cb0593a",
+      "title": "New chat",
+      "systemPrompt": "Talk like a pirate.",
+      "messages": [],
+      "createdAt": 1796263681624,
+      "updatedAt": 1796263681624,
+      "presetId": "preset-mx6x0na5-810fb71c"
+    }
+  ]
+}
