@@ -16,6 +16,7 @@ const lines = (records) => records.map((r) => JSON.stringify(r)).join('\n') + '\
 
 export async function startFakeHost({ origin, port = 0, encounterOf = null } = {}) {
   const host = { mode: 'ok', stateCount: 5, log: [], received: [], known: new Map(), replies: new Map(), unaskedReplies: [], held: new Set(), sockets: new Set(), server: null, port: 0 };
+  let blackholedMessage = null;
   const cors = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Max-Age': '60', 'Cross-Origin-Resource-Policy': 'cross-origin', Vary: 'Origin' };
   const reply = (r, causes) => ({ kind: 'reply', id: 'reply-' + r.occId, encounter: r.encounter || 'enc:fake', causes, speaker: { individualId: 'individual:fake-1' }, occ: { source: 'host:fake', id: r.occId, digest: 'sha256:' + '0'.repeat(64) },
     audience: { kind: 'encounter' }, expression: 'said', delivered: r.text, units: r.units || [{ text: r.text }], status: r.status || 'completed' });
@@ -34,11 +35,11 @@ export async function startFakeHost({ origin, port = 0, encounterOf = null } = {
       if (frame?.kind === 'message') {
         if (host.mode === 'not-admitted') return send(403, [{ kind: 'refusal', class: 'not-admitted', messageId: frame.id, reason: 'participant not admitted' }]);
         if (!host.known.has(frame.id)) { host.known.set(frame.id, { states: STATES.slice(0, host.stateCount), encounter: frame.encounter }); host.received.push(frame); }
-        if (host.mode === 'blackhole-after-receive') { req.socket.destroy(); return; }   // the host HAS the message; the page never hears
+        if (host.mode === 'blackhole-after-receive') { blackholedMessage = frame.id; req.socket.destroy(); return; }   // the host HAS the message; the page never hears
         return send(200, STATES.slice(0, host.stateCount).map((state) => ({ kind: 'receipt', state, messageId: frame.id, encounter: frame.encounter, ...(state === 'delivered' ? { worldSeq: host.received.length } : {}) })));
       }
       if (frame?.kind === 'status-query') {
-        if (host.mode === 'blackhole-after-receive') { req.socket.destroy(); return; }
+        if (host.mode === 'blackhole-after-receive' && frame.messageId === blackholedMessage) { req.socket.destroy(); return; }
         if (host.mode === 'status-refuses-not-admitted') return send(403, [{ kind: 'refusal', class: 'not-admitted', messageId: frame.messageId, reason: 'participant not admitted' }]);
         const k = host.known.get(frame.messageId);
         const records = [{ kind: 'status', messageId: frame.messageId, known: Boolean(k), states: k ? k.states : [] }];
@@ -53,7 +54,7 @@ export async function startFakeHost({ origin, port = 0, encounterOf = null } = {
   await listen();
   Object.defineProperty(host, 'url', { get: () => `http://127.0.0.1:${host.port}/message-handoff` });
   Object.defineProperty(host, 'address', { get: () => `http://127.0.0.1:${host.port}` });
-  host.setMode = (m) => { host.mode = m; if (m !== 'silent') { for (const r of host.held) { try { r.destroy(); } catch { /* gone */ } } host.held.clear(); } };
+  host.setMode = (m) => { host.mode = m; blackholedMessage = null; if (m !== 'silent') { for (const r of host.held) { try { r.destroy(); } catch { /* gone */ } } host.held.clear(); } };
   host.say = (messageId, text, { occId = 'occ-' + Math.random().toString(16).slice(2, 10), status = 'completed', units = null } = {}) => { const list = host.replies.get(messageId) || []; list.push({ text, occId, status, units }); host.replies.set(messageId, list); return occId; };
   host.unasked = (text, { occId = 'unasked-' + Math.random().toString(16).slice(2, 10) } = {}) => { host.unaskedReplies.push({ text, occId }); return occId; };
   host.stop = () => new Promise((resolve) => { const s = host.server; host.server = null; for (const sock of host.sockets) sock.destroy(); s.close(() => resolve()); });
