@@ -37,12 +37,14 @@ const executors = [];
 let room, db, forwarding;
 const gates = new Map();
 for (const marker of ['Hold through duplicate startup', 'Hold through revocation']) {
-  gates.set(marker, { reached: Promise.withResolvers(), release: Promise.withResolvers() });
+  gates.set(marker, {
+    reached: Promise.withResolvers(), completed: Promise.withResolvers(), release: Promise.withResolvers(),
+  });
 }
-function bounded(promise) {
+function bounded(promise, ms = 20000) {
   let timeout;
   return Promise.race([promise, new Promise((_, reject) => {
-    timeout = setTimeout(() => reject(new Error('Qualification gate was not reached.')), 20000);
+    timeout = setTimeout(() => reject(new Error('Qualification gate was not reached.')), ms);
   })]).finally(() => clearTimeout(timeout));
 }
 async function prepareHuman(name) {
@@ -66,6 +68,7 @@ async function prepareHuman(name) {
     };
   });
   const page = await browser.newPage();
+  page.setDefaultTimeout(120000);
   await page.goto(room.url);
   await page.getByLabel('Your holder key').waitFor();
   await page.waitForFunction(() => document.querySelector('#holder').value.length === 43);
@@ -105,12 +108,14 @@ try {
       const body = Buffer.concat(chunks);
       const submitted = JSON.parse(body);
       const gate = [...gates.entries()].find(([marker]) => submitted.messages.at(-1).content.endsWith(marker))?.[1];
-      const result = await fetch(endpoint(executors[1]), {
+      const upstream = fetch(endpoint(executors[1]), {
         method: 'POST', body, headers: { 'content-type': 'application/json' },
       });
+      if (gate) gate.reached.resolve();
+      const result = await upstream;
       const payload = await result.text();
       if (gate) {
-        gate.reached.resolve();
+        gate.completed.resolve(result.ok && Boolean(JSON.parse(payload).text?.trim()));
         await gate.release.promise;
       }
       if (!response.destroyed) response.writeHead(result.status, { 'content-type': 'application/json' }).end(payload);
@@ -196,6 +201,7 @@ try {
     if (attempt === 99) throw new Error('The revoked original remained pending.');
     await delay(20);
   }
+  assert.equal(await bounded(revoked.completed.promise, 110000), true);
   assert.equal(records().some(event => event.source === 'agent' && event.requestId === original), false);
   await post(a.page, 'After the participant cutoff');
   await a.page.getByText('After the participant cutoff', { exact: false }).waitFor();
