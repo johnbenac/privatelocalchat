@@ -58,7 +58,7 @@ for (const lag of [0, Infinity]) test('W05: a failed coordination acknowledgemen
   assert.equal(pending.keys[KEY], '-', 'absence does not become an empty string');
   assert.match(pending.ph[1][KEY], digest);
   assert.ok(pending.pos.every((view) => view[KEY] === '-' || digest.test(view[KEY])));
-  assert.ok(!JSON.stringify(pending).includes('{"a":1}'), 'pending state holds digests only');
+  assert.ok(!JSON.stringify(pending).includes(JSON.stringify('{"a":1}').slice(1, -1)), 'pending state holds digests only');
   backend.failing.casCount = null;
   // A fresh tab sees the forward pair. A stale tab can settle back, so the first result must remain unconfirmed.
   const other = tab(shared, () => lag);
@@ -266,27 +266,40 @@ test('a completed vault round trip during write proof blocks the older character
   assert.equal(shared.map.get(KEY), '{"restored":true}');
 });
 
-test('character authority refuses a missing main with a surviving use witness after parallel first use', async () => {
+test('parallel character first use refuses unreadable storage and later loss of witnessed authority', async () => {
   // Four actors share a lock and the same durable authority. Every first-use
   // save must survive. After partial data loss, no actor may adopt its view.
   const name = 'plc-characters-coord';
   for (let round = 0; round < 20; round++) {
     const idb = createFakeIndexedDB(), shared = backing(), locks = createMemoryLocks();
+    const existing = JSON.stringify({ format: 1, revision: 5, records: [] });
+    tab(shared, () => 0).setItem(KEY, existing);
+    let unreadable = false;
     const actor = (requireUseWitness) => {
       const storage = tab(shared, () => 0);
       const backend = idbBackend(idb, { name, requireUseWitness });
-      return mkStore(storage, createCoordination({ backend, keys: [KEY], read: read(storage) }), locks);
+      const coordination = createCoordination({ backend, keys: [KEY], read(key) {
+        if (unreadable) throw new Error('test: storage read unavailable');
+        return storage.getItem(key);
+      } });
+      return mkStore(storage, coordination, locks);
     };
     const actors = Array.from({ length: 4 }, () => actor(true));
     const first = await Promise.all(actors.map(async (store) => ({ store, preparation: await prep(store) })));
+    unreadable = true;
+    const unavailable = await Promise.all(first.map(({ store, preparation }) => store.commit(preparation)));
+    assert.ok(unavailable.every(({ code, ok }) => !ok && code === 'no-freshness'));
+    const authority = idb.databases.get(name).stores.get('state');
+    assert.equal(authority.size, 0, 'unreadable storage creates neither main nor the witness');
+    assert.equal(shared.map.get(KEY), existing);
+    unreadable = false;
     const acknowledged = await Promise.all(first.map(({ store, preparation }) => store.commit(preparation)));
     assert.equal(acknowledged.filter(({ ok }) => ok).length, 4);
     const raw = shared.map.get(KEY);
     const state = JSON.parse(raw);
-    assert.equal(state.revision, 4);
+    assert.equal(state.revision, 9);
     assert.deepEqual(state.records.map((r) => r.admissions[0]).sort(),
       first.map(({ preparation }) => preparation.admissionId).sort());
-    const authority = idb.databases.get(name).stores.get('state');
     assert.equal(authority.get('used'), true);
     assert.equal(authority.get('main').state, 'stable');
     authority.delete('main');
@@ -301,7 +314,7 @@ test('character authority refuses a missing main with a surviving use witness af
       const withoutWitness = actor(false);
       assert.equal((await withoutWitness.commit(await prep(withoutWitness))).ok, true,
         'negative control: without the witness, the lost authority is silently adopted');
-      assert.equal(JSON.parse(shared.map.get(KEY)).revision, 5);
+      assert.equal(JSON.parse(shared.map.get(KEY)).revision, 10);
     }
   }
 });
