@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { addParticipant, assistantId, digestOf, emptyLedger, encounterId,
-  ensureEncounter, personId, recordEvent } from '../chat/encounters/records.mjs';
+  ensureEncounter, materializeLegacy, personId, recordEvent } from '../chat/encounters/records.mjs';
 import { exportSelectedReport } from '../chat/encounters/selected-report.mjs';
 import { readSelectedReport } from '../chat/encounters/selected-report-wire.mjs';
 
@@ -144,4 +144,19 @@ test('explicit selection does not automatically add an unselected lineage source
   assert.deepEqual(report.omissions, [
     { reason: 'not-selected', count: 1 }, { reason: 'unavailable-lineage', count: 1 },
   ]);
+});
+
+test('default selection omits unattributed legacy rows and explicit legacy selection refuses', async () => {
+  const value = ledger();
+  const legacy = materializeLegacy(value, {
+    thread, message: 'older', text: 'unattributed old message', role: 'user',
+  });
+  assert.equal(legacy.ok, true);
+  add(value, 'attributed');
+  const { report, bytes } = await read(value);
+  assert.deepEqual(report.events.map(event => event.id), ['attributed']);
+  assert.deepEqual(report.omissions, [{ reason: 'not-selected', count: 1 }]);
+  assert.doesNotMatch(new TextDecoder().decode(bytes), /unattributed old message/);
+  assert.deepEqual(await exportSelectedReport(value, { ...exportOptions, eventIds: [legacy.event.id] }),
+    { ok: false, code: 'attribution' });
 });

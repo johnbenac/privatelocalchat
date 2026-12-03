@@ -25,7 +25,7 @@ function selectEvents(ledger, encounter, recipients, requested, count) {
   const candidates = new Map();
   for (const { id } of orderEvents(ledger, encounter.id)) {
     const event = ledger.events[id];
-    if (requested && !requested.has(id)) { count('not-selected'); continue; }
+    if (requested ? !requested.has(id) : event.standing === 'legacy') { count('not-selected'); continue; }
     if (event.private === true || event.audience?.scope === 'private') { count('private'); continue; }
     if (!permits(event, encounter, recipients, ledger.participants)) { count('outside-audience'); continue; }
     if (event.state !== 'final') { count('unavailable-content'); continue; }
