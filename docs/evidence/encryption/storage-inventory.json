@@ -551,6 +551,12 @@
       "owner": "scripts/service-worker.js, runtime/providers/cache-api-backend.mjs"
     },
     {
+      "name": "Cache Storage: verified Whisper recognition model files",
+      "class": "device",
+      "owner": "runtime/transcription/whisper-artifacts.mjs",
+      "note": "Caches only pinned public model artifacts, never recording or transcript content"
+    },
+    {
       "name": "throw-away IndexedDB probe databases",
       "class": "plain",
       "owner": "chat/connection/connection-glue.mjs, chat/connection/private-mode.mjs",

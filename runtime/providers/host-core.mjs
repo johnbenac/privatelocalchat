@@ -348,11 +348,17 @@ export function createHost({ adapters, storage = {}, providerId = "provider", li
   // the family's business, not this host's.
   const families = new Map();      // engine -> { adapter, info, config, chain }
   const invocations = new Map();   // invocationId -> invocation
+  const familyChanges = new Set();
+  const familyBusy = (port, id) => send(port, { id, type: "error", error: {
+    name: "StateError", class: "provider-unavailable", code: "engine-transition-in-progress",
+    message: "Wait for the current engine load or unload.", retryable: true
+  } });
 
   async function onEngineLoad(port, id, m) {
     const engine = m.engine; const factory = typeof engine === "string" ? adapters[engine] : null;
     if (!factory) return send(port, { id, type: "error", error: { name: "ConfigError", class: "invalid-request", code: "unknown-engine", message: `unknown engine ${String(engine)}` } });
     if (engine === adapterName && adapter) return send(port, { id, type: "error", error: { name: "ConfigError", class: "invalid-request", code: "engine-is-text-engine", message: `${engine} is the loaded text engine; use load, not engine-load` } });
+    if (familyChanges.has(engine)) return familyBusy(port, id);
     const config = withDiagnostics({ ...(m.config || {}), adapter: engine });
     const steady = Number.isFinite(m.needs?.steadyBytes) ? m.needs.steadyBytes : 0;
     if (Number.isFinite(m.maxBytes)) {
@@ -368,10 +374,17 @@ export function createHost({ adapters, storage = {}, providerId = "provider", li
       if (!r.ok) return send(port, { id, type: "error", error: { name: "BudgetError", class: "out-of-memory", code: "memory-over-budget", reason: "memory-over-budget", message: `loading ${engine} would need about ${r.numbers.requestedPeakBytes} bytes beside the ${r.numbers.heldBytes} held, over this page's limit of ${r.numbers.limitBytes}${r.numbers.limitMeasured ? "" : " (an unmeasured default)"}`, advice: "Unload something first: the runtime never unloads a model by itself.", detail: r } });
       budgetAdvisory = r.advisory ?? null;   // over a limit nobody measured: the load goes ahead and the answer says so
     }
-    const previous = families.get(engine);
-    if (previous) { try { await previous.adapter.unload?.(); } catch { /* replaced anyway */ } families.delete(engine); }
+    familyChanges.add(engine);
     let instance = null;
     try {
+      const previous = families.get(engine);
+      if (previous) {
+        families.delete(engine);
+        for (const invocation of [...invocations.values()]) {
+          if (invocation.engine === engine) abortInvocation(invocation.invocationId, { by: "supervisor", reason: "engine-reload" });
+        }
+        try { await previous.adapter.unload?.(); } catch { /* replaced anyway */ }
+      }
       instance = factory();
       await instance.preflight?.(config);
       const info = await instance.load(config, { onProgress: (p) => send(port, { id, type: "progress", progress: p }) });
@@ -384,16 +397,19 @@ export function createHost({ adapters, storage = {}, providerId = "provider", li
       const c = classifyEngineError(err, { phase: "load" }, hooks);
       broadcast({ type: "engine-state", engine, state: "faulted", detail: { class: c.class, code: c.code, message: c.message.slice(0, 300) }, at: Date.now() });
       send(port, { id, type: "error", error: { ...serializeError(err), message: c.message, code: c.code, class: c.class, reason: c.reason, advice: c.advice, phase: "load", retryable: true } });
-    }
+    } finally { familyChanges.delete(engine); }
   }
 
   async function onEngineUnload(port, id, m) {
+    if (familyChanges.has(m.engine)) return familyBusy(port, id);
     const f = families.get(m.engine);
     if (!f) return send(port, { id, type: "result", value: { unloaded: false, engine: m.engine } });
-    budget?.release(m.engine);
+    familyChanges.add(m.engine);
+    families.delete(m.engine);
     for (const inv of [...invocations.values()]) if (inv.engine === m.engine) abortInvocation(inv.invocationId, { by: "supervisor", reason: "engine-unload" });
-    try { await f.adapter.unload?.(); families.delete(m.engine); broadcast({ type: "engine-state", engine: m.engine, state: "unloaded", at: Date.now() }); send(port, { id, type: "result", value: { unloaded: true, engine: m.engine } }); }
-    catch (err) { families.delete(m.engine); broadcast({ type: "engine-state", engine: m.engine, state: "faulted", detail: { phase: "unload", message: String(err?.message || err) }, at: Date.now() }); send(port, { id, type: "error", error: { ...serializeError(err), class: "runtime-fault" } }); }
+    try { await f.adapter.unload?.(); broadcast({ type: "engine-state", engine: m.engine, state: "unloaded", at: Date.now() }); send(port, { id, type: "result", value: { unloaded: true, engine: m.engine } }); }
+    catch (err) { broadcast({ type: "engine-state", engine: m.engine, state: "faulted", detail: { phase: "unload", message: String(err?.message || err) }, at: Date.now() }); send(port, { id, type: "error", error: { ...serializeError(err), class: "runtime-fault" } }); }
+    finally { budget?.release(m.engine); familyChanges.delete(m.engine); }
   }
 
   function emitInv(inv, type, data = {}, transfer = null) {

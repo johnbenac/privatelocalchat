@@ -69,7 +69,16 @@ try {
 }
 const privateTier = privateManifest ? modelCatalog.order.at(-1) : null;
 const isPrivateTier = tier => privateTier !== null && tier === privateTier;
-const host = createModelHost({catalog:modelCatalog, settings:appLocal, posture, fallback:false, credentials:({endpoint})=>sourceCredential(endpoint)});
+const host = createModelHost({catalog:modelCatalog, settings:appLocal, posture, fallback:false,
+ workerUrl:new URL('./runtime/transcription/plc-model-host.worker.mjs',import.meta.url).href, credentials:({endpoint})=>sourceCredential(endpoint)});
+let localTranscription;
+async function transcription() {
+ const { createLocalTranscription } = await import('./runtime/transcription/local-transcription.mjs');
+ return localTranscription ||= createLocalTranscription({
+   async provider() { await initFinished; return host.provider(); },
+   memoryManager: () => window.plcMemoryReady?.(),
+ });
+}
 
 async function withPrivateModelWrite(run) {
   await initFinished;
@@ -499,6 +508,12 @@ window.localModels={
   async removeTier(tier){await initFinished;downloadRecovery.cancel();for(let i=0;i<1200&&host.getState().busy;i++)await new Promise(r=>setTimeout(r,100));/* the engine refuses to delete files while any model is in memory, so memory is freed first (the next message loads it again) */if(host.getState().load.state!=='unloaded'){userFreed=true;await host.unload();}await host.remove(tier,{confirmed:true});return host.getState();},
   async refreshStorage(){await host.refreshStorage();return state?.storage;},
   async requestPersist(){return host.requestPersist();},
+  async describeTranscription(){return (await transcription()).describe();},
+  async transcribeRecording(audio, options){
+    if (!await ensureSourceNotice({storage:appLocal,dialogs:window.plcDialogs})) throw new DOMException('Transcription stopped.','AbortError');
+    options?.signal?.throwIfAborted();
+    return (await transcription()).transcribe(audio, options);
+  },
   async generate(messages,{signal,onToken,onFinish,binding,attemptId=crypto.randomUUID(),retryOf}={}) {
     const loaded = host.getState();
     if ((!binding && mode !== 'local') || loaded.load.state !== 'ready') throw new Error('Load an on-device model before sending.');

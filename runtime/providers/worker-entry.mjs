@@ -11,12 +11,12 @@
 import { createHost } from "./host-core.mjs";
 
 // providerId and lockPrefix default to the values the package's own Worker entry has always used (kept so that entry is unchanged); a consumer passes its own.
-export function startHostWorker(registry, { providerId = "cfp-model-host", lockPrefix = "cfp-model-host-", scope = globalThis, hooks = {}, diagnostics } = {}) {
+export function startHostWorker(registry, { providerId = "cfp-model-host", lockPrefix = "cfp-model-host-", scope = globalThis, hooks = {}, diagnostics, budget } = {}) {
   const { adapters, storage } = registry.hostOptions();
   const randomName = typeof scope.crypto?.randomUUID === "function" ? scope.crypto.randomUUID() : `${Math.random().toString(36).slice(2)}${Date.now()}`;
   const lockName = `${lockPrefix}${randomName}`;
   const hasLocks = typeof scope.navigator !== "undefined" && !!scope.navigator?.locks?.request;
-  const host = createHost({ providerId, livenessLock: hasLocks ? lockName : null, adapters, storage, hooks, ...(diagnostics === undefined ? {} : { diagnostics }) });
+  const host = createHost({ providerId, livenessLock: hasLocks ? lockName : null, adapters, storage, hooks, budget, ...(diagnostics === undefined ? {} : { diagnostics }) });
 
   // Messages that arrive before the lock is held are buffered, then replayed, so a client that talks early is never dropped.
   let attached = false; const early = [];

@@ -134,11 +134,12 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc-presets-coord` | indexedDB | `plain` | one record: the generation and SHA-256 digest of the exact saved preset list, with no preset contents; used to confirm freshness across tabs. The record is cleared before encrypted preset changes and when erasing saved data. | 1 | unreleased |
 | `plc-vault` | indexedDB | `vault` | the encrypted header and log | 1 | v0.47.0 |
 
-**Device stores (3)**
+**Device stores (4)**
 
 | Name | Class | Written by |
 | --- | --- | --- |
 | Cache Storage: the saved app and, where OPFS cannot be used, model files | `device` | scripts/service-worker.js, runtime/providers/cache-api-backend.mjs |
+| Cache Storage: verified Whisper recognition model files | `device` | runtime/transcription/whisper-artifacts.mjs |
 | OPFS model and voice files | `device` | runtime/providers/, chat/voice/voice-engine.mjs |
 | throw-away IndexedDB probe databases | `plain` | chat/connection/connection-glue.mjs, chat/connection/private-mode.mjs |
 
@@ -184,6 +185,7 @@ What the app sends depends on the mode the person is in. This section goes mode 
 ### c. Voice
 
 - **Dictation and voice calls** listen with the browser's speech recognition. The app starts it and receives the words; the audio goes wherever the browser sends it. Depending on the browser that can be the browser maker's server; the app cannot tell. The app does not record or store audio: its only other use of the microphone is a permission test that stops at once. The long voice message feature keeps the words and the time it took, not the sound.
+- **Transcribe a recording** is a separate control in the composer’s plus menu. It reads a WAV file that the person picks, transcribes it locally with Whisper and shows editable words for copying. The app does not upload or keep the recording or transcript. First use can download the pinned model from the configured model source. Only verified public model bytes are kept in Cache Storage for reuse.
 - **Reading aloud** uses either an on-device voice (Kokoro or Kitten, downloaded as in section d, and run in the browser; the text stays on the device) or the browser's own voices. The app lists voices that run on the device first, but may use any voice the browser offers; whether such a voice sends the text to a service is the browser's choice.
 - What a call sends to a model is the same as in section a or b.
 
@@ -388,7 +390,7 @@ A host named in the source is not a host the app contacts: the provider list and
 | `research.kudelskisecurity.com` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/modular.js` |
 | `soatok.blog` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/hkdf.js` |
 | `tches.iacr.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/weierstrass.js` |
-| `web.dev` | `chat/vendor/embedding/worker.js`, `chat/vendor/voice/worker-kokoro.js`, `chat/vendor/voice/worker.js` |
+| `web.dev` | `chat/vendor/embedding/worker.js`, `chat/vendor/voice/ort.wasm.min.mjs`, `chat/vendor/voice/worker-kokoro.js`, `chat/vendor/voice/worker.js` |
 | `webgpureport.org` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
 | `words.filippo.io` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js` |
 | `www.apache.org` | `chat/vendor/pdfjs/pdf.min.mjs`, `chat/vendor/pdfjs/pdf.worker.min.mjs`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |

@@ -293,6 +293,13 @@ export function createShell(app) {
   registry.register("plus", { id: "project", label: "Work in a project", desc: "Start a chat in a project", icon: "folder", order: 30, open: () => app.moveCurrentToProject() });
   registry.register("plus", { id: "instructions", label: "Instructions for this chat", desc: "Tell the model how to answer", icon: "edit", order: 40, open: () => { const d = $("systemPromptContainer"); d.open = true; d.scrollIntoView({ block: "nearest" }); $("systemPromptInput")?.focus(); } });
   registry.register("plus", { id: "voice-note", label: "Record a voice note", desc: "Speak, then send it as a message", icon: "waveform", order: 50, open: () => app.toggleVoiceNote(), visible: () => app.canRecordNote() });
+  registry.register("plus", { id: "local-transcription", label: "Transcribe a recording", icon: "waveform", order: 55,
+    visible: () => Boolean(app.models?.transcribeRecording),
+    open: async () => {
+      const { openLocalTranscription } = await import("../voice/local-transcription-ui.mjs");
+      await openLocalTranscription({ el: (tag, cls, text) => h(tag, { class: cls, text }), dialogs: app.dialogs,
+        describe: app.models.describeTranscription, transcribe: app.models.transcribeRecording });
+    } });
   registry.register("plus", { id: "prepared-interaction", label: "Prepared interaction", icon: "book", order: 60,
     open: () => app.openPreparedInteraction(), visible: () => Boolean(app.currentThread() && !app.currentThread().mind) });
   function plusRows() { return registry.list("plus").map((i) => ({ label: i.label, desc: typeof i.desc === "function" ? i.desc() : i.desc, disabled: typeof i.disabled === "function" ? i.disabled() : i.disabled, icon: i.icon, onClick: i.open })); }

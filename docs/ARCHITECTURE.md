@@ -12,6 +12,14 @@ A static, no-framework browser app: one HTML page, ES modules, no build step for
 
    What is still in the page, in what order it comes out, and what is done: `docs/RESTRUCTURE-PLAN.md`.
 
+Recorded-audio transcription uses the existing model host alongside its text
+engines. `chat/voice/local-transcription-ui.mjs` reads an explicitly selected
+WAV and calls the `localModels.transcribeRecording` action. The PLC worker in
+`runtime/transcription/plc-model-host.worker.mjs` registers the shared Whisper
+adapter and negotiates its budget. Its file reader only caches verified model
+artifacts. The existing live dictation controls still use their browser
+recognition path.
+
 ## How features talk to each other
 
 These are the official connection points; anything else is a bug waiting to happen.
@@ -38,7 +46,7 @@ These are the official connection points; anything else is a bug waiting to happ
 | `plcApp` | `index.html` | the facade the shell uses: threads, open library/help/share, attach files, `loadVoice()`, `loadMemory()`, `getEmbedder()`, `lock`, `offline` (connection state, offline checklist, fixes), `openLockSettings()`... |
 | `plcShell` | `chat/shell` | open Settings or search from outside |
 | `plcDialogs` | `index.html` (set from `chat/dialogs.mjs`) | `confirm`, `alert`, `copyText`, `open` (the titled dialog the others are built on) for modules that cannot be handed the dialogs |
-| `localModels` | `local-models.js` | the chat model: state, `view`, actions (`ensureReady`, `freeMemory`, `setMode`, `saveRuntime`...), `offlineApp` (what the service worker reports about the saved app and runtime files; fires `offline-status` on the window) |
+| `localModels` | `local-models.js` | the model-host controller: chat model state, `view`, actions (`ensureReady`, `freeMemory`, `setMode`, `saveRuntime`...), `offlineApp` (what the service worker reports about the saved app and runtime files; fires `offline-status` on the window) |
 | `APP_BUILD` | `build-info.js` (written by the build) | the commit, version and environment of this copy of the app; the module location comes from it |
 | `__plcBooted` | `index.html` | set when start-up finished; the head script's failure banner reads it |
 | `plcMemoryReady`, `plcOneAtATime` | `index.html` (published from `chat/models/services.mjs`) | the memory manager promise, and a flag it keeps for `local-models.js` |

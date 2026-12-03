@@ -367,6 +367,7 @@
   ],
   "web.dev": [
    "chat/vendor/embedding/worker.js",
+   "chat/vendor/voice/ort.wasm.min.mjs",
    "chat/vendor/voice/worker-kokoro.js",
    "chat/vendor/voice/worker.js"
   ],

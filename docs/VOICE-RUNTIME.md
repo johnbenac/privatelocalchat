@@ -91,3 +91,22 @@ The bundle contains eSpeak NG (GPL-3.0-or-later), so the combined app cannot be 
 ## Measured (headless Chromium on Centroid, 16 cores, no GPU)
 
 Short two-sentence text, 7.9 s of audio: real-time factor 2.3 to 5.8 (varies by run), first audio 0.6 to 1.0 s, 4 threads. One machine, not a calibration.
+
+## Local transcription
+
+The composer’s **Transcribe a recording** control runs Whisper tiny.en Q8 in the
+PLC model-host worker. It accepts 0.3–30 seconds of 16 kHz mono PCM WAV and
+returns editable text. The original audio and returned text stay in browser
+memory. The app uses no browser speech-recognition service for this control.
+
+The model comes from the first configured model source. Its immutable version
+and artifact digests come from model-runtime's Whisper manifest. Each cache
+entry is bound to the source address and content digest. Size and digest are
+checked again on cache reads. When the operation ends, PLC unloads the model
+and releases its memory lease.
+
+The speech workers and speech input use the same version and build of the
+ONNX Runtime Web WASM assets. The model-host worker lazily loads one copy of
+the ONNX module for speech recognition. `ops/voice/build-worker.mjs` copies
+`ort.wasm.min.mjs` from the pinned ONNX Runtime Web 1.31.1 package.
+Its SHA-256 is `c21d9c326d453a4a61398270c804d5979e118540597cb0c07f7b3d64e6098234`.

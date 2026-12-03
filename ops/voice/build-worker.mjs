@@ -39,7 +39,7 @@ await build({
 });
 
 const dist = path.join(nm, "onnxruntime-web/dist");
-for (const f of ["ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]) fs.copyFileSync(path.join(dist, f), path.join(out, f));
+for (const f of ["ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]) fs.copyFileSync(path.join(dist, f), path.join(out, f));
 
 const read = (p) => JSON.parse(fs.readFileSync(path.join(nm, p, "package.json"), "utf8"));
 const ort = read("onnxruntime-web"), phonemizer = read("phonemizer"), fflate = read("fflate");

@@ -339,7 +339,7 @@
         "hash-blob-chunks.mjs": "3a88d13936c95cc1446460ca9a41e491518e9a8374c87a6ad273a09eb994ef44",
         "hash-blob-worker.mjs": "c65298300f4846e278ffc2874cd8cc7ad77bea5b012bb1f19dc6acb973aaec4e",
         "hash-blob.mjs": "522d58a7e2b61105d9fc464e8f0b58ac90bc9df5590e9cd2921ceec363a59798",
-        "host-core.mjs": "6af35b686a78c6478927f3fea9aa9270b6b9deb74e7c730e77f9043033c8e1d8",
+        "host-core.mjs": "9d1094af88a35deb55a191de2585efcfca560d051027b44427b26ed9fc25c86f",
         "host.worker.mjs": "f1dd77990bdd27ebfc13e7cf3ec64e4f03cc98069f74ebd48475d28f8cf91205",
         "image-tiny-sd.mjs": "2fa3fd961d9904909256d2267f5024b40223ec3831f73e3890cded75f1e45c35",
         "index.mjs": "b20b7f5fc052869ef8ac334c0abd48f444219bb618037a02b15b91cc3afed4c4",
@@ -364,6 +364,7 @@
         "speech-kitten.mjs": "ed5ddb456584f2e2b0fc3cfedadbecad245118dfdafac67842a4eada10fcfb62",
         "speech-kokoro.mjs": "ebb95b090bfd27ebf15b113c858a70e3747196629a85079fd10c41e110a96a56",
         "speech-speecht5.mjs": "2afafe354b7b789d33f243e1cfc70fdacbf7bbcbe051309b143e8d774e8bc30f",
+        "speech-whisper.mjs": "0b86f9ed9938033c2183179787635cf175a3eeb1cd573ff1971d069a8509692b",
         "speecht5-session-engine.mjs": "db1cc5cda172b60b449011f5ab99a1ea6966b3ef81d022dd03939cbb6cb5b902",
         "structured.mjs": "1de04d6694c7de2ccd9453cf12effbdbce54a00fdcf5fe8439e74f957411abfc",
         "tar-core.mjs": "63f6ae435bd3a846d08d168a2033a0aad38f01641afbc4363b52ce89b6f701c5",
@@ -387,19 +388,21 @@
         "vendor/wllama/v1q/default.wasm": "b72350ef4391729724af4798f4491948148aa3745c1aa4d11b9491bc4fd34f67",
         "vendor/wllama/v1q/wllama.js": "267d7e3d29d273934c8c756ed719f971f84d7d3428e479c64bb2b8346721f6a6",
         "verify.mjs": "fa07c705dd0d9f5d2c576e6f3ae48928bf0fce1691e67e8b1a4e996aaac250fb",
-        "worker-entry.mjs": "6e4cb2c234df3dc45c6962fbf96694f2421251b5f0063dd01013418b14b2d301"
+        "whisper-dsp.mjs": "cf4c51789f6a5b208f7eb770218413dc827937301e72bd41be7b724d69c51ee9",
+        "whisper-manifest.mjs": "42902a9968a33ac951816a4ac9a0dbcb47046abfc2e0e4ca2df809b5bdc00283",
+        "worker-entry.mjs": "5f96005ef6d366567f26654b8a206b7e1d9e8981627524366838c2f3563d6a49"
       },
       "license": "AGPL-3.0-only",
       "name": "model-runtime",
       "owner": "plc",
       "package": {
-        "file": "model-runtime-1.10.0.tar.gz",
-        "sha256": "9a0fc792d65efc835fbaa54331b97ddba0ab3e5a1baa1ac5cf1820bc10397271",
+        "file": "model-runtime-1.11.0.tar.gz",
+        "sha256": "6ffe6bbfed5ced3065dcfbe1697e88260c799da1f909afaef9e61e5ce7f0f715",
         "type": "generic"
       },
       "path": "runtime/providers",
-      "tree_sha256": "d8d794455eefbfe29a3243b70b5ef1670989dea8930fee5c038dab834f6e69b0",
-      "version": "1.10.0"
+      "tree_sha256": "0b8f2f1ac11df7e3a337e803d616f1fb488ab67edb740d72f7e5c576fee1f0fe",
+      "version": "1.11.0"
     },
     {
       "files": {
