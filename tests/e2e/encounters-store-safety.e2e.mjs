@@ -50,6 +50,7 @@ try {
   let d = await dump(); const rec = d.idb[COORD]?.state?.[0];
   assert(rec && rec.v === 1 && rec.state === 'stable' && Number.isSafeInteger(rec.gen) && rec.gen >= 2, 'a stable coordination record exists in IndexedDB: ' + text(rec));
   assert(Object.values(rec.keys).every((x) => /^[0-9a-f]{64}$/.test(x)) && Object.keys(rec.keys).sort().join() === 'chatThreads,' + LEDGER, 'it names SHA-256 digests of the two stores only');
+  assert(d.idb[COORD].state.includes(true), 'the use witness accompanies the authority');
   assert(!text(rec).includes(MARK) && !text(rec).includes('Reply to'), 'no payload in the record');
   const stored = JSON.parse(d.local.chatThreads); const all = stored.flatMap((t) => t.messages.map((m) => m.content));
   assert(['first tab ', 'second tab ', 'first tab again '].every((p) => all.some((c) => c === p + MARK)), 'every acknowledged message is stored: ' + all.join('|'));
@@ -67,6 +68,65 @@ try {
   await send(page, 'a tab without the fault still saves ' + MARK); await done(page); assert((await last(page)).ok === true, 'the healthy tab is acknowledged');
   ok('2 record store unavailable: definite refusal, bytes unchanged, other tabs unaffected');
   await tab2.close();
+
+  // Remove only main in this test-owned profile. The surviving witness must
+  // prevent the shipped sender from silently treating the tab as a first writer.
+  await page.waitForFunction(({ MARK }) => JSON.parse(localStorage.getItem('chatThreads') || '[]')
+    .some((thread) => thread.messages.some(({ content }) => content === 'Reply to: a tab without the fault still saves ' + MARK)),
+  { MARK });
+  const savedAuthority = await dump();
+  const setMain = (record) => page.evaluate(async ({ COORD, record }) => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(COORD);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('state', 'readwrite');
+        const store = tx.objectStore('state');
+        if (record === null) store.delete('main');
+        else store.put(record, 'main');
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+  }, { COORD, record });
+  await setMain(null);
+  const beforeMissingSave = await dump();
+  try {
+    await send(page, 'missing authority ' + MARK);
+    await page.waitForFunction(() => window.plcApp.encounters.lastResult()?.code === 'coordination-missing-main');
+    const refused = await dump();
+    assert(text(refused.idb[COORD].state) === '[true]', 'the surviving witness remains the only authority entry');
+    assert(refused.local.chatThreads === beforeMissingSave.local.chatThreads, 'the refusal leaves chatThreads untouched');
+    assert(refused.local[LEDGER] === beforeMissingSave.local[LEDGER], 'the refusal leaves the encounter ledger untouched');
+  } finally { await setMain(savedAuthority.idb[COORD].state[0]); }
+  ok('2b missing main with surviving witness: both stores remain byte-for-byte unchanged');
+
+  const rolledBack = await page.evaluate(async () => {
+    const { idbBackend } = await import('/releases/' + window.APP_BUILD.commit + '/chat/encounters/coordination.mjs');
+    const name = 'test-encounter-authority-atomicity';
+    const backend = idbBackend(indexedDB, { name, requireUseWitness: true });
+    const put = IDBObjectStore.prototype.put;
+    let aborted = 0;
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args);
+      if (args[1] === 'used' && this.transaction.db.name === name) {
+        request.onsuccess = () => { aborted++; this.transaction.abort(); };
+      }
+      return request;
+    };
+    try {
+      for (let round = 0; round < 20; round++) {
+        const refused = await backend.cas(null, { gen: 1 }).then(() => false, () => true);
+        if (!refused || await backend.get() !== null) return false;
+      }
+      return aborted === 20;
+    } finally { IDBObjectStore.prototype.put = put; }
+  });
+  assert(rolledBack, 'aborting after both put requests rolled back main and used in twenty real IDB transactions');
+  ok('2c abrupt IndexedDB abort rolls back authority and its witness together in twenty repeats');
 
   // ---- 3 the encrypted vault ----
   await openSettings('security'); await page.click('.set-row:has-text("App lock") button');
