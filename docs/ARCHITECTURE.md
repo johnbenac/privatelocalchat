@@ -72,7 +72,7 @@ chat/mind/              a conversation with a mind on this computer (docs/MIND-C
 chat/lock/              the app lock and the not-locked reminder
 chat/vault/             the encrypted vault: keys and the append-only log (vault.mjs), where it lives (vault-db.mjs), the one storage interface the app uses (vault-store.mjs: appLocal / appSession), the shared exact-text durability protocol for individual keys (single-key-write-scope.mjs), which key is kept where (key-classes.mjs), the unlock screen, the compaction that follows a permanent delete so the deleted chat's key record is really removed (compaction-scheduler.mjs, docs/VAULT-COMPACTION-ON-DELETE.md). See docs/ENCRYPTION-AT-REST-PLAN.md
 chat/history/           chat history in and out: export, import (with preview), clear
-chat/core/              the chat core, in slices: the page's own furniture (toast, About, sidebar, popup menus) so far, and the messages on screen
+chat/core/              conversation-core.mjs owns turn composition and staged reply lifecycle. conversation-invoker.mjs uses injected document, network and runtime ports. sender.mjs binds those ports to browser controls, events, thread persistence and the vault.
 chat/provider/          the connected provider: endpoint, token per destination, model list, theme, provider catalogue
 chat/list/              the conversation list, its menus and projects
 chat/context/           the context meter and the summary divider; and the context composer for a receiving individual (composer.mjs pure, receiver-context.mjs the page side, attribution.mjs reported handles: docs/CONTEXT-COMPOSER.md)

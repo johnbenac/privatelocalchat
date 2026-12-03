@@ -5,7 +5,8 @@
 //
 // host: g (the running answer: gen, controller, busy, with setters), M(), moduleBase(), currentThreadId(), and the page capabilities named in the destructure below
 // (threads, the messages view, the provider settings, documents, the event list)
-import { buildApiRequest, readApiStream, errorDetail } from '../provider/api-formats.mjs';
+import { createConversationCore } from './conversation-core.mjs';
+import { createConversationInvoker } from './conversation-invoker.mjs';
 import { assistantId, audienceWithin, digestOf, personId } from '../encounters/records.mjs';
 
 export function createSender(host) {
@@ -42,6 +43,13 @@ export function createSender(host) {
     }
     return models;
   }
+
+  const conversation = createConversationCore({ invoke: createConversationInvoker({
+    prepareProviderMessages: messages => docsUi.apiMessages(messages),
+    fetchRequest: (...args) => fetch(...args),
+    baseUrl: () => window.location.href,
+    verifyLocalExecution
+  }) });
 
   let saveTimer = null;
   const scheduleSave = () => { if (saveTimer) return; saveTimer = window.setTimeout(async () => { saveTimer = null; try { await saveThreads(); } catch { /* save failure is reported via onResult */ } }, 800); };
@@ -85,14 +93,10 @@ export function createSender(host) {
     const local = execution.kind === 'local';
     const S = STATUS();
     contextSources = [];
-    let msg = message, baseText = '';
-    const before = msg ? JSON.parse(JSON.stringify(msg)) : null, updatedBefore = thread.updatedAt;   // what an abandoned start puts back (this tab's memory only)
-    if (mode === 'continue') baseText = msg.content;
-    else if (mode === 'regenerate') host.M().model.beginNewVersion(msg);
-    else if (mode === 'retry') { msg.content = ''; host.M().model.syncActiveVersion(msg); }
-    else { msg = host.M().model.makeMessage('assistant', '', { status: S.STREAMING }); thread.messages.push(msg); }
     const needsPrep = local && execution.models && !execution.models.ready;
-    msg.status = needsPrep ? S.PREPARING : S.STREAMING; delete msg.error;
+    const reply = conversation.openReply({ thread, message, mode, model: host.M().model,
+      status: needsPrep ? S.PREPARING : S.STREAMING, streamingStatus: S.STREAMING });
+    const { message: msg, base: baseText } = reply;
     if (needsPrep) messagesView.prep = { messageId: msg.id, progress: { phase: 'starting' }, card: null, question: thread.messages[thread.messages.indexOf(msg) - 1]?.content || '' };
     const controller = new AbortController();
     g.gen = { threadId, messageId: msg.id, controller };
@@ -101,14 +105,9 @@ export function createSender(host) {
     generationStatus.hidden = false;
     generationStatus.textContent = needsPrep ? 'Getting on-device chat ready…' : local ? messagesView.generatingLabel() : 'Waiting for ' + execution.providerName + '…';
     setGenerating(true);
-    host.M().model.touch(thread);
-    // The start of an answer is a mutation of the stored chat (a placeholder, a new version, a cleared answer). Nothing is dispatched to the model unless it was actually stored: a refused or
-    // conflicted start is taken back in this tab's memory (never written to storage) and the person is told.
-    let started; try { started = await persist(threadId, startWords[mode]); } catch { started = { saved: false }; }
+    // Dispatch only after the selected host repository confirms the start.
+    const started = await reply.saveStart(() => persist(threadId, startWords[mode]));
     if (!started.saved) {
-      if (mode === 'new') { const at = thread.messages.indexOf(msg); if (at >= 0) thread.messages.splice(at, 1); }
-      else { for (const k of Object.keys(msg)) delete msg[k]; Object.assign(msg, before); }
-      thread.updatedAt = updatedBefore;
       messagesView.prep = null; g.gen = null; g.controller = null;
       generationStatus.textContent = 'Not started. Nothing was sent to the model and nothing was changed.';
       setGenerating(false);
@@ -118,11 +117,10 @@ export function createSender(host) {
     if (threadId === host.currentThreadId()) messagesView.renderMessages(thread, { keepScroll: false });
     events.emit('reply:start', thread, msg);
     const index = thread.messages.indexOf(msg);
-    const join = next => (baseText && next && !/\s$/.test(baseText) && !/^\s/.test(next) && /[.!?:;,)\]]$/.test(baseText) && /^[\p{L}\p{N}]/u.test(next) ? ' ' : '');
     let streamed = '', finished = { ok: true };
     const onText = full => {
       streamed = full;
-      msg.content = baseText + join(full) + full;
+      reply.setText(full);
       host.M().model.syncActiveVersion(msg);
       generationStatus.textContent = (local ? (messagesView.generatingLabel() + ' ') : 'Receiving the response… ') + full.length + ' characters written';
       messagesView.schedulePaint(threadId, msg);
@@ -155,7 +153,7 @@ export function createSender(host) {
           await verifyLocalExecution(execution).ensureReady({ signal: controller.signal });
         }
       }
-      msg.content = baseText + join(result.text) + result.text;
+      reply.setText(result.text);
       if (result.finishReason === 'length') msg.status = S.LENGTH; else delete msg.status;
       generationStatus.textContent = msg.status === S.LENGTH ? 'The response reached the context limit.' : 'Response complete.';
       msg.model = execution.label;
@@ -165,7 +163,7 @@ export function createSender(host) {
     } catch (err) {
       if (err?.name !== 'AbortError' && err?.code !== 'cancelled') console.error(err);
       const partial = typeof err?.partialText === 'string' ? err.partialText : streamed;
-      msg.content = baseText + (partial ? join(partial) + partial : '');
+      reply.setText(partial);
       if (err?.name === 'AbortError' || err?.code === 'cancelled') {
         msg.status = S.STOPPED;
         generationStatus.textContent = err?.code === 'cancelled' ? 'The download was stopped. Your message is still here.' : 'Response stopped. The partial response has been kept.';
@@ -219,7 +217,7 @@ export function createSender(host) {
   // (chat/context/composer.mjs: filtered before anything is retrieved, summarised or projected) and the global collectors (memory, preferences, folder text, documents) are NOT asked.
   // No receiver, or the default assistant: exactly the request this function has always built.
   async function buildInferenceMessages(thread, index, mode, { receiver = null, sharedReply = false, captureInputs, scheduledScope } = {}) {
-    const { messagesForInference } = await import(host.moduleBase() + 'conversation-messages.mjs');
+    const continuationPrompt = mode === 'continue' ? CONTINUE_PROMPT : undefined;
     const view = { ...thread, messages: thread.messages.slice(0, mode === 'continue' ? index + 1 : index) };
     // the answer being continued is already written: it is context, not a reply in progress
     if (mode === 'continue') view.messages[index] = { ...view.messages[index], status: undefined };
@@ -237,15 +235,11 @@ export function createSender(host) {
       }
       captureInputs?.(composed.items, composed.reportsCurrent);
       contextSources = composed.options.sources;
-      const composedMessages = messagesForInference(composed.view, composed.options);
-      if (mode === 'continue') composedMessages.push({ role: 'user', content: CONTINUE_PROMPT });
-      return composedMessages;
+      return conversation.compose(composed.view, composed.options, { continuationPrompt });
     }
     const options = await contextOptions(thread, view);
     contextSources = options.sources;
-    const messages = messagesForInference(view, options);
-    if (mode === 'continue') messages.push({ role: 'user', content: CONTINUE_PROMPT });
-    return messages;
+    return conversation.compose(view, options, { continuationPrompt });
   }
   async function contextOptions(thread, view) {
     const out = { preamble: [], attachmentText: {}, sources: [] };
@@ -354,47 +348,8 @@ export function createSender(host) {
     } finally { sending = false; }
   }
 
-  /** Send the conversation to the chosen engine and resolve with { text, finishReason }. */
-  async function sendToApi(messages, signal, onText, execution = captureExecution(), markDispatched = null) {
-    const scheduled = markDispatched !== null;
-    if (execution.kind === 'local') {
-      let finishReason = 'stop';
-      const models = scheduled ? execution.models : verifyLocalExecution(execution);
-      const loaded = models.state?.load;
-      if (loaded?.state === 'ready' && execution.tier != null && loaded.tier !== execution.tier) {
-        throw Object.assign(new Error('The selected on-device model is no longer loaded.'), { code: 'local-model-changed' });
-      }
-      markDispatched?.();
-      const text = await models.generate(messages, { signal, onToken: onText,
-        ...(scheduled ? { binding: execution } : {}),
-        onFinish: info => { finishReason = info?.finishReason || 'stop'; } });
-      return { text, finishReason };
-    }
-    const { endpoint, model, format, authStyle, token } = execution;
-    if (!endpoint) throw new Error('Endpoint is not configured.');
-    if (!model) throw new Error('Model is not selected.');
-    // The provider's API format (Chat Completions, Responses or Anthropic Messages) decides the address, the key header, the body and how the answer is read: chat/provider/api-formats.mjs
-    const payloadMessages = await docsUi.apiMessages(messages);
-    const post = stream => {
-      let request;
-      try { request = buildApiRequest({ format, endpoint, model, messages: payloadMessages, token, authStyle, stream, base: window.location.href }); }
-      catch (err) { throw new Error('Invalid endpoint: ' + err.message); }
-      signal?.throwIfAborted();
-      markDispatched?.();
-      return fetch(request.url, { ...request.init, signal });
-    };
-    let response = await post(true);
-    if (!scheduled && !response.ok && (response.status === 400 || response.status === 422)) response = await post(false); // a provider that rejects streaming
-    if (!response.ok) {
-      let detail = '';
-      try { detail = errorDetail(await response.clone().json()); } catch { /* body is not JSON */ }
-      const error = new Error('API responded with status ' + response.status + (detail ? ': ' + detail : ''));
-      error.status = response.status;
-      if (response.status === 401 || response.status === 403) error.isAuthError = true;
-      throw error;
-    }
-    const result = await readApiStream(format, response, { signal, requireTerminal: scheduled, onDelta: (delta, full) => onText(full) });
-    return { text: result.text, finishReason: result.finishReason };
+  function sendToApi(messages, signal, onText, execution = captureExecution(), markDispatched = null) {
+    return conversation.invoke(messages, { signal, onText, execution, markDispatched });
   }
 
   async function runScheduledReply({ id, threadId, receiver, individualId, signal, current = () => true }, execution, prompt, scheduledScope) {

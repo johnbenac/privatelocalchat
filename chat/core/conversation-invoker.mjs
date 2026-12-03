@@ -1,0 +1,47 @@
+// Selected execution with injected model verification, document projection and transport.
+import { buildApiRequest, readApiStream, errorDetail } from '../provider/api-formats.mjs';
+
+export function createConversationInvoker({ prepareProviderMessages = messages => messages,
+  fetchRequest, baseUrl, verifyLocalExecution }) {
+  return async function invoke(messages, { signal, onText = () => {}, execution, markDispatched = null } = {}) {
+    const scheduled = markDispatched !== null;
+    if (execution.kind === 'local') {
+      let finishReason = 'stop';
+      const models = scheduled ? execution.models : verifyLocalExecution(execution);
+      const loaded = models.state?.load;
+      if (loaded?.state === 'ready' && execution.tier != null && loaded.tier !== execution.tier) {
+        throw Object.assign(new Error('The selected on-device model is no longer loaded.'), { code: 'local-model-changed' });
+      }
+      markDispatched?.();
+      const text = await models.generate(messages, { signal, onToken: onText,
+        ...(scheduled ? { binding: execution } : {}),
+        onFinish: info => { finishReason = info?.finishReason || 'stop'; } });
+      return { text, finishReason };
+    }
+    const { endpoint, model, format, authStyle, token } = execution;
+    if (!endpoint) throw new Error('Endpoint is not configured.');
+    if (!model) throw new Error('Model is not selected.');
+    // The provider's API format (Chat Completions, Responses or Anthropic Messages) decides the address, the key header, the body and how the answer is read: chat/provider/api-formats.mjs
+    const payloadMessages = await prepareProviderMessages(messages);
+    const post = stream => {
+      let request;
+      try { request = buildApiRequest({ format, endpoint, model, messages: payloadMessages, token, authStyle, stream, base: baseUrl() }); }
+      catch (err) { throw new Error('Invalid endpoint: ' + err.message); }
+      signal?.throwIfAborted();
+      markDispatched?.();
+      return fetchRequest(request.url, { ...request.init, signal });
+    };
+    let response = await post(true);
+    if (!scheduled && !response.ok && (response.status === 400 || response.status === 422)) response = await post(false); // a provider that rejects streaming
+    if (!response.ok) {
+      let detail = '';
+      try { detail = errorDetail(await response.clone().json()); } catch { /* body is not JSON */ }
+      const error = new Error('API responded with status ' + response.status + (detail ? ': ' + detail : ''));
+      error.status = response.status;
+      if (response.status === 401 || response.status === 403) error.isAuthError = true;
+      throw error;
+    }
+    const result = await readApiStream(format, response, { signal, requireTerminal: scheduled, onDelta: (delta, full) => onText(full) });
+    return { text: result.text, finishReason: result.finishReason };
+  };
+}
