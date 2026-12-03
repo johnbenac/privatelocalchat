@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import {
   createManagedHostRecognition, managedHostClient, managedHostOrigin, managedHostReturn,
-} from '../chat/connections/managed-host-recognition.mjs';
+} from '../scripts/managed-host-recognition.mjs';
 import { renderManagedHostPage } from '../scripts/managed-host-page.mjs';
 import { now, provider, signDiscovery, signHandoff, signKeySet } from './helpers/fixture-issuer.mjs';
 

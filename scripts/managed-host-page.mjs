@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { identityImportMap } from './identity-assets.mjs';
 import { identityHandoffConfig } from '../chat/connections/identity-flow.mjs';
-import { managedHostClient, managedHostOrigin } from '../chat/connections/managed-host-recognition.mjs';
+import { managedHostClient, managedHostOrigin } from './managed-host-recognition.mjs';
 
 export function renderManagedHostPage({ provider, bridgeOrigin, adapterPath }) {
   const selected = identityHandoffConfig(provider, managedHostOrigin);
@@ -19,7 +19,7 @@ export function renderManagedHostPage({ provider, bridgeOrigin, adapterPath }) {
     endpoints: endpoints && { serviceOrigin: endpoints.serviceOrigin },
     rootKeys: rootKeys?.map(({ kid, ed25519, mldsa65 }) => ({ kid, ed25519, mldsa65 })),
   }).replaceAll('<', '\\u003c');
-  const code = `import {mountManagedHostLaunch} from '/chat/connections/managed-host-launch.mjs';
+  const code = `import {mountManagedHostLaunch} from '/scripts/managed-host-launch.mjs';
 import {mountHost} from ${JSON.stringify(adapterPath)};
 mountManagedHostLaunch(document.querySelector('main'), {provider: ${publicProvider}, mountHost})
   .catch(() => { document.querySelector('main').textContent = 'The room host page could not start.'; });`;

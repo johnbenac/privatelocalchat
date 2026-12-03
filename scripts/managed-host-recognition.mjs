@@ -1,6 +1,6 @@
-import { beginHandoff, finishHandoff } from '../../vendor/identity/issuer-client/client.mjs';
-import { identityHandoffConfig } from './identity-flow.mjs';
-import { receiveIdentityReturn } from './identity-return.mjs';
+import { beginHandoff, finishHandoff } from '../vendor/identity/issuer-client/client.mjs';
+import { identityHandoffConfig } from '../chat/connections/identity-flow.mjs';
+import { receiveIdentityReturn } from '../chat/connections/identity-return.mjs';
 
 export const managedHostOrigin = 'https://t1797-receiver.invalid:18798';
 export const managedHostClient = 'plc-t458-host';

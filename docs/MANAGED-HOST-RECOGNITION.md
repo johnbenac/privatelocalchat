@@ -9,7 +9,7 @@ Render the operator document with `node scripts/managed-host-page.mjs PROFILE.js
 Serve it on the selected receiver on a dedicated operator path and at `/connect/return`
 with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Configure the
 public issuer `provider` (including its pinned public roots), the selected
-`bridgeOrigin`, and a same-origin JavaScript `adapterPath`. Serve the app and
+`bridgeOrigin`, and a same-origin JavaScript `adapterPath`. Serve the two browser modules from `/scripts/`, and serve the app and
 vendored modules imported by the launcher from the same origin. Publish the
 Noble verifier modules at the browser paths listed in `IDENTITY_PUBLISHED_FILES`
 through `scripts/identity-assets.mjs`. The operator document uses the ordinary
