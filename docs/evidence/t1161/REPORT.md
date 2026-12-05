@@ -32,3 +32,32 @@ no compute app; baseline wandered 2.8-3.7 GB across the window) is more likely t
 
 Limits: relative results on the dev binary only; absolute rates differ from production; CPU governor was powersave
 (clocks vary, sampler rows are in each run file); Infra's own clock and release receipts are theirs to attach.
+
+## Receipts and where the evidence is kept
+
+Infra's window ran 14:51:03 to 15:26:59 EST (`infra-receipts/`: window start and end, clocks before and after, a 1 s
+sampler with 2,173 rows; their SHA256SUMS verify). The tool's own output was copied unchanged from Boiler
+`/var/tmp/t1161/evidence` (summary.json e7bfbce7..., summary.txt 0389a776..., original SHA256SUMS 927c9cda..., all 25
+files verified) to `/cosmoshot/store/privatelocalchat/qualification/t1161/` with mirrors under
+`/media/Atelier/cosmoshot/plc/qualification/t1161/` and `/media/Vivarium/cosmoshot/privatelocalchat/qualification/t1161/`.
+The `SHA256SUMS` in this folder was regenerated after REPORT.md and the receipts were added.
+
+## Recommendation for T1978
+
+1. The measured cost is in the queue, not in memory: bound 2 with a wait at every graph end costs about 46% of decode rate
+   on this 3060 and buys no measurable GPU-memory difference (peak and post-unload identical in all arms). A relaxed-wait
+   variant is therefore worth building (stage 2). Candidates in order: E2 (cumulative accounting, no per-graph drain; the dev
+   patch already keeps the cumulative counters), E1 with batch 64 and bound 2 (this arm alone gave 1.33x with no change to the
+   bound that protects iPhone), then E3 (bound 8, 1.55x, but it raises the in-flight bound the iPhone jetsam fix was built for:
+   needs a per-device policy decision from John).
+2. Stage 2 comparison set: A retained v1q c1db216b... (14,406,497 B), D shipped padded e7aa8820... (20,661,345 B, the control that
+   ships today), C unpadded 06535424... (to price the padding), plus E. B (1bf7ed18...) only if the split of queue bound and
+   owner cleanup is wanted. Stage 1 cannot separate A's missing per-graph wait from the rest: every arm here drains at graph end.
+3. Repeat the shipped-arm leak loop in stage 2 (the +633 MiB drift was most likely an outside tenant, see above) and keep
+   the drain-before-destroy test for any relaxed variant.
+4. Multi-thread variant (Sonalon T809, mail 1796499637433-7fa1b2): that is a different problem (CPU, no GPU queue; prefill on one
+   thread) and nothing here measures it. The vendored set has no separate multi-thread wasm that I could find: `adapters/wllama.mjs`
+   maps `default.wasm` to both the default and single-thread keys and sets `useMultiThread:false`, so a threaded lane would be a
+   new native build plus a model-runtime option. Worth building only after a quick measurement on a threaded build of the same
+   source; it is not a reason to delay the queue work. Both need the pinned native source tree and emsdk 4.0.20, which are not on
+   this box (John or the prior PLC executor's workdir must supply the source; Infra/devops the network install of emsdk 4.0.20).
