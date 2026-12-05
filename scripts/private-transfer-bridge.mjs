@@ -11,6 +11,9 @@ import { exactLocalOrigin } from './experience-exchange-bridge.mjs';
 export const TRANSFER_BRIDGE_PATH = '/plc-experience/v1/transfer/';
 const JSON_LIMIT = 16 * 1024;
 const INBOX_LIMIT = 32;
+// Selected chats, memory, presets, workflow and character bytes (T846): described and served as bytes;
+// the page checks and previews them with the pinned browser entry. Never `usable` as a report.
+export const EXCHANGE_KINDS = Object.freeze(['history', 'memory', 'workflow', 'character']);
 const noCache = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 const ACTIONS = new Map([
   ['profile', []], ['inbox', []], ['read', ['operationId', 'id']], ['discard', ['operationId']], ['import', null],
@@ -43,7 +46,10 @@ function describe(opened) {
       ? { id: item.id, kind: item.kind, revision: item.source.revision, change: changeOf(item),
         previous: item.change.previous, byteCount: item.object?.byteCount ?? 0,
         sha256: item.object?.sha256 ?? null, usable: true }
-      : { id: item.id, kind: item.kind, usable: false, omitted: 'not-a-selected-report' }),
+      : EXCHANGE_KINDS.includes(item.kind) && item.bytes
+        ? { id: item.id, kind: item.kind, usable: false, exchange: true, revision: item.source.revision,
+          byteCount: item.object.byteCount, sha256: item.object.sha256 }
+        : { id: item.id, kind: item.kind, usable: false, omitted: 'not-a-selected-report' }),
   };
 }
 
@@ -138,7 +144,8 @@ export function createPrivateTransferBridge({ authority, now = Date.now } = {}) 
       send(res, 200, { ok: true });
     } else {
       const held = inbox.get(body.operationId);
-      const item = held?.opened.entries.find(entry => entry.id === body.id && entry.kind === 'selected-report');
+      const item = held?.opened.entries.find(entry => entry.id === body.id &&
+        (entry.kind === 'selected-report' || EXCHANGE_KINDS.includes(entry.kind)));
       if (!held || !item?.bytes || !await stillGood(held)) { send(res, 404, { code: 'transfer-unavailable' }); return true; }
       res.writeHead(200, { ...noCache, 'Content-Type': 'application/octet-stream',
         'Content-Length': item.bytes.byteLength }).end(Buffer.from(item.bytes));

@@ -53,10 +53,10 @@ test('a sealed file is verified, listed with what is not a report, and the repor
     const listing = await imported.json();
     assert.equal(listing.operationId, 'file:one');
     assert.deepEqual(listing.items.map(i => [i.kind, i.usable]).sort(), [['memory', false], ['selected-report', true]]);
-    assert.equal(listing.items.find(i => !i.usable).omitted, 'not-a-selected-report');
+    assert.equal(listing.items.find(i => !i.usable).exchange, true, 'a selected memory entry goes to the review, never as a report');
     const bytes = await call('read', { operationId: 'file:one', id: parsed.id });
     assert.deepEqual(Buffer.from(await bytes.arrayBuffer()), report);
-    assert.equal((await call('read', { operationId: 'file:one', id: 'zz:note' })).status, 404, 'only selected reports are readable');
+    assert.equal((await call('read', { operationId: 'file:one', id: 'zz:none' })).status, 404, 'an unknown id is not readable');
     assert.equal((await (await call('inbox')).json()).operations.length, 1);
     await call('discard', { operationId: 'file:one' });
     assert.equal((await (await call('inbox')).json()).operations.length, 0);
