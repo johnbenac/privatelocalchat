@@ -1,13 +1,15 @@
 {
   "name": "private-exchange",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "owner": "platform",
   "license": "AGPL-3.0-only",
-  "description": "T793 private resource exchange: sealTransfer/openTransfer (sealed offline file), sendDirectTransfer/receiveDirectTransfer (private endpoint) and prepareReportTransfer, with the two pinned contract readers. Node only.",
+  "description": "T793 private resource exchange: sealTransfer/openTransfer (sealed offline file), sendDirectTransfer/receiveDirectTransfer (private endpoint) and prepareReportTransfer, with the two pinned contract readers. The thread adapter (selectThreads, selectMemory, selectResource, previewTransfer, applyDecisions, renderThread) is in index.mjs; browser.mjs is the browser-safe subset (previewTransfer, applyDecisions, renderThread, format checks, WebCrypto objectIdentity).",
   "entry": "index.mjs",
+  "browser": "browser.mjs",
   "node": ">=22",
   "runtimes": [
-    "node"
+    "node",
+    "browser (browser.mjs only)"
   ],
   "check": "node --test check.mjs",
   "sources": [

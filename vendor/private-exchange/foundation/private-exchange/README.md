@@ -45,7 +45,7 @@ exact `{id,kind,version,source,change,object,bytes,reference}` with these fields
 
 | Field | Meaning |
 | --- | --- |
-| `id,kind,version` | Exact resource ID and locally selected wire kind and version. Supported kinds are workflow, character, selected-report, memory and weights. |
+| `id,kind,version` | Exact resource ID and locally selected wire kind and version. Supported kinds are workflow, character, selected-report, memory, history and weights. |
 | `source` | `{system,record,revision}` with a positive integer revision in the source domain. |
 | `change` | `{kind,previous}` with `put` and null prior at revision 1, or `correct` or `tombstone` naming a prior digest at a later revision. |
 | `object` | `{sha256,byteCount}` for included bytes or an explicit external reference. Tombstone uses null. |
@@ -115,7 +115,21 @@ weights, or durable mailbox in this acceptance.
 ## Package for other repositories (T820)
 
 `node foundation/private-exchange/pack.mjs OUTDIR` builds the deterministic Node-only
-archive `private-exchange-1.0.0.tar.gz`: this module and the two pinned contract
-readers at their original relative paths, `index.mjs`, `PACKAGE.json`, `SHA256SUMS`
-and `check.mjs` (`node --test check.mjs`). A copy is kept in
+archive `private-exchange-1.1.0.tar.gz`: this module and the two pinned contract
+readers at their original relative paths, `index.mjs`, the browser-safe `browser.mjs` (package export `./browser`), `PACKAGE.json`, `SHA256SUMS`
+and `check.mjs` (`node --test check.mjs`). 1.1.0 adds the thread adapter to `index.mjs` and `browser.mjs`: no `node:*`,
+no `Buffer`, Uint8Array bytes, WebCrypto (or an injected hash) for `objectIdentity`; it exports `previewTransfer`,
+`applyDecisions`, `renderThread`, `checkedFormat`, `checkThread` and `ExchangeRefusal`. Row shape
+`{id, kind, ref, status, summary, options, thread|preset|resource}`; workflow and character rows compare
+`local.workflows` / `local.characters` (`[{id, sha256}]`) and offer add, copy, replace and skip like chats. A copy is kept in
 `/cosmoshot/store/platform/private-exchange/`; the repository rebuilds it exactly.
+
+## Selected chats, memory and presets (T846)
+
+`thread-adapter.mjs` selects chosen non-temporary chats (one `history` entry each, a one-chat
+`plc-history/1` file) and chosen memory items and presets of a `plc-backup/1` (one `memory` entry), plus
+exact workflow and plain-character bytes. A newer or foreign format is refused whole, as PLC does.
+`previewTransfer` compares a verified transfer with local state; `applyDecisions` returns new state only
+when every row has an explicit add, skip, copy or replace. It is pure: PLC owns the writes and the real
+rendering. The sealed packet is the artifact for file, direct endpoint (`direct.mjs`) and the peer path
+(`peer-resource`). Check: `node --test foundation/test/thread-adapter.test.mjs`.

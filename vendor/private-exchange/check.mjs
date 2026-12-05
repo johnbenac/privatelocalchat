@@ -88,3 +88,19 @@ test('direct endpoint acknowledges exact bytes only and refuses revoked authorit
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('thread adapter: select, seal, open, preview and apply; browser entry has the same rows', async () => {
+  const {selectResource, previewTransfer, applyDecisions} = await import('./index.mjs');
+  const browser = await import('./browser.mjs');
+  const wf = selectResource('workflow', 'plc-workflow:demo', Buffer.from('{"steps":[]}'));
+  const g = {sender: 'installation:source', recipient: 'person:two', epoch: 1, active: true, expiresAt: 2000,
+    actions: ['send', 'receive'], resources: [{id: wf.id, kind: wf.kind, version: wf.version, sourceSystem: wf.source.system}]};
+  const key = randomBytes(32);
+  const sealed = sealTransfer({operationId: 'thread:one', entries: [wf]}, {grant: g, key, now: 1000});
+  const opened = await openTransfer(sealed.packet, {grant: g, key, now: 1001});
+  const a = previewTransfer(opened, {});
+  assert.deepEqual(a.rows.map(r => [r.kind, r.status, r.options]), [['workflow', 'new', ['add', 'skip']]]);
+  assert.deepEqual(browser.previewTransfer(opened, {}), a);
+  assert.deepEqual(applyDecisions(a, {0: 'add'}, {}).workflows.map(r => r.id), [wf.id]);
+  assert.deepEqual(await browser.objectIdentity(wf.bytes), objectIdentity(wf.bytes));
+});

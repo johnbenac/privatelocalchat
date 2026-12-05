@@ -8,7 +8,7 @@ import { normalizeThread } from '../threads.mjs';
 const refuse = (code, message) => Object.assign(new Error(message || 'Thread exchange: ' + code), { code });
 
 // the local store each row kind writes into (names match the vault's key families)
-const STORE_OF = { history: 'threads', memory: 'memory', preset: 'presets' };
+const STORE_OF = { history: 'threads', memory: 'memory', preset: 'presets', workflow: 'workflows', character: 'characters' };
 const HELD_MESSAGE = 'What is saved here was made by a newer version of the app, so this version cannot add to it. Nothing was changed.';
 
 export function createThreadExchangeReview({ adapter, local, writers, newId, heldReadOnly = () => false, confirmReplace }) {
@@ -73,7 +73,12 @@ export function createThreadExchangeReview({ adapter, local, writers, newId, hel
             else writes.push(() => writers.threads.add(incoming));
           } else if (row.kind === 'memory') writes.push(() => writers.memory.add({ text: row.ref }));
           else if (row.kind === 'preset') writes.push(() => writers.presets.add(row.preset));
-          else { counts.skipped++; return; }
+          else if (row.kind === 'workflow' || row.kind === 'character') {
+            const store = writers[STORE_OF[row.kind]], r = row.resource;
+            if (choice === 'copy') writes.push(() => store.add({ ...r, id: newId() }));
+            else if (choice === 'replace') writes.push(() => store.replace(r));
+            else writes.push(() => store.add(r));
+          } else { counts.skipped++; return; }
           counts[choice === 'copy' ? 'copied' : choice === 'replace' ? 'replaced' : 'added']++;
         });
         for (const write of writes) await write();
