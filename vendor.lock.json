@@ -407,6 +407,34 @@
     {
       "files": {
         "LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+        "PACKAGE.json": "d8b9782e0febd0a74c93acd88d521de2e0f245a4de60330a1477bd57e3a03377",
+        "SHA256SUMS": "3665d062ff7471bcfccbccd8388b5bad5a5c22388d0e2f0fa66af8a32902928b",
+        "check.mjs": "f23918ad72691ea10a9c0b54801f61a11e02dd3a9d645f49fd59baf3195a673f",
+        "contracts/experience-exchange/1/reference.mjs": "6951e3102f1e0d606f8a3de3372ba1b76fa9961455f7c3a2b7d9bff6082d8f29",
+        "contracts/selected-report/1/reference.mjs": "77b4ebfc3b6e7b68228b4a4385657969640df0fd4fbb27a8e4ed9e79c1f257fe",
+        "fixtures/report-v1.json": "de42d4e8a7dfd4500c020aea10421acb50665d9a830819c6dec978175a24a2eb",
+        "foundation/private-exchange/README.md": "0697f15f4971040385937975bb712fefdc6c2c01cf64f80b35f0d69462577a70",
+        "foundation/private-exchange/direct.mjs": "d18d7b61a9d9cab2bcc10d0f6a7b14ef9e8deab78cbfc2667d39e62617399719",
+        "foundation/private-exchange/transfer.mjs": "8d3f33e73d732dafcec3ea13cc75402868642a4993ced7e981f5e124f82f82ff",
+        "index.mjs": "219ba5f9e9057b7cdafe0d6160e26a7cdc06f0f38838b440a3a1f4b5e1709470",
+        "package.json": "f1c57a10d0036fa7e11616d287200659e4c0d0d4826c53c58104b2e7e5e14765"
+      },
+      "license": "AGPL-3.0-only",
+      "name": "private-exchange",
+      "note": "T820 sealed file and direct private endpoint carrier, Node only; used by the operator bridge, never shipped to the browser.",
+      "owner": "platform",
+      "package": {
+        "file": "private-exchange-1.0.0.tar.gz",
+        "sha256": "af108aca0ae20da56b97436a4c600cc3896850f31230433624c38850f5037afd",
+        "type": "generic"
+      },
+      "path": "vendor/private-exchange",
+      "tree_sha256": "239f2d056a7e38fe3567e4b4ffc0c56725f730e7abf1f348225b1dee1e4a71f8",
+      "version": "1.0.0"
+    },
+    {
+      "files": {
+        "LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
         "contracts/resource-profiles/0.1.0-draft.7/RULES.md": "d988bcf22121a0213558ff2739151a19a42b306d5ced12b8ce2a06169062f44c",
         "contracts/resource-profiles/0.1.0-draft.7/validate.mjs": "83faf4b101a112f3d48a2dfce868de75a4439255fec05b4d23a95d7bddfb6487"
       },

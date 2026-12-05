@@ -1,0 +1,19 @@
+{
+  "name": "private-exchange",
+  "version": "1.0.0",
+  "owner": "platform",
+  "license": "AGPL-3.0-only",
+  "description": "T793 private resource exchange: sealTransfer/openTransfer (sealed offline file), sendDirectTransfer/receiveDirectTransfer (private endpoint) and prepareReportTransfer, with the two pinned contract readers. Node only.",
+  "entry": "index.mjs",
+  "node": ">=22",
+  "runtimes": [
+    "node"
+  ],
+  "check": "node --test check.mjs",
+  "sources": [
+    "foundation/private-exchange",
+    "contracts/selected-report/1",
+    "contracts/experience-exchange/1"
+  ],
+  "task": "T820"
+}
