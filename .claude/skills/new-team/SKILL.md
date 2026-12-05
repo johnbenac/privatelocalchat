@@ -18,7 +18,7 @@ for a long time by an agent of its own. There are three separate lists, each wit
 | Project (board project, memory store, skills project file) | where tasks are grouped and which memory a session reads and writes | 6 with a memory store, and 4 board-only projects | taskboard (board project: `POST /api/projects`, seed, a startup migration) and memory (store) |
 
 A folder may map to an existing team, and several folders may map to one team. A team name is not a project. The board name is the
-canonical one; `cosmo-msg` maps it where it differs (`simulator` to `simulation`, `planner` to `claude`), in one place, `BOARD_TO_MSG` in
+canonical one; `cosmo-msg` maps it where it differs (today only `planner` to `taskboard`; `simulator` is one name on the board and in mail, and the old `simulation` is refused for new sends), in one place, `BOARD_TO_MSG` in
 `/cosmoshot/tools/msg/cosmo_msg.py`. `brand`, `aiofourown` and `lipsync` are separate teams with their own inboxes (a folder that `teams.json` does not list belongs to the owner named in its
 `program.json`; `lipsync` is listed, so it is its own team); `branding` is only an address that sends one copy to `brand` and `aiofourown`.
 
