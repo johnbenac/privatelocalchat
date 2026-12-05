@@ -117,3 +117,15 @@ Files: `scripts/peer-intake-bridge.mjs`, `chat/characters/peer-offers.mjs`.
 Tests: `tests/peer-intake-bridge.test.mjs`, `tests/peer-offers.test.mjs`, `node scripts/e2e.mjs peer-intake`.
 The suite also runs against a store written by the real receive command:
 `PLC_PEER_LIVE_STORE=<store> PLC_PEER_LIVE_SHA256=<package sha256> node tests/e2e/peer-intake.e2e.mjs`.
+
+## Selected chats, memory and presets: the review step (T846, in progress)
+
+`chat/encounters/thread-exchange-review.mjs` is the page side of Platform's selected-thread adapter. It
+takes the adapter by injection (the pinned `private-exchange` package, once Platform publishes it with
+the adapter; PLC does not copy foundation files), shows one row per received chat, memory item or preset,
+and writes nothing until every row has a decision (add, skip, copy, replace). A replace is confirmed once
+more, a newer format is refused whole, a store held read-only by a newer version is never written, and a
+second apply changes nothing. Writes go through PLC's own writers (`normalizeThread` keeps unknown
+fields). Tests: `tests/thread-exchange-review.test.mjs` against a double of the documented contract
+(`tests/helpers/thread-adapter-double.mjs`). Not yet wired into the page or the bridge: that waits for the
+published package (the adapter uses `Buffer` and `node:crypto`, so the page needs its browser-safe entry).
