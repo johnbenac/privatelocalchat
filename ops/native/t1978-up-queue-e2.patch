@@ -1,0 +1,78 @@
+--- a/llama.cpp/ggml/src/ggml-webgpu/ggml-webgpu.cpp
++++ b/llama.cpp/ggml/src/ggml-webgpu/ggml-webgpu.cpp
+@@ -17,7 +17,9 @@
+ #include <webgpu/webgpu_cpp.h>
+ 
+ #include <atomic>
++#include <algorithm>
+ #include <cstdint>
++#include <cstdlib>
+ #include <cstring>
+ #ifdef GGML_WEBGPU_GPU_PROFILE
+ #    include <iomanip>
+@@ -193,6 +195,9 @@
+     wgpu::Queue    queue;
+     uint32_t       command_submit_batch_size = WEBGPU_DEFAULT_COMMAND_SUBMIT_BATCH_SIZE;
+     uint32_t       max_inflight_batches      = UINT32_MAX;
++    // T1978: cumulative queue accounting (graph batches submitted / known complete).
++    uint64_t       plc_submitted = 0;
++    uint64_t       plc_completed = 0;
+ 
+     webgpu_capabilities  capabilities;
+     // Shared buffer to move data from device to host
+@@ -459,12 +464,17 @@
+ }
+ 
+ // TODO: these next two functions may want tuning across different platforms and workloads,
++// T1978: run-time laboratory knobs, as in the T1161 dev build; 0 selects the unbounded control.
+ static uint32_t ggml_backend_webgpu_get_max_inflight_batches() {
+-    return UINT32_MAX;
++    const char * value = std::getenv("PLC_WEBGPU_MAX_INFLIGHT");
++    const unsigned limit = value ? (unsigned) std::strtoul(value, nullptr, 10) : 2u;
++    return limit == 0 ? UINT32_MAX : std::min(limit, 64u);
+ }
+ 
+ static uint32_t ggml_backend_webgpu_get_command_submit_batch_size() {
+-    return WEBGPU_DEFAULT_COMMAND_SUBMIT_BATCH_SIZE;
++    const char * value = std::getenv("PLC_WEBGPU_SUBMIT_BATCH");
++    const unsigned size = value ? (unsigned) std::strtoul(value, nullptr, 10) : 32u;
++    return std::max(1u, std::min(size, 256u));
+ }
+ 
+ static void ggml_backend_webgpu_wait_queue(webgpu_global_context & ctx) {
+@@ -482,6 +492,7 @@
+ 
+     ggml_backend_webgpu_check_wait_status(wait_status, callback_status, wgpu::QueueWorkDoneStatus::Success,
+                                           "Queue wait", "Queue work", callback_message.c_str());
++    ctx->plc_completed = ctx->plc_submitted;
+ }
+ 
+ static void ggml_backend_webgpu_map_buffer(webgpu_global_context & ctx,
+@@ -507,13 +518,13 @@
+ static void ggml_backend_webgpu_submit_commands(webgpu_context &          ctx,
+                                                 const wgpu::CommandBuffer commands,
+                                                 uint32_t &                num_inflight_batches) {
+-    if (num_inflight_batches >= ctx->global_ctx->max_inflight_batches) {
++    GGML_UNUSED(num_inflight_batches);
++    if (ctx->global_ctx->plc_submitted - ctx->global_ctx->plc_completed >= ctx->global_ctx->max_inflight_batches) {
+         ggml_backend_webgpu_wait_queue(ctx->global_ctx);
+-        num_inflight_batches = 0;
+     }
+ 
+     ctx->global_ctx->queue.Submit(1, &commands);
+-    num_inflight_batches++;
++    ctx->global_ctx->plc_submitted++;
+ }
+ 
+ #ifdef GGML_WEBGPU_DEBUG
+@@ -667,6 +678,10 @@
+ static void ggml_backend_webgpu_free(ggml_backend_t backend) {
+     ggml_backend_webgpu_context * ctx = (ggml_backend_webgpu_context *) backend->context;
+     WEBGPU_LOG_DEBUG("ggml_backend_webgpu_free(" << ctx->name << ")");
++    // T1978: finish every submitted batch before anything is destroyed.
++    if (ctx->webgpu_ctx->global_ctx->plc_submitted != ctx->webgpu_ctx->global_ctx->plc_completed) {
++        ggml_backend_webgpu_wait_queue(ctx->webgpu_ctx->global_ctx);
++    }
+ 
+ #ifdef GGML_WEBGPU_CPU_PROFILE
+     std::cout << "\n[ggml_webgpu cpu profiling summary]\n";
