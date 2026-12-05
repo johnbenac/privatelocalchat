@@ -222,3 +222,16 @@ its new, explicitly pinned baseline. `native-symbols.mjs` refreshes the compatib
 the exact link symbol file; both inputs are pinned. Device-error forwarding is bounded to eight
 8,192-character objects per worker, preserves the original native error callback, and uses the
 existing full-content consent policy. It is absent from production builds.
+
+## T1161 same-binary queue benchmark
+
+`t1161-bench.mjs` measures the dev build's queue policy on one GPU (stage 1 of T1161; no native build needed).
+Five arms use the same `compat.wasm` and differ only in the run-time values `PLC_WEBGPU_MAX_INFLIGHT` and
+`PLC_WEBGPU_SUBMIT_BATCH`, which the tool writes into the served `compat-worker.js` (one exact replacement of
+`var ENV={};`; both hashes are recorded). Per run it records load time, first-token time, decode rate (greedy,
+512 tokens), the native queue counters (the policy must be attested or the run fails), GPU memory from
+`nvidia-smi` (peak, after load, after each unload) and the engine's wasm memory, then a load, unload, load check.
+A leak loop (load, 64 tokens, unload, N cycles) runs per arm. Steps: build a dev dist
+(`DEPLOY_BRANCH=dev SITE_DIR=tests/fixtures/site npm run build`), `prepare` once per profile (it installs the model
+and checks that it survives a browser restart), `run`, then `summarize`. Evidence goes to `docs/evidence/t1161/`.
+Rates are relative: the dev build is instrumented and padded. See the header of the tool for the commands.

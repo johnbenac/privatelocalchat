@@ -1,0 +1,4 @@
+arm | tok/s long (med, min-max) | vs shipped | ttft short ms | ttft long ms | wait ms/tok | peak GPU MiB | after unload MiB | ok runs
+max4 | 19.915 (19.44-20.39) | 1.2744 | 872.7 | 2068.15 | 29.677 | 1408 | 118 | 1/1
+shipped | 15.627 (15.373-15.881) | 1 | 900.7 | 2119.35 | 42.868 | 1312 | -62 | 1/1
+unbounded | 26.176 (26.091-26.261) | 1.675 | 755.7 | 2126.85 | 14.911 | 1218 | -282 | 1/1

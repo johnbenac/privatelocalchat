@@ -1,0 +1,77 @@
+{
+ "arm": "max4",
+ "policy": {
+  "maxInflight": 4,
+  "submitBatch": 32
+ },
+ "cycles": [
+  {
+   "cycle": 1,
+   "loadMs": 9851,
+   "answerOk": true,
+   "loadedGpuMiB": 6774,
+   "afterUnloadGpuMiB": 5534,
+   "growthOverPageReadyMiB": -1,
+   "wasmCapacityBytes": 134217728,
+   "cleanup": {
+    "nativeExit": "acknowledged",
+    "nativeExitMs": 99
+   }
+  },
+  {
+   "cycle": 2,
+   "loadMs": 7439,
+   "answerOk": true,
+   "loadedGpuMiB": 6778,
+   "afterUnloadGpuMiB": 5538,
+   "growthOverPageReadyMiB": 3,
+   "wasmCapacityBytes": 134217728,
+   "cleanup": {
+    "nativeExit": "acknowledged",
+    "nativeExitMs": 118
+   }
+  }
+ ],
+ "startedAt": "2026-12-05T19:39:37.823Z",
+ "tier": "light",
+ "beforeLaunch": {
+  "usedMiB": 5463,
+  "apps": [
+   {
+    "pid": 3280327,
+    "name": "python",
+    "usedMiB": 2070
+   },
+   {
+    "pid": 9467,
+    "name": "/root/.cache/ms-playwright/chromium-1217/chrome-linux64/chrome --type=gpu-process --no-sandbox --disable-dev-shm-usage --disable-breakpad --ozone-platform=x11 --use-angle=vulkan --enable-unsafe-swiftshader --crashpad-handler-pid=9433 --enable-crash-reporter=? --user-data-dir=/var/tmp/t1588-prof --change-stack-guard-on-fork=enable --gpu-preferences=UAAAAAAAAAAgAABMAAAAAAAAAAAAAGAAAgAAAAIAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAEgAAAAAAAAAAQAAAAAAAAAQAAAAAQAAAAgAAAAAAAAAIwAAABsAAAB2dWxrYW5fZW5hYmxlX2YxNl9vbl9udmlkaWEAAAAAAAgAAAAAAAAA --shared-files --metrics-shmem-handle=4?i?3407738064791878956?14051338659714349963?262144 --field-trial-handle=3?i?11384293734328899412?15360217591887165324?262144 --enable-features=Vulkan --disable-features=AimEnabled?AvoidCorsURLLoaderRestartOnRedirect?AvoidUnnecessaryBeforeUnloadCheckSync?DestroyProfileOnBrowserClose?HttpsFirstBalancedModeAutoEnable?HttpsUpgrades?LensOverlay?MediaRouter?NetworkTimeServiceQuerying?OptimizationHints?PaintHolding?PreconnectToSearch?TcpPortRandomizationWin?ThirdPartyStoragePartitioning?msEdgeUpdateLaunchServicesPreferredVersion?msForceBrowserSignIn --variations-seed-version --pseudonymization-salt-handle=7?i?1419498336380491647?98095339433181490?4 --trace-process-track-uuid=3190708988185955192",
+    "usedMiB": 37
+   }
+  ],
+  "at": 1796499579451
+ },
+ "pageReady": {
+  "usedMiB": 5535,
+  "apps": [
+   {
+    "pid": 3280327,
+    "name": "python",
+    "usedMiB": 2070
+   },
+   {
+    "pid": 9467,
+    "name": "/root/.cache/ms-playwright/chromium-1217/chrome-linux64/chrome --type=gpu-process --no-sandbox --disable-dev-shm-usage --disable-breakpad --ozone-platform=x11 --use-angle=vulkan --enable-unsafe-swiftshader --crashpad-handler-pid=9433 --enable-crash-reporter=? --user-data-dir=/var/tmp/t1588-prof --change-stack-guard-on-fork=enable --gpu-preferences=UAAAAAAAAAAgAABMAAAAAAAAAAAAAGAAAgAAAAIAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAEgAAAAAAAAAAQAAAAAAAAAQAAAAAQAAAAgAAAAAAAAAIwAAABsAAAB2dWxrYW5fZW5hYmxlX2YxNl9vbl9udmlkaWEAAAAAAAgAAAAAAAAA --shared-files --metrics-shmem-handle=4?i?3407738064791878956?14051338659714349963?262144 --field-trial-handle=3?i?11384293734328899412?15360217591887165324?262144 --enable-features=Vulkan --disable-features=AimEnabled?AvoidCorsURLLoaderRestartOnRedirect?AvoidUnnecessaryBeforeUnloadCheckSync?DestroyProfileOnBrowserClose?HttpsFirstBalancedModeAutoEnable?HttpsUpgrades?LensOverlay?MediaRouter?NetworkTimeServiceQuerying?OptimizationHints?PaintHolding?PreconnectToSearch?TcpPortRandomizationWin?ThirdPartyStoragePartitioning?msEdgeUpdateLaunchServicesPreferredVersion?msForceBrowserSignIn --variations-seed-version --pseudonymization-salt-handle=7?i?1419498336380491647?98095339433181490?4 --trace-process-track-uuid=3190708988185955192",
+    "usedMiB": 39
+   },
+   {
+    "pid": 15580,
+    "name": "/root/.cache/ms-playwright/chromium-1217/chrome-linux64/chrome --type=gpu-process --no-sandbox --disable-dev-shm-usage --disable-breakpad --headless --ozone-platform=headless --use-angle=vulkan --enable-unsafe-swiftshader --crashpad-handler-pid=15552 --enable-crash-reporter=? --noerrdialogs --user-data-dir=/var/tmp/t1161/profile --change-stack-guard-on-fork=enable --gpu-preferences=UAAAAAAAAAAgAABMAAAAAAAAAAAAAGAAAgAAAAIAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAEgAAAAAAAAAAAAAAAAAAAAQAAAAAQAAAAgAAAAAAAAAIwAAABsAAAB2dWxrYW5fZW5hYmxlX2YxNl9vbl9udmlkaWEAAAAAAAgAAAAAAAAA --shared-files --field-trial-handle=3?i?17141030388061692674?13334634654399198096?262144 --enable-features=Vulkan --disable-features=AutoDeElevate?AvoidUnnecessaryBeforeUnloadCheckSync?BoundaryEventDispatchTracksNodeRemoval?DestroyProfileOnBrowserClose?DialMediaRouteProvider?GlobalMediaControls?HttpsUpgrades?LensOverlay?MediaRouter?OptimizationHints?PaintHolding?RenderDocument?ThirdPartyStorag",
+    "usedMiB": 30
+   }
+  ],
+  "at": 1796499583151
+ },
+ "completed": true,
+ "endedAt": "2026-12-05T19:40:08.029Z",
+ "firstToLastGrowthMiB": 4
+}

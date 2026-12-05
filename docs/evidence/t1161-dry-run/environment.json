@@ -1,0 +1,75 @@
+{
+ "tool": "ops/native/t1161-bench.mjs",
+ "startedAt": "2026-12-05T19:33:24.953Z",
+ "host": "boiler",
+ "kernel": "7.0.0-34-generic",
+ "cpus": 12,
+ "cpuModel": "AMD Ryzen 5 5500",
+ "loadavg": [
+  21,
+  22.38,
+  18.1
+ ],
+ "governor": "powersave",
+ "node": "v22.23.5",
+ "playwright": "1.59.1",
+ "browserExecutable": "/root/.cache/ms-playwright/chromium-1217/chrome-linux64/chrome",
+ "gpu": {
+  "index": "0",
+  "name": "NVIDIA GeForce RTX 3060",
+  "uuid": "GPU-40511f8a-2ba0-8bab-2259-402157c6855c",
+  "driver_version": "580.178.04",
+  "pci.device_id": "0x250410DE",
+  "pci.bus_id": "00000000:10:00.0",
+  "memory.total": "12288",
+  "memory.used": "5775",
+  "clocks.sm": "405",
+  "clocks.max.sm": "2100",
+  "clocks.mem": "7501",
+  "clocks.max.mem": "7501",
+  "temperature.gpu": "42",
+  "power.draw": "33.79",
+  "power.limit": "170.00",
+  "persistence_mode": "Disabled",
+  "pstate": "P0",
+  "utilization.gpu": "32",
+  "vulkanSelect": "10de:2504!"
+ },
+ "gpuAppsAtStart": [
+  {
+   "pid": 3280327,
+   "name": "python",
+   "usedMiB": 2070
+  }
+ ],
+ "residentServiceParked": "not attested",
+ "tier": "light",
+ "config": {
+  "n_gpu_layers": -1,
+  "flash_attn_policy": 0
+ },
+ "runsPerArm": 1,
+ "leakCycles": 2,
+ "lengthMin": 75,
+ "prompts": [
+  "Reply with one short sentence: what is two plus three?",
+  "Recite the Gettysburg Address in full.",
+  "Recite the Gettysburg Address in full."
+ ],
+ "maxTokens": 512,
+ "distVersion": {
+  "version": "2.0.0",
+  "commit": "a96e720d54b09fbaafc2e372a54504828e274492",
+  "branch": "dev",
+  "environment": "development",
+  "builtAt": "2026-12-05T18:32:20.362Z",
+  "developmentRuntime": {
+   "nativeBuildId": "privatelocalchat-owner-cleanup-debug-20261030-v1",
+   "variant": "privatelocalchat-owner-compiler-control-20261030-v1",
+   "wasmSha256": "77d16dd0a2ba93b504ae2c799ed1ae4e3eebefd834dbb74ed9245287abd146af"
+  }
+ },
+ "settleMs": 2500,
+ "vkSelect": "10de:2504!",
+ "note": "Relative same-binary comparison on the dev build (instrumented, compiler-control padded); absolute rates differ from production."
+}
