@@ -1,0 +1,1057 @@
+{
+ "arm": "batch64",
+ "policy": {
+  "maxInflight": 2,
+  "submitBatch": 64
+ },
+ "run": 3,
+ "startedAt": "2026-12-05T20:10:49.205Z",
+ "tier": "light",
+ "turns": [
+  {
+   "queueDelta": {
+    "queueWaits": 229,
+    "queueWaitMs": 1182.016,
+    "graphEvaluations": 9,
+    "graphBatchesSubmitted": 125
+   },
+   "turn": 1,
+   "promptChars": 54,
+   "completionTokens": 7,
+   "promptTokens": 24,
+   "evaluatedTokens": 24,
+   "reusedTokens": 0,
+   "firstTokenMs": 829,
+   "totalMs": 1355.9,
+   "decodeTokPerSec": 11.387,
+   "textSha256": "c79df1d1cbe72370aeee1b274883a34dca31bb4d2dfb466a7153fc7b4bc6823d",
+   "textChars": 27,
+   "queue": {
+    "commandSubmitBatchSize": 64,
+    "graphBatchesCompleted": 125,
+    "graphBatchesInFlightHighWater": 2,
+    "graphBatchesPending": 0,
+    "graphBatchesSubmitted": 125,
+    "graphEvaluations": 9,
+    "maxInFlightBatches": 2,
+    "queueWaitMicroseconds": 1182016,
+    "queueWaits": 229
+   },
+   "memory": {
+    "wasmCapacityBytes": 134217728,
+    "mallocArenaBytes": null,
+    "mallocLiveBytes": null,
+    "sbrkBytes": null,
+    "raw": {
+     "wasmCapacityBytes": 134217728
+    }
+   },
+   "gpuMemUsedMiB": 4145
+  },
+  {
+   "queueDelta": {
+    "queueWaits": 12307,
+    "queueWaitMs": 15153.16,
+    "graphEvaluations": 513,
+    "graphBatchesSubmitted": 7179
+   },
+   "turn": 2,
+   "promptChars": 38,
+   "completionTokens": 512,
+   "promptTokens": 51,
+   "evaluatedTokens": 31,
+   "reusedTokens": 20,
+   "firstTokenMs": 358,
+   "totalMs": 27523.5,
+   "decodeTokPerSec": 18.811,
+   "textSha256": "8c27b4de87ec1e789a18b6948c6e427fdfb7164f9c05fdca4a83218191bf5645",
+   "textChars": 1929,
+   "queue": {
+    "commandSubmitBatchSize": 64,
+    "graphBatchesCompleted": 7304,
+    "graphBatchesInFlightHighWater": 2,
+    "graphBatchesPending": 0,
+    "graphBatchesSubmitted": 7304,
+    "graphEvaluations": 522,
+    "maxInFlightBatches": 2,
+    "queueWaitMicroseconds": 16335176,
+    "queueWaits": 12536
+   },
+   "memory": {
+    "wasmCapacityBytes": 134217728,
+    "mallocArenaBytes": null,
+    "mallocLiveBytes": null,
+    "sbrkBytes": null,
+    "raw": {
+     "wasmCapacityBytes": 134217728
+    }
+   },
+   "gpuMemUsedMiB": 4149
+  },
+  {
+   "queueDelta": {
+    "queueWaits": 12582,
+    "queueWaitMs": 16759.553,
+    "graphEvaluations": 530,
+    "graphBatchesSubmitted": 7366
+   },
+   "turn": 3,
+   "promptChars": 38,
+   "completionTokens": 512,
+   "promptTokens": 584,
+   "evaluatedTokens": 564,
+   "reusedTokens": 20,
+   "firstTokenMs": 3718.5,
+   "totalMs": 29443.4,
+   "decodeTokPerSec": 19.864,
+   "textSha256": "f48774ec2b9986cc40a90aa342de2f5afe74395cd8f3f742108863d5d0a53d7a",
+   "textChars": 1926,
+   "queue": {
+    "commandSubmitBatchSize": 64,
+    "graphBatchesCompleted": 14670,
+    "graphBatchesInFlightHighWater": 2,
+    "graphBatchesPending": 0,
+    "graphBatchesSubmitted": 14670,
+    "graphEvaluations": 1052,
+    "maxInFlightBatches": 2,
+    "queueWaitMicroseconds": 33094729,
+    "queueWaits": 25118
+   },
+   "memory": {
+    "wasmCapacityBytes": 134217728,
+    "mallocArenaBytes": null,
+    "mallocLiveBytes": null,
+    "sbrkBytes": null,
+    "raw": {
+     "wasmCapacityBytes": 134217728
+    }
+   },
+   "gpuMemUsedMiB": 4153
+  }
+ ],
+ "served": {
+  "worker": "5e3ea8a5a1710fae9240c846aca2b5d0cc94d744ddec88b6f4e47a301d4e6e1e",
+  "wasm": "77d16dd0a2ba93b504ae2c799ed1ae4e3eebefd834dbb74ed9245287abd146af"
+ },
+ "gpu": {
+  "beforeLaunch": {
+   "usedMiB": 2843,
+   "apps": [],
+   "at": 1796501450833
+  },
+  "pageReady": {
+   "usedMiB": 2901,
+   "apps": [
+    {
+     "pid": 206702,
+     "name": "/root/.cache/ms-playwright/chromium-1217/chrome-linux64/chrome --type=gpu-process --no-sandbox --disable-dev-shm-usage --disable-breakpad --headless --ozone-platform=headless --use-angle=vulkan --enable-unsafe-swiftshader --crashpad-handler-pid=206673 --enable-crash-reporter=? --noerrdialogs --user-data-dir=/var/tmp/t1161/profile --change-stack-guard-on-fork=enable --gpu-preferences=UAAAAAAAAAAgAABMAAAAAAAAAAAAAGAAAgAAAAIAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAEgAAAAAAAAAAAAAAAAAAAAQAAAAAQAAAAgAAAAAAAAAIwAAABsAAAB2dWxrYW5fZW5hYmxlX2YxNl9vbl9udmlkaWEAAAAAAAgAAAAAAAAA --shared-files --field-trial-handle=3?i?11725431344679044385?17853277249526352812?262144 --enable-features=Vulkan --disable-features=AutoDeElevate?AvoidUnnecessaryBeforeUnloadCheckSync?BoundaryEventDispatchTracksNodeRemoval?DestroyProfileOnBrowserClose?DialMediaRouteProvider?GlobalMediaControls?HttpsUpgrades?LensOverlay?MediaRouter?OptimizationHints?PaintHolding?RenderDocument?ThirdPartyStorag",
+     "usedMiB": 29
+    }
+   ],
+   "at": 1796501454360
+  },
+  "afterLoad": {
+   "usedMiB": 4141,
+   "apps": [
+    {
+     "pid": 206702,
+     "name": "/root/.cache/ms-playwright/chromium-1217/chrome-linux64/chrome --type=gpu-process --no-sandbox --disable-dev-shm-usage --disable-breakpad --headless --ozone-platform=headless --use-angle=vulkan --enable-unsafe-swiftshader --crashpad-handler-pid=206673 --enable-crash-reporter=? --noerrdialogs --user-data-dir=/var/tmp/t1161/profile --change-stack-guard-on-fork=enable --gpu-preferences=UAAAAAAAAAAgAABMAAAAAAAAAAAAAGAAAgAAAAIAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAEgAAAAAAAAAAAAAAAAAAAAQAAAAAQAAAAgAAAAAAAAAIwAAABsAAAB2dWxrYW5fZW5hYmxlX2YxNl9vbl9udmlkaWEAAAAAAAgAAAAAAAAA --shared-files --field-trial-handle=3?i?11725431344679044385?17853277249526352812?262144 --enable-features=Vulkan --disable-features=AutoDeElevate?AvoidUnnecessaryBeforeUnloadCheckSync?BoundaryEventDispatchTracksNodeRemoval?DestroyProfileOnBrowserClose?DialMediaRouteProvider?GlobalMediaControls?HttpsUpgrades?LensOverlay?MediaRouter?OptimizationHints?PaintHolding?RenderDocument?ThirdPartyStorag",
+     "usedMiB": 1259
+    }
+   ],
+   "at": 1796501467547
+  },
+  "afterTurns": {
+   "usedMiB": 4153,
+   "apps": [
+    {
+     "pid": 206702,
+     "name": "/root/.cache/ms-playwright/chromium-1217/chrome-linux64/chrome --type=gpu-process --no-sandbox --disable-dev-shm-usage --disable-breakpad --headless --ozone-platform=headless --use-angle=vulkan --enable-unsafe-swiftshader --crashpad-handler-pid=206673 --enable-crash-reporter=? --noerrdialogs --user-data-dir=/var/tmp/t1161/profile --change-stack-guard-on-fork=enable --gpu-preferences=UAAAAAAAAAAgAABMAAAAAAAAAAAAAGAAAgAAAAIAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAEgAAAAAAAAAAAAAAAAAAAAQAAAAAQAAAAgAAAAAAAAAIwAAABsAAAB2dWxrYW5fZW5hYmxlX2YxNl9vbl9udmlkaWEAAAAAAAgAAAAAAAAA --shared-files --field-trial-handle=3?i?11725431344679044385?17853277249526352812?262144 --enable-features=Vulkan --disable-features=AutoDeElevate?AvoidUnnecessaryBeforeUnloadCheckSync?BoundaryEventDispatchTracksNodeRemoval?DestroyProfileOnBrowserClose?DialMediaRouteProvider?GlobalMediaControls?HttpsUpgrades?LensOverlay?MediaRouter?OptimizationHints?PaintHolding?RenderDocument?ThirdPartyStorag",
+     "usedMiB": 1281
+    }
+   ],
+   "at": 1796501526319
+  },
+  "afterUnload1": {
+   "usedMiB": 2895,
+   "apps": [
+    {
+     "pid": 206702,
+     "name": "/root/.cache/ms-playwright/chromium-1217/chrome-linux64/chrome --type=gpu-process --no-sandbox --disable-dev-shm-usage --disable-breakpad --headless --ozone-platform=headless --use-angle=vulkan --enable-unsafe-swiftshader --crashpad-handler-pid=206673 --enable-crash-reporter=? --noerrdialogs --user-data-dir=/var/tmp/t1161/profile --change-stack-guard-on-fork=enable --gpu-preferences=UAAAAAAAAAAgAABMAAAAAAAAAAAAAGAAAgAAAAIAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAEgAAAAAAAAAAAAAAAAAAAAQAAAAAQAAAAgAAAAAAAAAIwAAABsAAAB2dWxrYW5fZW5hYmxlX2YxNl9vbl9udmlkaWEAAAAAAAgAAAAAAAAA --shared-files --field-trial-handle=3?i?11725431344679044385?17853277249526352812?262144 --enable-features=Vulkan --disable-features=AutoDeElevate?AvoidUnnecessaryBeforeUnloadCheckSync?BoundaryEventDispatchTracksNodeRemoval?DestroyProfileOnBrowserClose?DialMediaRouteProvider?GlobalMediaControls?HttpsUpgrades?LensOverlay?MediaRouter?OptimizationHints?PaintHolding?RenderDocument?ThirdPartyStorag",
+     "usedMiB": 33
+    }
+   ],
+   "at": 1796501529094
+  },
+  "afterReload": {
+   "usedMiB": 4135,
+   "apps": [
+    {
+     "pid": 206702,
+     "name": "/root/.cache/ms-playwright/chromium-1217/chrome-linux64/chrome --type=gpu-process --no-sandbox --disable-dev-shm-usage --disable-breakpad --headless --ozone-platform=headless --use-angle=vulkan --enable-unsafe-swiftshader --crashpad-handler-pid=206673 --enable-crash-reporter=? --noerrdialogs --user-data-dir=/var/tmp/t1161/profile --change-stack-guard-on-fork=enable --gpu-preferences=UAAAAAAAAAAgAABMAAAAAAAAAAAAAGAAAgAAAAIAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAEgAAAAAAAAAAAAAAAAAAAAQAAAAAQAAAAgAAAAAAAAAIwAAABsAAAB2dWxrYW5fZW5hYmxlX2YxNl9vbl9udmlkaWEAAAAAAAgAAAAAAAAA --shared-files --field-trial-handle=3?i?11725431344679044385?17853277249526352812?262144 --enable-features=Vulkan --disable-features=AutoDeElevate?AvoidUnnecessaryBeforeUnloadCheckSync?BoundaryEventDispatchTracksNodeRemoval?DestroyProfileOnBrowserClose?DialMediaRouteProvider?GlobalMediaControls?HttpsUpgrades?LensOverlay?MediaRouter?OptimizationHints?PaintHolding?RenderDocument?ThirdPartyStorag",
+     "usedMiB": 1263
+    }
+   ],
+   "at": 1796501542295
+  },
+  "afterUnload2": {
+   "usedMiB": 2895,
+   "apps": [
+    {
+     "pid": 206702,
+     "name": "/root/.cache/ms-playwright/chromium-1217/chrome-linux64/chrome --type=gpu-process --no-sandbox --disable-dev-shm-usage --disable-breakpad --headless --ozone-platform=headless --use-angle=vulkan --enable-unsafe-swiftshader --crashpad-handler-pid=206673 --enable-crash-reporter=? --noerrdialogs --user-data-dir=/var/tmp/t1161/profile --change-stack-guard-on-fork=enable --gpu-preferences=UAAAAAAAAAAgAABMAAAAAAAAAAAAAGAAAgAAAAIAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAEgAAAAAAAAAAAAAAAAAAAAQAAAAAQAAAAgAAAAAAAAAIwAAABsAAAB2dWxrYW5fZW5hYmxlX2YxNl9vbl9udmlkaWEAAAAAAAgAAAAAAAAA --shared-files --field-trial-handle=3?i?11725431344679044385?17853277249526352812?262144 --enable-features=Vulkan --disable-features=AutoDeElevate?AvoidUnnecessaryBeforeUnloadCheckSync?BoundaryEventDispatchTracksNodeRemoval?DestroyProfileOnBrowserClose?DialMediaRouteProvider?GlobalMediaControls?HttpsUpgrades?LensOverlay?MediaRouter?OptimizationHints?PaintHolding?RenderDocument?ThirdPartyStorag",
+     "usedMiB": 33
+    }
+   ],
+   "at": 1796501545195
+  },
+  "afterClose": {
+   "usedMiB": 2823,
+   "apps": [],
+   "at": 1796501546901
+  },
+  "peakUsedMiB": 4153,
+  "peakOverBaselineMiB": 1310,
+  "sampler": {
+   "samples": 98,
+   "smMHz": {
+    "min": 210,
+    "max": 1912
+   },
+   "tempMaxC": 50,
+   "powerMaxW": 72.95,
+   "otherAppsAtStart": []
+  }
+ },
+ "chrome": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/147.0.0.0 Safari/537.36",
+ "loadMs": 13012,
+ "runtime": "wllama/privatelocalchat-owner-cleanup-debug-20261030-v1/compat",
+ "engineAfterLoad": {
+  "wasmCapacityBytes": 134217728,
+  "mallocArenaBytes": null,
+  "mallocLiveBytes": null,
+  "sbrkBytes": null,
+  "raw": {
+   "wasmCapacityBytes": 134217728
+  }
+ },
+ "arithmeticOk": true,
+ "engineAfterTurns": {
+  "wasmCapacityBytes": 134217728,
+  "mallocArenaBytes": null,
+  "mallocLiveBytes": null,
+  "sbrkBytes": null,
+  "raw": {
+   "wasmCapacityBytes": 134217728
+  }
+ },
+ "unload1": {
+  "ms": 186,
+  "cleanup": {
+   "nativeExit": "acknowledged",
+   "nativeExitMs": 99
+  }
+ },
+ "reload": {
+  "loadMs": 11901,
+  "answerOk": true,
+  "completionTokens": 7,
+  "firstTokenMs": 740
+ },
+ "unload2": {
+  "ms": 306,
+  "cleanup": {
+   "nativeExit": "acknowledged",
+   "nativeExitMs": 134
+  }
+ },
+ "completed": true,
+ "pageErrors": [],
+ "endedAt": "2026-12-05T20:12:27.101Z",
+ "samplerRows": [
+  [
+   "2026/12/05 15:10:49.257",
+   2843,
+   0,
+   1072,
+   39,
+   23.11
+  ],
+  [
+   "2026/12/05 15:10:50.260",
+   2843,
+   5,
+   210,
+   38,
+   14.01
+  ],
+  [
+   "2026/12/05 15:10:51.261",
+   2843,
+   4,
+   210,
+   37,
+   9.68
+  ],
+  [
+   "2026/12/05 15:10:52.284",
+   2901,
+   1,
+   1912,
+   41,
+   34.78
+  ],
+  [
+   "2026/12/05 15:10:53.285",
+   2901,
+   1,
+   1912,
+   42,
+   41.29
+  ],
+  [
+   "2026/12/05 15:10:54.285",
+   2901,
+   1,
+   1777,
+   42,
+   39.89
+  ],
+  [
+   "2026/12/05 15:10:55.285",
+   2901,
+   0,
+   1095,
+   41,
+   35.12
+  ],
+  [
+   "2026/12/05 15:10:56.285",
+   2919,
+   3,
+   1777,
+   41,
+   30.36
+  ],
+  [
+   "2026/12/05 15:10:57.285",
+   2919,
+   1,
+   1777,
+   41,
+   35.69
+  ],
+  [
+   "2026/12/05 15:10:58.286",
+   2919,
+   1,
+   1777,
+   41,
+   36.05
+  ],
+  [
+   "2026/12/05 15:10:59.286",
+   2919,
+   1,
+   892,
+   42,
+   34.71
+  ],
+  [
+   "2026/12/05 15:11:00.286",
+   4057,
+   2,
+   495,
+   38,
+   17.11
+  ],
+  [
+   "2026/12/05 15:11:01.287",
+   4057,
+   12,
+   345,
+   38,
+   11.78
+  ],
+  [
+   "2026/12/05 15:11:02.294",
+   4057,
+   8,
+   240,
+   38,
+   11.85
+  ],
+  [
+   "2026/12/05 15:11:03.295",
+   4057,
+   3,
+   210,
+   37,
+   11.5
+  ],
+  [
+   "2026/12/05 15:11:04.295",
+   4057,
+   6,
+   210,
+   37,
+   11.84
+  ],
+  [
+   "2026/12/05 15:11:05.298",
+   4057,
+   11,
+   210,
+   37,
+   11.88
+  ],
+  [
+   "2026/12/05 15:11:06.299",
+   4057,
+   6,
+   210,
+   37,
+   11.63
+  ],
+  [
+   "2026/12/05 15:11:07.299",
+   4141,
+   7,
+   367,
+   37,
+   12.65
+  ],
+  [
+   "2026/12/05 15:11:08.311",
+   4141,
+   8,
+   1777,
+   41,
+   15.97
+  ],
+  [
+   "2026/12/05 15:11:09.313",
+   4145,
+   15,
+   1912,
+   42,
+   51.51
+  ],
+  [
+   "2026/12/05 15:11:10.313",
+   4145,
+   23,
+   1905,
+   47,
+   63.83
+  ],
+  [
+   "2026/12/05 15:11:11.314",
+   4145,
+   29,
+   1905,
+   46,
+   65.76
+  ],
+  [
+   "2026/12/05 15:11:12.314",
+   4145,
+   34,
+   1335,
+   43,
+   45.75
+  ],
+  [
+   "2026/12/05 15:11:13.315",
+   4137,
+   34,
+   1335,
+   43,
+   41.5
+  ],
+  [
+   "2026/12/05 15:11:14.315",
+   4137,
+   27,
+   1305,
+   42,
+   42.54
+  ],
+  [
+   "2026/12/05 15:11:15.317",
+   4137,
+   17,
+   1305,
+   42,
+   40.52
+  ],
+  [
+   "2026/12/05 15:11:16.317",
+   4137,
+   37,
+   1365,
+   42,
+   41.6
+  ],
+  [
+   "2026/12/05 15:11:17.317",
+   4137,
+   34,
+   1365,
+   43,
+   43.15
+  ],
+  [
+   "2026/12/05 15:11:18.319",
+   4139,
+   30,
+   1252,
+   42,
+   42.5
+  ],
+  [
+   "2026/12/05 15:11:19.319",
+   4139,
+   38,
+   1245,
+   43,
+   40.18
+  ],
+  [
+   "2026/12/05 15:11:20.319",
+   4139,
+   28,
+   1290,
+   43,
+   41.56
+  ],
+  [
+   "2026/12/05 15:11:21.320",
+   4141,
+   36,
+   1357,
+   42,
+   43.55
+  ],
+  [
+   "2026/12/05 15:11:22.320",
+   4141,
+   26,
+   1267,
+   43,
+   42.59
+  ],
+  [
+   "2026/12/05 15:11:23.320",
+   4141,
+   30,
+   1365,
+   43,
+   43.03
+  ],
+  [
+   "2026/12/05 15:11:24.320",
+   4141,
+   35,
+   1365,
+   43,
+   44.78
+  ],
+  [
+   "2026/12/05 15:11:25.320",
+   4143,
+   30,
+   1237,
+   42,
+   39.11
+  ],
+  [
+   "2026/12/05 15:11:26.320",
+   4143,
+   38,
+   1237,
+   42,
+   40.87
+  ],
+  [
+   "2026/12/05 15:11:27.321",
+   4143,
+   35,
+   1222,
+   42,
+   40.29
+  ],
+  [
+   "2026/12/05 15:11:28.321",
+   4143,
+   28,
+   1222,
+   42,
+   35.22
+  ],
+  [
+   "2026/12/05 15:11:29.343",
+   4145,
+   36,
+   1162,
+   42,
+   36.54
+  ],
+  [
+   "2026/12/05 15:11:30.343",
+   4145,
+   30,
+   1162,
+   42,
+   34.19
+  ],
+  [
+   "2026/12/05 15:11:31.343",
+   4145,
+   34,
+   1162,
+   41,
+   35.4
+  ],
+  [
+   "2026/12/05 15:11:32.344",
+   4145,
+   27,
+   1222,
+   42,
+   35.89
+  ],
+  [
+   "2026/12/05 15:11:33.345",
+   4145,
+   38,
+   1237,
+   42,
+   36.1
+  ],
+  [
+   "2026/12/05 15:11:34.345",
+   4147,
+   47,
+   1365,
+   43,
+   40.9
+  ],
+  [
+   "2026/12/05 15:11:35.345",
+   4147,
+   32,
+   1365,
+   43,
+   43.56
+  ],
+  [
+   "2026/12/05 15:11:36.346",
+   4149,
+   39,
+   1200,
+   42,
+   39.28
+  ],
+  [
+   "2026/12/05 15:11:37.346",
+   4149,
+   9,
+   1912,
+   45,
+   33.99
+  ],
+  [
+   "2026/12/05 15:11:38.346",
+   4149,
+   92,
+   1905,
+   49,
+   72.71
+  ],
+  [
+   "2026/12/05 15:11:39.346",
+   4149,
+   87,
+   1905,
+   50,
+   72.81
+  ],
+  [
+   "2026/12/05 15:11:40.347",
+   4149,
+   86,
+   1905,
+   49,
+   72.95
+  ],
+  [
+   "2026/12/05 15:11:41.347",
+   4149,
+   30,
+   1905,
+   48,
+   66.22
+  ],
+  [
+   "2026/12/05 15:11:42.347",
+   4151,
+   22,
+   1905,
+   49,
+   67.84
+  ],
+  [
+   "2026/12/05 15:11:43.347",
+   4151,
+   28,
+   1485,
+   46,
+   52.83
+  ],
+  [
+   "2026/12/05 15:11:44.347",
+   4151,
+   33,
+   1365,
+   45,
+   45.48
+  ],
+  [
+   "2026/12/05 15:11:45.347",
+   4151,
+   36,
+   1350,
+   45,
+   44.85
+  ],
+  [
+   "2026/12/05 15:11:46.348",
+   4151,
+   39,
+   1372,
+   43,
+   43.63
+  ],
+  [
+   "2026/12/05 15:11:47.348",
+   4151,
+   37,
+   1380,
+   44,
+   44.32
+  ],
+  [
+   "2026/12/05 15:11:48.348",
+   4151,
+   33,
+   1387,
+   44,
+   44.2
+  ],
+  [
+   "2026/12/05 15:11:49.348",
+   4151,
+   31,
+   1290,
+   44,
+   44.38
+  ],
+  [
+   "2026/12/05 15:11:50.348",
+   4151,
+   38,
+   1282,
+   44,
+   39.76
+  ],
+  [
+   "2026/12/05 15:11:51.349",
+   4151,
+   41,
+   1297,
+   43,
+   41.1
+  ],
+  [
+   "2026/12/05 15:11:52.349",
+   4151,
+   37,
+   1342,
+   44,
+   44.41
+  ],
+  [
+   "2026/12/05 15:11:53.349",
+   4151,
+   29,
+   1342,
+   44,
+   41.94
+  ],
+  [
+   "2026/12/05 15:11:54.349",
+   4151,
+   22,
+   1327,
+   44,
+   40.16
+  ],
+  [
+   "2026/12/05 15:11:55.350",
+   4151,
+   37,
+   1380,
+   44,
+   41.58
+  ],
+  [
+   "2026/12/05 15:11:56.350",
+   4153,
+   39,
+   1380,
+   44,
+   44
+  ],
+  [
+   "2026/12/05 15:11:57.351",
+   4153,
+   33,
+   1387,
+   45,
+   44.84
+  ],
+  [
+   "2026/12/05 15:11:58.351",
+   4153,
+   22,
+   1477,
+   45,
+   46.04
+  ],
+  [
+   "2026/12/05 15:11:59.351",
+   4153,
+   17,
+   1477,
+   44,
+   47.01
+  ],
+  [
+   "2026/12/05 15:12:00.351",
+   4153,
+   26,
+   1305,
+   44,
+   44.51
+  ],
+  [
+   "2026/12/05 15:12:01.352",
+   4153,
+   46,
+   1530,
+   44,
+   45.83
+  ],
+  [
+   "2026/12/05 15:12:02.353",
+   4153,
+   26,
+   1530,
+   45,
+   47.92
+  ],
+  [
+   "2026/12/05 15:12:03.353",
+   4153,
+   26,
+   1275,
+   44,
+   44
+  ],
+  [
+   "2026/12/05 15:12:04.353",
+   4153,
+   37,
+   1222,
+   43,
+   40.52
+  ],
+  [
+   "2026/12/05 15:12:05.353",
+   4153,
+   31,
+   1252,
+   44,
+   40.6
+  ],
+  [
+   "2026/12/05 15:12:06.353",
+   4153,
+   30,
+   1297,
+   44,
+   42.28
+  ],
+  [
+   "2026/12/05 15:12:07.354",
+   2895,
+   39,
+   817,
+   41,
+   29.16
+  ],
+  [
+   "2026/12/05 15:12:08.354",
+   2895,
+   1,
+   525,
+   39,
+   21.89
+  ],
+  [
+   "2026/12/05 15:12:09.354",
+   2895,
+   2,
+   352,
+   39,
+   12.28
+  ],
+  [
+   "2026/12/05 15:12:10.354",
+   2895,
+   0,
+   225,
+   38,
+   11.08
+  ],
+  [
+   "2026/12/05 15:12:11.354",
+   2913,
+   18,
+   1777,
+   41,
+   23.06
+  ],
+  [
+   "2026/12/05 15:12:12.355",
+   2913,
+   1,
+   1777,
+   42,
+   35.79
+  ],
+  [
+   "2026/12/05 15:12:13.355",
+   2913,
+   0,
+   1777,
+   42,
+   35.48
+  ],
+  [
+   "2026/12/05 15:12:14.355",
+   2913,
+   2,
+   660,
+   40,
+   34.62
+  ],
+  [
+   "2026/12/05 15:12:15.355",
+   4051,
+   23,
+   285,
+   39,
+   16.76
+  ],
+  [
+   "2026/12/05 15:12:16.357",
+   4051,
+   11,
+   210,
+   38,
+   10.76
+  ],
+  [
+   "2026/12/05 15:12:17.357",
+   4051,
+   16,
+   210,
+   38,
+   11.22
+  ],
+  [
+   "2026/12/05 15:12:18.357",
+   4051,
+   6,
+   210,
+   38,
+   10.92
+  ],
+  [
+   "2026/12/05 15:12:19.387",
+   4051,
+   3,
+   210,
+   38,
+   11.27
+  ],
+  [
+   "2026/12/05 15:12:20.397",
+   4135,
+   0,
+   210,
+   37,
+   10.88
+  ],
+  [
+   "2026/12/05 15:12:21.414",
+   4135,
+   47,
+   292,
+   37,
+   11.15
+  ],
+  [
+   "2026/12/05 15:12:22.415",
+   4135,
+   8,
+   1912,
+   43,
+   44.31
+  ],
+  [
+   "2026/12/05 15:12:23.416",
+   2895,
+   0,
+   1912,
+   42,
+   42.46
+  ],
+  [
+   "2026/12/05 15:12:24.416",
+   2895,
+   0,
+   832,
+   40,
+   39.36
+  ],
+  [
+   "2026/12/05 15:12:25.416",
+   2823,
+   0,
+   442,
+   37,
+   13.63
+  ],
+  [
+   "2026/12/05 15:12:26.552",
+   2823,
+   0,
+   750,
+   37,
+   11.41
+  ]
+ ]
+}

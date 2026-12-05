@@ -1,0 +1,160 @@
+{
+ "arm": "max8",
+ "policy": {
+  "maxInflight": 8,
+  "submitBatch": 32
+ },
+ "cycles": [
+  {
+   "cycle": 1,
+   "loadMs": 6262,
+   "answerOk": true,
+   "loadedGpuMiB": 4922,
+   "afterUnloadGpuMiB": 3683,
+   "growthOverPageReadyMiB": 2,
+   "wasmCapacityBytes": 134217728,
+   "cleanup": {
+    "nativeExit": "acknowledged",
+    "nativeExitMs": 72
+   }
+  },
+  {
+   "cycle": 2,
+   "loadMs": 6121,
+   "answerOk": true,
+   "loadedGpuMiB": 4922,
+   "afterUnloadGpuMiB": 3667,
+   "growthOverPageReadyMiB": -14,
+   "wasmCapacityBytes": 134217728,
+   "cleanup": {
+    "nativeExit": "acknowledged",
+    "nativeExitMs": 99
+   }
+  },
+  {
+   "cycle": 3,
+   "loadMs": 6217,
+   "answerOk": true,
+   "loadedGpuMiB": 4906,
+   "afterUnloadGpuMiB": 3667,
+   "growthOverPageReadyMiB": -14,
+   "wasmCapacityBytes": 134217728,
+   "cleanup": {
+    "nativeExit": "acknowledged",
+    "nativeExitMs": 119
+   }
+  },
+  {
+   "cycle": 4,
+   "loadMs": 6399,
+   "answerOk": true,
+   "loadedGpuMiB": 4906,
+   "afterUnloadGpuMiB": 3667,
+   "growthOverPageReadyMiB": -14,
+   "wasmCapacityBytes": 134217728,
+   "cleanup": {
+    "nativeExit": "acknowledged",
+    "nativeExitMs": 119
+   }
+  },
+  {
+   "cycle": 5,
+   "loadMs": 6138,
+   "answerOk": true,
+   "loadedGpuMiB": 4906,
+   "afterUnloadGpuMiB": 3667,
+   "growthOverPageReadyMiB": -14,
+   "wasmCapacityBytes": 134217728,
+   "cleanup": {
+    "nativeExit": "acknowledged",
+    "nativeExitMs": 100
+   }
+  },
+  {
+   "cycle": 6,
+   "loadMs": 6242,
+   "answerOk": true,
+   "loadedGpuMiB": 4910,
+   "afterUnloadGpuMiB": 3671,
+   "growthOverPageReadyMiB": -10,
+   "wasmCapacityBytes": 134217728,
+   "cleanup": {
+    "nativeExit": "acknowledged",
+    "nativeExitMs": 141
+   }
+  },
+  {
+   "cycle": 7,
+   "loadMs": 6589,
+   "answerOk": true,
+   "loadedGpuMiB": 4910,
+   "afterUnloadGpuMiB": 3671,
+   "growthOverPageReadyMiB": -10,
+   "wasmCapacityBytes": 134217728,
+   "cleanup": {
+    "nativeExit": "acknowledged",
+    "nativeExitMs": 97
+   }
+  },
+  {
+   "cycle": 8,
+   "loadMs": 6855,
+   "answerOk": true,
+   "loadedGpuMiB": 4910,
+   "afterUnloadGpuMiB": 3671,
+   "growthOverPageReadyMiB": -10,
+   "wasmCapacityBytes": 134217728,
+   "cleanup": {
+    "nativeExit": "acknowledged",
+    "nativeExitMs": 73
+   }
+  },
+  {
+   "cycle": 9,
+   "loadMs": 6329,
+   "answerOk": true,
+   "loadedGpuMiB": 4910,
+   "afterUnloadGpuMiB": 3671,
+   "growthOverPageReadyMiB": -10,
+   "wasmCapacityBytes": 134217728,
+   "cleanup": {
+    "nativeExit": "acknowledged",
+    "nativeExitMs": 136
+   }
+  },
+  {
+   "cycle": 10,
+   "loadMs": 6578,
+   "answerOk": true,
+   "loadedGpuMiB": 4946,
+   "afterUnloadGpuMiB": 3672,
+   "growthOverPageReadyMiB": -9,
+   "wasmCapacityBytes": 134217728,
+   "cleanup": {
+    "nativeExit": "acknowledged",
+    "nativeExitMs": 136
+   }
+  }
+ ],
+ "startedAt": "2026-12-05T20:23:02.143Z",
+ "tier": "light",
+ "beforeLaunch": {
+  "usedMiB": 3612,
+  "apps": [],
+  "at": 1796502183722
+ },
+ "pageReady": {
+  "usedMiB": 3681,
+  "apps": [
+   {
+    "pid": 272655,
+    "name": "/root/.cache/ms-playwright/chromium-1217/chrome-linux64/chrome --type=gpu-process --no-sandbox --disable-dev-shm-usage --disable-breakpad --headless --ozone-platform=headless --use-angle=vulkan --enable-unsafe-swiftshader --crashpad-handler-pid=272627 --enable-crash-reporter=? --noerrdialogs --user-data-dir=/var/tmp/t1161/profile --change-stack-guard-on-fork=enable --gpu-preferences=UAAAAAAAAAAgAABMAAAAAAAAAAAAAGAAAgAAAAIAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAEgAAAAAAAAAAAAAAAAAAAAQAAAAAQAAAAgAAAAAAAAAIwAAABsAAAB2dWxrYW5fZW5hYmxlX2YxNl9vbl9udmlkaWEAAAAAAAgAAAAAAAAA --shared-files --field-trial-handle=3?i?241647513627775235?6506352253677399549?262144 --enable-features=Vulkan --disable-features=AutoDeElevate?AvoidUnnecessaryBeforeUnloadCheckSync?BoundaryEventDispatchTracksNodeRemoval?DestroyProfileOnBrowserClose?DialMediaRouteProvider?GlobalMediaControls?HttpsUpgrades?LensOverlay?MediaRouter?OptimizationHints?PaintHolding?RenderDocument?ThirdPartyStoragePa",
+    "usedMiB": 29
+   }
+  ],
+  "at": 1796502186770
+ },
+ "completed": true,
+ "endedAt": "2026-12-05T20:24:48.174Z",
+ "firstToLastGrowthMiB": -11
+}

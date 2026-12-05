@@ -1,0 +1,681 @@
+{
+ "generatedAt": "2026-12-05T20:26:38.277Z",
+ "metric": "decodeTokPerSecLong = (completionTokens-1)/(generation end - first token) over the Gettysburg turns (turns 2 and 3; 512 tokens with the light tier), median across runs",
+ "identicalTextAcrossAllArms": true,
+ "arms": {
+  "batch64": {
+   "arm": {
+    "maxInflight": 2,
+    "submitBatch": 64
+   },
+   "runsCompleted": 3,
+   "runsFailed": 0,
+   "failures": [],
+   "decodeTokPerSecLong": {
+    "median": 19.213,
+    "min": 18.6,
+    "max": 19.913,
+    "n": 6
+   },
+   "firstTokenMsShort": {
+    "median": 855.3,
+    "min": 829,
+    "max": 1120.1,
+    "n": 3
+   },
+   "firstTokenMsLong": {
+    "median": 2082.75,
+    "min": 358,
+    "max": 3769.1,
+    "n": 6
+   },
+   "loadMs": {
+    "median": 13012,
+    "min": 12719,
+    "max": 13699,
+    "n": 3
+   },
+   "queueWaitMsPerToken": {
+    "median": 29.81,
+    "min": 25.447,
+    "max": 32.734,
+    "n": 6
+   },
+   "inFlightHighWater": 2,
+   "peakGpuOverBaselineMiB": {
+    "median": 1340,
+    "min": 1310,
+    "max": 1341,
+    "n": 3
+   },
+   "gpuLoadedOverPageReadyMiB": {
+    "median": 1240,
+    "min": 1239,
+    "max": 1240,
+    "n": 3
+   },
+   "gpuAfterUnloadOverPageReadyMiB": {
+    "median": -6,
+    "min": -127,
+    "max": 4,
+    "n": 3
+   },
+   "gpuAfterSecondUnloadOverPageReadyMiB": {
+    "median": -6,
+    "min": -127,
+    "max": 4,
+    "n": 3
+   },
+   "wasmCapacityBytesAfterTurns": {
+    "median": 134217728,
+    "min": 134217728,
+    "max": 134217728,
+    "n": 3
+   },
+   "loadUnloadLoad": {
+    "allReloadAnswersOk": true,
+    "unloadWithinToleranceAll": true,
+    "toleranceMiB": 150
+   },
+   "textSha256ByTurn": [
+    [
+     "c79df1d1cbe72370aeee1b274883a34dca31bb4d2dfb466a7153fc7b4bc6823d"
+    ],
+    [
+     "8c27b4de87ec1e789a18b6948c6e427fdfb7164f9c05fdca4a83218191bf5645"
+    ],
+    [
+     "f48774ec2b9986cc40a90aa342de2f5afe74395cd8f3f742108863d5d0a53d7a"
+    ]
+   ],
+   "completionTokensByTurn": [
+    [
+     7
+    ],
+    [
+     512
+    ],
+    [
+     512
+    ]
+   ],
+   "decodeVsShipped": 1.331,
+   "decodeVsUnbounded": 0.7139
+  },
+  "max4": {
+   "arm": {
+    "maxInflight": 4,
+    "submitBatch": 32
+   },
+   "runsCompleted": 3,
+   "runsFailed": 0,
+   "failures": [],
+   "decodeTokPerSecLong": {
+    "median": 18.843,
+    "min": 17.66,
+    "max": 20.111,
+    "n": 6
+   },
+   "firstTokenMsShort": {
+    "median": 885.2,
+    "min": 799.4,
+    "max": 892,
+    "n": 3
+   },
+   "firstTokenMsLong": {
+    "median": 2038.45,
+    "min": 409.4,
+    "max": 3675.6,
+    "n": 6
+   },
+   "loadMs": {
+    "median": 13830,
+    "min": 12366,
+    "max": 14937,
+    "n": 3
+   },
+   "queueWaitMsPerToken": {
+    "median": 29.755,
+    "min": 25.58,
+    "max": 32.009,
+    "n": 6
+   },
+   "inFlightHighWater": 4,
+   "peakGpuOverBaselineMiB": {
+    "median": 1341,
+    "min": 1324,
+    "max": 1386,
+    "n": 3
+   },
+   "gpuLoadedOverPageReadyMiB": {
+    "median": 1239,
+    "min": 1229,
+    "max": 1241,
+    "n": 3
+   },
+   "gpuAfterUnloadOverPageReadyMiB": {
+    "median": 4,
+    "min": -16,
+    "max": 4,
+    "n": 3
+   },
+   "gpuAfterSecondUnloadOverPageReadyMiB": {
+    "median": 4,
+    "min": -16,
+    "max": 4,
+    "n": 3
+   },
+   "wasmCapacityBytesAfterTurns": {
+    "median": 134217728,
+    "min": 134217728,
+    "max": 134217728,
+    "n": 3
+   },
+   "loadUnloadLoad": {
+    "allReloadAnswersOk": true,
+    "unloadWithinToleranceAll": true,
+    "toleranceMiB": 150
+   },
+   "textSha256ByTurn": [
+    [
+     "c79df1d1cbe72370aeee1b274883a34dca31bb4d2dfb466a7153fc7b4bc6823d"
+    ],
+    [
+     "8c27b4de87ec1e789a18b6948c6e427fdfb7164f9c05fdca4a83218191bf5645"
+    ],
+    [
+     "f48774ec2b9986cc40a90aa342de2f5afe74395cd8f3f742108863d5d0a53d7a"
+    ]
+   ],
+   "completionTokensByTurn": [
+    [
+     7
+    ],
+    [
+     512
+    ],
+    [
+     512
+    ]
+   ],
+   "decodeVsShipped": 1.3054,
+   "decodeVsUnbounded": 0.7001
+  },
+  "max8": {
+   "arm": {
+    "maxInflight": 8,
+    "submitBatch": 32
+   },
+   "runsCompleted": 3,
+   "runsFailed": 0,
+   "failures": [],
+   "decodeTokPerSecLong": {
+    "median": 22.418,
+    "min": 20.754,
+    "max": 23.656,
+    "n": 6
+   },
+   "firstTokenMsShort": {
+    "median": 847.5,
+    "min": 836.9,
+    "max": 1021.2,
+    "n": 3
+   },
+   "firstTokenMsLong": {
+    "median": 1964.95,
+    "min": 371.3,
+    "max": 3609.3,
+    "n": 6
+   },
+   "loadMs": {
+    "median": 12917,
+    "min": 11954,
+    "max": 13833,
+    "n": 3
+   },
+   "queueWaitMsPerToken": {
+    "median": 21.467,
+    "min": 17.834,
+    "max": 23.953,
+    "n": 6
+   },
+   "inFlightHighWater": 8,
+   "peakGpuOverBaselineMiB": {
+    "median": 1336,
+    "min": 1332,
+    "max": 1336,
+    "n": 3
+   },
+   "gpuLoadedOverPageReadyMiB": {
+    "median": 1240,
+    "min": 1240,
+    "max": 1241,
+    "n": 3
+   },
+   "gpuAfterUnloadOverPageReadyMiB": {
+    "median": 4,
+    "min": 4,
+    "max": 14,
+    "n": 3
+   },
+   "gpuAfterSecondUnloadOverPageReadyMiB": {
+    "median": 4,
+    "min": 4,
+    "max": 24,
+    "n": 3
+   },
+   "wasmCapacityBytesAfterTurns": {
+    "median": 134217728,
+    "min": 134217728,
+    "max": 134217728,
+    "n": 3
+   },
+   "loadUnloadLoad": {
+    "allReloadAnswersOk": true,
+    "unloadWithinToleranceAll": true,
+    "toleranceMiB": 150
+   },
+   "textSha256ByTurn": [
+    [
+     "c79df1d1cbe72370aeee1b274883a34dca31bb4d2dfb466a7153fc7b4bc6823d"
+    ],
+    [
+     "8c27b4de87ec1e789a18b6948c6e427fdfb7164f9c05fdca4a83218191bf5645"
+    ],
+    [
+     "f48774ec2b9986cc40a90aa342de2f5afe74395cd8f3f742108863d5d0a53d7a"
+    ]
+   ],
+   "completionTokensByTurn": [
+    [
+     7
+    ],
+    [
+     512
+    ],
+    [
+     512
+    ]
+   ],
+   "decodeVsShipped": 1.553,
+   "decodeVsUnbounded": 0.8329
+  },
+  "shipped": {
+   "arm": {
+    "maxInflight": 2,
+    "submitBatch": 32
+   },
+   "runsCompleted": 3,
+   "runsFailed": 0,
+   "failures": [],
+   "decodeTokPerSecLong": {
+    "median": 14.435,
+    "min": 14.231,
+    "max": 15.408,
+    "n": 6
+   },
+   "firstTokenMsShort": {
+    "median": 903.2,
+    "min": 862.8,
+    "max": 981.6,
+    "n": 3
+   },
+   "firstTokenMsLong": {
+    "median": 2127.55,
+    "min": 427.8,
+    "max": 3902.3,
+    "n": 6
+   },
+   "loadMs": {
+    "median": 13187,
+    "min": 12380,
+    "max": 14859,
+    "n": 3
+   },
+   "queueWaitMsPerToken": {
+    "median": 43.37,
+    "min": 35.5,
+    "max": 51.359,
+    "n": 6
+   },
+   "inFlightHighWater": 2,
+   "peakGpuOverBaselineMiB": {
+    "median": 1349,
+    "min": 1302,
+    "max": 1444,
+    "n": 3
+   },
+   "gpuLoadedOverPageReadyMiB": {
+    "median": 1239,
+    "min": 1239,
+    "max": 1239,
+    "n": 3
+   },
+   "gpuAfterUnloadOverPageReadyMiB": {
+    "median": 4,
+    "min": -40,
+    "max": 119,
+    "n": 3
+   },
+   "gpuAfterSecondUnloadOverPageReadyMiB": {
+    "median": 4,
+    "min": -147,
+    "max": 119,
+    "n": 3
+   },
+   "wasmCapacityBytesAfterTurns": {
+    "median": 134217728,
+    "min": 134217728,
+    "max": 134217728,
+    "n": 3
+   },
+   "loadUnloadLoad": {
+    "allReloadAnswersOk": true,
+    "unloadWithinToleranceAll": true,
+    "toleranceMiB": 150
+   },
+   "textSha256ByTurn": [
+    [
+     "c79df1d1cbe72370aeee1b274883a34dca31bb4d2dfb466a7153fc7b4bc6823d"
+    ],
+    [
+     "8c27b4de87ec1e789a18b6948c6e427fdfb7164f9c05fdca4a83218191bf5645"
+    ],
+    [
+     "f48774ec2b9986cc40a90aa342de2f5afe74395cd8f3f742108863d5d0a53d7a"
+    ]
+   ],
+   "completionTokensByTurn": [
+    [
+     7
+    ],
+    [
+     512
+    ],
+    [
+     512
+    ]
+   ],
+   "decodeVsShipped": 1,
+   "decodeVsUnbounded": 0.5363
+  },
+  "unbounded": {
+   "arm": {
+    "maxInflight": 0,
+    "submitBatch": 32
+   },
+   "runsCompleted": 3,
+   "runsFailed": 0,
+   "failures": [],
+   "decodeTokPerSecLong": {
+    "median": 26.914,
+    "min": 25.028,
+    "max": 32.623,
+    "n": 6
+   },
+   "firstTokenMsShort": {
+    "median": 632.9,
+    "min": 513.3,
+    "max": 747.3,
+    "n": 3
+   },
+   "firstTokenMsLong": {
+    "median": 1844.45,
+    "min": 364.2,
+    "max": 3534.9,
+    "n": 6
+   },
+   "loadMs": {
+    "median": 12326,
+    "min": 12322,
+    "max": 14958,
+    "n": 3
+   },
+   "queueWaitMsPerToken": {
+    "median": 13.346,
+    "min": 11.436,
+    "max": 17.804,
+    "n": 6
+   },
+   "inFlightHighWater": 29,
+   "peakGpuOverBaselineMiB": {
+    "median": 1334,
+    "min": 1309,
+    "max": 1349,
+    "n": 3
+   },
+   "gpuLoadedOverPageReadyMiB": {
+    "median": 1241,
+    "min": 1241,
+    "max": 1241,
+    "n": 3
+   },
+   "gpuAfterUnloadOverPageReadyMiB": {
+    "median": 4,
+    "min": -6,
+    "max": 4,
+    "n": 3
+   },
+   "gpuAfterSecondUnloadOverPageReadyMiB": {
+    "median": 4,
+    "min": -6,
+    "max": 34,
+    "n": 3
+   },
+   "wasmCapacityBytesAfterTurns": {
+    "median": 134217728,
+    "min": 134217728,
+    "max": 134217728,
+    "n": 3
+   },
+   "loadUnloadLoad": {
+    "allReloadAnswersOk": true,
+    "unloadWithinToleranceAll": true,
+    "toleranceMiB": 150
+   },
+   "textSha256ByTurn": [
+    [
+     "c79df1d1cbe72370aeee1b274883a34dca31bb4d2dfb466a7153fc7b4bc6823d"
+    ],
+    [
+     "8c27b4de87ec1e789a18b6948c6e427fdfb7164f9c05fdca4a83218191bf5645"
+    ],
+    [
+     "f48774ec2b9986cc40a90aa342de2f5afe74395cd8f3f742108863d5d0a53d7a"
+    ]
+   ],
+   "completionTokensByTurn": [
+    [
+     7
+    ],
+    [
+     512
+    ],
+    [
+     512
+    ]
+   ],
+   "decodeVsShipped": 1.8645,
+   "decodeVsUnbounded": 1
+  }
+ },
+ "leakLoops": {
+  "batch64": {
+   "completed": true,
+   "cycles": 10,
+   "afterUnloadGpuMiB": [
+    3745,
+    3744,
+    3711,
+    3721,
+    3767,
+    3766,
+    3668,
+    3668,
+    3616,
+    3617
+   ],
+   "firstToLastGrowthMiB": -128,
+   "maxGrowthOverPageReadyMiB": 30,
+   "allAnswersOk": true,
+   "failed": null
+  },
+  "max4": {
+   "completed": true,
+   "cycles": 10,
+   "afterUnloadGpuMiB": [
+    3659,
+    3608,
+    3655,
+    3681,
+    3681,
+    3681,
+    3681,
+    3681,
+    3683,
+    3683
+   ],
+   "firstToLastGrowthMiB": 24,
+   "maxGrowthOverPageReadyMiB": 26,
+   "allAnswersOk": true,
+   "failed": null
+  },
+  "max8": {
+   "completed": true,
+   "cycles": 10,
+   "afterUnloadGpuMiB": [
+    3683,
+    3667,
+    3667,
+    3667,
+    3667,
+    3671,
+    3671,
+    3671,
+    3671,
+    3672
+   ],
+   "firstToLastGrowthMiB": -11,
+   "maxGrowthOverPageReadyMiB": 2,
+   "allAnswersOk": true,
+   "failed": null
+  },
+  "shipped": {
+   "completed": true,
+   "cycles": 10,
+   "afterUnloadGpuMiB": [
+    3027,
+    3369,
+    3375,
+    3374,
+    3390,
+    3597,
+    3654,
+    3653,
+    3653,
+    3660
+   ],
+   "firstToLastGrowthMiB": 633,
+   "maxGrowthOverPageReadyMiB": 647,
+   "allAnswersOk": true,
+   "failed": null
+  },
+  "unbounded": {
+   "completed": true,
+   "cycles": 10,
+   "afterUnloadGpuMiB": [
+    3012,
+    3012,
+    3024,
+    3024,
+    3014,
+    3014,
+    3014,
+    3014,
+    3014,
+    3021
+   ],
+   "firstToLastGrowthMiB": 9,
+   "maxGrowthOverPageReadyMiB": 16,
+   "allAnswersOk": true,
+   "failed": null
+  }
+ },
+ "runFiles": [
+  {
+   "arm": "batch64",
+   "run": 1,
+   "completed": true
+  },
+  {
+   "arm": "batch64",
+   "run": 2,
+   "completed": true
+  },
+  {
+   "arm": "batch64",
+   "run": 3,
+   "completed": true
+  },
+  {
+   "arm": "max4",
+   "run": 1,
+   "completed": true
+  },
+  {
+   "arm": "max4",
+   "run": 2,
+   "completed": true
+  },
+  {
+   "arm": "max4",
+   "run": 3,
+   "completed": true
+  },
+  {
+   "arm": "max8",
+   "run": 1,
+   "completed": true
+  },
+  {
+   "arm": "max8",
+   "run": 2,
+   "completed": true
+  },
+  {
+   "arm": "max8",
+   "run": 3,
+   "completed": true
+  },
+  {
+   "arm": "shipped",
+   "run": 1,
+   "completed": true
+  },
+  {
+   "arm": "shipped",
+   "run": 2,
+   "completed": true
+  },
+  {
+   "arm": "shipped",
+   "run": 3,
+   "completed": true
+  },
+  {
+   "arm": "unbounded",
+   "run": 1,
+   "completed": true
+  },
+  {
+   "arm": "unbounded",
+   "run": 2,
+   "completed": true
+  },
+  {
+   "arm": "unbounded",
+   "run": 3,
+   "completed": true
+  }
+ ]
+}
