@@ -112,3 +112,8 @@ and a tampered, missing or oversized offer changes nothing. The route has no
 TLS: carry private packages inside a sealed private-exchange packet or on a
 private network. A person with no operator host gets no peer intake from this
 route.
+
+Files: `scripts/peer-intake-bridge.mjs`, `chat/characters/peer-offers.mjs`.
+Tests: `tests/peer-intake-bridge.test.mjs`, `tests/peer-offers.test.mjs`, `node scripts/e2e.mjs peer-intake`.
+The suite also runs against a store written by the real receive command:
+`PLC_PEER_LIVE_STORE=<store> PLC_PEER_LIVE_SHA256=<package sha256> node tests/e2e/peer-intake.e2e.mjs`.
