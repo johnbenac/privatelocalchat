@@ -82,3 +82,23 @@ test('a tampered packet is refused by the bridge before the review sees anything
     assert.equal((await call('import', Buffer.from(JSON.stringify(tampered)), 'application/octet-stream')).status, 422);
   });
 });
+
+test('prepare seals only what the person chose and the grant covers; the result imports again', async () => {
+  const key = randomBytes(32);
+  const choice = { history, backup, threadIds: ['a'], memory: [0], presets: ['p1'], app: { version: 'x', commit: 'y' } };
+  const body = Buffer.from(JSON.stringify(choice));
+  await withBridge({ grant, key }, async ({ call }) => {
+    const sealed = await call('prepare', body, 'application/octet-stream');
+    assert.equal(sealed.status, 200);
+    const packet = Buffer.from(await sealed.arrayBuffer());
+    assert.ok(!packet.toString().includes('likes tea'), 'sealed, not readable by a relay');
+    const opened = await receive(call, packet, (await (await call('inbox')).json()).operations[0]?.operationId ?? 'x').catch(() => null);
+    assert.equal(opened, null, 'the operation is not held until imported');
+    const listing = await (await call('import', packet, 'application/octet-stream')).json();
+    assert.deepEqual(listing.items.map(i => i.kind).sort(), ['history', 'memory']);
+    const chosen = await call('prepare', Buffer.from(JSON.stringify({ ...choice, threadIds: ['b'] })), 'application/octet-stream');
+    assert.equal(chosen.status, 422, 'chat b is not covered by the grant');
+    assert.equal((await call('prepare', Buffer.from(JSON.stringify({ history, threadIds: [] })), 'application/octet-stream')).status, 422);
+    assert.equal((await call('prepare', Buffer.from('{"history":{"format":"plc-history/9","threads":[]},"threadIds":["a"]}'), 'application/octet-stream')).status, 422, 'newer format refused');
+  });
+});

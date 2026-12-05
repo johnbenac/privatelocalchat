@@ -83,6 +83,13 @@ for (const file of RESOURCE_PROFILE_RUNTIME) {
  await mkdir(path.dirname(to),{recursive:true});
  await cp(source,to);
 }
+// private-exchange (T846): only the browser entry and its pure core are shipped; the Node entry, the sealing code and its tests stay out.
+for (const file of ['LICENSE', 'browser.mjs', 'foundation/private-exchange/thread-core.mjs']) {
+ const source = path.join('vendor','private-exchange',file);
+ const to = path.join(out,releasePath,source);
+ await mkdir(path.dirname(to),{recursive:true});
+ await cp(source,to);
+}
 const connectorClosure = path.join('vendor', 'connector-browser-esm');
 await cp(connectorClosure, path.join(out, releasePath, connectorClosure), { recursive: true });
 // Both branch builds start from the pinned production runtime. Dev overlays it below.

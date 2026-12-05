@@ -4,7 +4,8 @@
 // origin. Nothing here admits anything: the person decides in the app.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import {
-  MAX_PACKET_BYTES, MEDIA_TYPE, openTransfer, receiveDirectTransfer, transferStillAuthorized,
+  MAX_PACKET_BYTES, MEDIA_TYPE, ExchangeRefusal, openTransfer, receiveDirectTransfer, sealTransfer, selectMemory, selectThreads,
+  transferStillAuthorized,
 } from '../vendor/private-exchange/index.mjs';
 import { exactLocalOrigin } from './experience-exchange-bridge.mjs';
 
@@ -16,7 +17,7 @@ const INBOX_LIMIT = 32;
 export const EXCHANGE_KINDS = Object.freeze(['history', 'memory', 'workflow', 'character']);
 const noCache = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 const ACTIONS = new Map([
-  ['profile', []], ['inbox', []], ['read', ['operationId', 'id']], ['discard', ['operationId']], ['import', null],
+  ['profile', []], ['inbox', []], ['read', ['operationId', 'id']], ['discard', ['operationId']], ['import', null], ['prepare', null],
 ]);
 
 function send(res, status, value) {
@@ -103,14 +104,14 @@ export function createPrivateTransferBridge({ authority, now = Date.now } = {}) 
     if (!ACTIONS.has(action)) { send(res, 404, { code: 'bridge-action-refused' }); return true; }
     const type = req.headers['content-type']?.split(';', 1)[0].trim();
     if (req.method !== 'POST' || req.headers.authorization || req.headers.cookie ||
-        type !== (action === 'import' ? 'application/octet-stream' : 'application/json')) {
+        type !== (action === 'import' || action === 'prepare' ? 'application/octet-stream' : 'application/json')) {
       send(res, 400, { code: 'bridge-request-refused' });
       return true;
     }
-    const raw = await collect(req, action === 'import' ? MAX_PACKET_BYTES : JSON_LIMIT);
+    const raw = await collect(req, action === 'import' || action === 'prepare' ? MAX_PACKET_BYTES : JSON_LIMIT);
     if (!raw) { res.setHeader('Connection', 'close'); send(res, 400, { code: 'bridge-body-refused' }); return true; }
     let body = {};
-    if (action !== 'import') {
+    if (action !== 'import' && action !== 'prepare') {
       try { body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)); }
       catch { body = null; }
       const required = ACTIONS.get(action);
@@ -127,6 +128,25 @@ export function createPrivateTransferBridge({ authority, now = Date.now } = {}) 
       const systems = [...new Set((bound.grant.resources ?? []).filter(r => r.kind === 'selected-report').map(r => r.sourceSystem))];
       send(res, 200, { recipient: bound.grant.recipient, sender: bound.grant.sender, epoch: bound.grant.epoch,
         sourceSystem: systems.length === 1 ? systems[0] : null });
+    } else if (action === 'prepare') {
+      // Sending: the page names what the person chose; this process seals it under the operator's grant,
+      // so only items the grant already covers can leave. The page never holds the key.
+      let choice;
+      try { choice = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)); } catch { choice = null; }
+      if (!choice || typeof choice !== 'object' || Array.isArray(choice)) { send(res, 400, { code: 'bridge-body-refused' }); return true; }
+      try {
+        const entries = [];
+        if (Array.isArray(choice.threadIds) && choice.threadIds.length) entries.push(...selectThreads(choice.history, choice.threadIds, { app: choice.app, now: now() }));
+        if ((choice.memory?.length || choice.presets?.length)) entries.push(selectMemory(choice.backup, { memory: choice.memory ?? [], presets: choice.presets ?? [] }));
+        if (!entries.length) throw new ExchangeRefusal('not-selectable', 'Nothing was selected.');
+        entries.sort((a, b) => (a.id < b.id ? -1 : 1));
+        const operationId = 'file:' + createHash('sha256').update(JSON.stringify(entries.map(e => e.object.sha256))).digest('hex').slice(0, 24);
+        const sealed = sealTransfer({ operationId, entries }, { grant: bound.grant, key: bound.key, now: now() });
+        if (!sealed.ok) send(res, 422, { code: 'transfer-refused' });
+        else res.writeHead(200, { ...noCache, 'Content-Type': 'application/octet-stream', 'Content-Length': sealed.packet.byteLength }).end(Buffer.from(sealed.packet));
+      } catch (error) {
+        send(res, 422, { code: error instanceof ExchangeRefusal ? error.code : 'transfer-refused', message: error instanceof ExchangeRefusal ? error.message : undefined });
+      }
     } else if (action === 'import') {
       const opened = await openTransfer(new Uint8Array(raw), { grant: bound.grant, key: bound.key, now: now() });
       // One answer for every cause: a wrong key, recipient, epoch or tamper must not be told apart.

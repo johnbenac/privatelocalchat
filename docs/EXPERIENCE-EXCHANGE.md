@@ -118,7 +118,7 @@ Tests: `tests/peer-intake-bridge.test.mjs`, `tests/peer-offers.test.mjs`, `node 
 The suite also runs against a store written by the real receive command:
 `PLC_PEER_LIVE_STORE=<store> PLC_PEER_LIVE_SHA256=<package sha256> node tests/e2e/peer-intake.e2e.mjs`.
 
-## Selected chats, memory and presets: the review step (T846, in progress)
+## Selected chats, memory and presets: the review step (T846)
 
 `chat/encounters/thread-exchange-review.mjs` is the page side of Platform's selected-thread adapter. It
 takes the adapter by injection (the pinned `private-exchange` package, once Platform publishes it with
@@ -127,5 +127,17 @@ and writes nothing until every row has a decision (add, skip, copy, replace). A 
 more, a newer format is refused whole, a store held read-only by a newer version is never written, and a
 second apply changes nothing. Writes go through PLC's own writers (`normalizeThread` keeps unknown
 fields). Tests: `tests/thread-exchange-review.test.mjs` against a double of the documented contract
-(`tests/helpers/thread-adapter-double.mjs`). Not yet wired into the page or the bridge: that waits for the
-published package (the adapter uses `Buffer` and `node:crypto`, so the page needs its browser-safe entry).
+(`tests/helpers/thread-adapter-double.mjs`) and against the real pinned browser entry
+(`tests/thread-exchange-real-adapter.test.mjs`).
+
+How it reaches the person: Settings > Transfer chats and backups has **Send chosen chats and items** and
+**Receive chosen chats and items** (`chat/encounters/thread-exchange-ui.mjs`; no new events, window globals
+or storage keys). The page uses `vendor/private-exchange/browser.mjs` (pinned 1.1.0; the build ships only
+that entry and `thread-core.mjs`). Sealing and opening stay in the operator process: the bridge
+(`scripts/private-transfer-bridge.mjs`) has `prepare` (the person's choice in, a sealed file out, under the
+operator's grant, so only what the grant covers can leave) and lists `history`, `memory`, `workflow` and
+`character` entries as `exchange` items that `read` serves as bytes, never as reports. The page re-checks
+each digest. Writers: chats through the page's thread list and save, memory through `assistant.addMemory`,
+presets through `assistant.restorePresets`. This version keeps no store for workflows or plain characters:
+their rows are shown and can only be skipped, with that said in the row. Tests:
+`tests/thread-exchange-bridge.test.mjs`, browser `node scripts/e2e.mjs thread-exchange`.

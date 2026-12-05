@@ -28,7 +28,7 @@ async function bounded(response, limit) {
 // The page speaks only to its same-origin operator bridge. The grant, the pair
 // key and the endpoint credential never leave the Node process.
 export function createBrowserPrivateTransfer({ fetchImpl = globalThis.fetch } = {}) {
-  async function post(action, body, { signal, bytes = false } = {}) {
+  async function post(action, body, { signal, bytes = false, limit = MAX_FILE_BYTES } = {}) {
     const response = await fetchImpl(BASE + action, {
       method: 'POST', credentials: 'omit', redirect: 'error', cache: 'no-store', signal,
       headers: { 'content-type': body instanceof Uint8Array ? 'application/octet-stream' : 'application/json' },
@@ -37,7 +37,7 @@ export function createBrowserPrivateTransfer({ fetchImpl = globalThis.fetch } = 
     const type = response.headers.get('content-type')?.split(';')[0];
     if (bytes && response.ok) {
       if (type !== 'application/octet-stream') throw refusal('wrong-content-type');
-      return bounded(response, MAX_FILE_BYTES);
+      return bounded(response, limit);
     }
     if (type !== 'application/json') throw refusal('bridge-unavailable');
     const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await bounded(response, JSON_LIMIT)));
@@ -51,7 +51,12 @@ export function createBrowserPrivateTransfer({ fetchImpl = globalThis.fetch } = 
       if (!(bytes instanceof Uint8Array) || !bytes.byteLength || bytes.byteLength > FILE_LIMIT) throw refusal('invalid-file');
       return post('import', bytes, { signal });
     },
-    read: ({ operationId, id }, { signal } = {}) => post('read', { operationId, id }, { signal, bytes: true }),
+    read: ({ operationId, id }, { signal } = {}) => post('read', { operationId, id }, { signal, bytes: true, limit: FILE_LIMIT }),
     discard: ({ operationId }, { signal } = {}) => post('discard', { operationId }, { signal }),
+    // the person's choice (JSON bytes) in, a sealed file out: sealed by the operator process, never in the page
+    prepare(bytes, { signal } = {}) {
+      if (!(bytes instanceof Uint8Array) || !bytes.byteLength || bytes.byteLength > FILE_LIMIT) throw refusal('invalid-file');
+      return post('prepare', bytes, { signal, bytes: true, limit: FILE_LIMIT });
+    },
   });
 }

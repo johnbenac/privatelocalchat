@@ -31,6 +31,14 @@ export function createThreadExchangeReview({ adapter, local, writers, newId, hel
         const store = STORE_OF[row.kind];
         if (store && heldReadOnly(store)) throw refuse('held-read-only', HELD_MESSAGE);
       }
+      // a kind this build keeps no store for is shown, never silently dropped: it can only be skipped
+      for (const row of preview.rows) {
+        const store = STORE_OF[row.kind];
+        if (store && !writers?.[store] && row.options.length > 1) {
+          row.options = ['skip'];
+          row.summary += ' (this version cannot keep it yet)';
+        }
+      }
       return preview.rows.map((row, index) => ({ index, kind: row.kind, status: row.status, summary: row.summary, options: [...row.options] }));
     },
 
