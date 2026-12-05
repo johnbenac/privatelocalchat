@@ -137,7 +137,7 @@ export function createPreparer({ host, recovery, getEnv, subscribe, kind = "text
 // By default, recovery does not classify the error. An opted-in kind can bound temporary install retries.
 // A transfer that stops moving (a dropped mobile connection that never errors) is aborted and retried; saved files are kept.
 export const STALL_MS=120000;
-export function createDownloadRecovery({host,storage,intentKey,tiers,lockName,kinds={},online=()=>globalThis.navigator?.onLine!==false,sourceBinding=()=>null,onState=()=>{},beforeLoad=async()=>{},beforeInstall=async()=>true,schedule=setTimeout,unschedule=clearTimeout,lock=globalThis.navigator?.locks,stallMs=STALL_MS,pollMs=5000,now=()=>Date.now(),poll=(fn,ms)=>setInterval(fn,ms),unpoll=clearInterval,visible=()=>!globalThis.document?.hidden,hangMs=15000,newId=()=>globalThis.crypto.randomUUID()}) {
+export function createDownloadRecovery({host,storage,intentKey,tiers,lockName,kinds={},online=()=>globalThis.navigator?.onLine!==false,sourceBinding=()=>null,onState=()=>{},beforeLoad=async()=>{},beforeInstall=async()=>true,schedule=setTimeout,unschedule=clearTimeout,lock=globalThis.navigator?.locks,stallMs=STALL_MS,pollMs=5000,connection=fn=>{const t=globalThis;if(typeof t.addEventListener!=='function')return()=>{};t.addEventListener('online',fn);t.addEventListener('offline',fn);return()=>{t.removeEventListener?.('online',fn);t.removeEventListener?.('offline',fn);};},now=()=>Date.now(),poll=(fn,ms)=>setInterval(fn,ms),unpoll=clearInterval,visible=()=>!globalThis.document?.hidden,hangMs=15000,newId=()=>globalThis.crypto.randomUUID()}) {
  if(!host)throw new TypeError('createDownloadRecovery needs a host');
  if(!storage||typeof storage.getItem!=='function'||typeof storage.setItem!=='function'||typeof storage.removeItem!=='function')throw new TypeError('createDownloadRecovery needs a storage with getItem, setItem and removeItem (there is no default)');
  if(typeof intentKey!=='string'||!intentKey)throw new TypeError('createDownloadRecovery needs an intentKey (the storage key of the pending download request)');
@@ -187,7 +187,18 @@ export function createDownloadRecovery({host,storage,intentKey,tiers,lockName,ki
  async function installWatched(host,tier){
   const key=()=>{const t=host.getState().transfer;return t?[t.phase,t.bytesDone,t.filesDone].join(':'):'none';};
   let last=key(),lastAt=now(),stalled=false,hang=null;
+  // While the transfer is in flight the person is told at once that the connection dropped (online() false), and told again
+  // that it is downloading when the connection returns. The transfer is never cancelled or restarted for this: it resumes by
+  // itself. online() true or unknown claims nothing (the stall rule below still covers a connection that only looks up).
+  let offlineShown=false,over=false;
+  const link=()=>{
+   if(over||stalled)return;
+   const up=online();
+   if(!up&&!offlineShown){offlineShown=true;publish('offline');}
+   else if(up&&offlineShown){offlineShown=false;publish('downloading');}
+  };
   const watch=poll(()=>{
+   link();
    if(!visible()||!online()){lastAt=now();return;}
    const k=key();if(k!==last){last=k;lastAt=now();return;}
    const t=host.getState().transfer,allowed=t?.phase==='retry-wait'?stallMs*3:t?.phase==='hash'?stallMs*2:stallMs;
@@ -196,10 +207,11 @@ export function createDownloadRecovery({host,storage,intentKey,tiers,lockName,ki
     // an abort that is itself stuck means the worker is wedged: replace it
     hang=schedule(()=>{void host.restartHost?.();},hangMs);
    }
-  },pollMs);
+  },Math.min(pollMs,1000));
+  const unlisten=connection(link);
   try{await host.install(tier);}
   catch(e){if(stalled)throw Object.assign(Error('The download stalled'),{stalled:true});throw e;}
-  finally{unpoll(watch);if(hang!==null)unschedule(hang);}
+  finally{over=true;unpoll(watch);try{unlisten?.();}catch{}if(hang!==null)unschedule(hang);}
  }
  async function attempt(){
   synchronize();
