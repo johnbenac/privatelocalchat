@@ -40,7 +40,7 @@ body.shell .new-chat-row .shell-row { background: transparent; border: 0; }
 .shell-nav { display: grid; gap: 1px; margin: 0 0 8px; }
 .mobile-only { display: flex; }
 @media (min-width: 900px) { .mobile-only { display: none; } }
-.shell-dot-avatar { width: 22px; height: 22px; border-radius: 50%; background: #c45a2b; color: #fff; font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.shell-dot-avatar { width: 22px; height: 22px; border-radius: 50%; background: #a94d22; color: #fff; font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .shell-dot-avatar.big { width: 40px; height: 40px; font-size: 1.1rem; }
 body.shell .chats-section { min-height: 0; flex: 1; }
 body.shell .thread-filter { margin: 4px 6px 8px; }
