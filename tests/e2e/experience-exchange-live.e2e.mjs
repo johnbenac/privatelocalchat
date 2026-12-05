@@ -49,8 +49,6 @@ try {
   log('mailbox open before', before.status, 'position', before.body.checkpoint?.position, 'entries', before.body.entries?.length);
   assert.equal(before.status, 200);
   assert.ok(before.body.entries.length >= 1, 'a report must be delivered first');
-  const first = before.body.entries[0].entry;
-
   const context = await chromium.launchPersistentContext(profile, { serviceWorkers: 'block' });
   closes.unshift(() => context.close());
   const page = context.pages()[0] ?? await context.newPage();
@@ -72,19 +70,27 @@ try {
   let dialog = await openExchangeDialog(page);
   await attachExchangeRecipient(dialog, agent);
   for (const [label] of [['Stream'], ['Publisher']]) await dialog.getByText(label, { exact: false }).first().waitFor();
-  await dialog.getByRole('button', { name: 'Preview next report' }).click();
-  await dialog.getByRole('heading', { name: 'Report preview' }).waitFor();
-  await dialog.getByText('Report ' + first.reportId + ', revision ' + first.revision + ' from ' + scope.sourceSystem, { exact: true }).waitFor();
-  const mid = await openLive();
-  assert.equal(mid.body.checkpoint.position, before.body.checkpoint.position, 'preview changes no decision');
-  log('preview ok report', first.reportId, 'sha256', first.object?.sha256, 'checkpoint unchanged', mid.body.checkpoint.position);
-
-  const choice = decline ? ['Refuse report', 'Report refused.'] : ['Accept report', 'Report accepted for this conversation and recipient.'];
-  await dialog.getByRole('button', { name: choice[0], exact: true }).click();
-  await dialog.getByText(choice[1], { exact: true }).waitFor();
-  const after = await openLive();
-  assert.equal(after.body.checkpoint.position, before.body.checkpoint.position + 1);
-  log(choice[0], 'checkpoint', before.body.checkpoint.position, '->', after.body.checkpoint.position);
+  // One decision per delivered report, in order: accept the first, refuse the others (PLC_LIVE_DECLINE=1 refuses all).
+  const expect = (process.env.PLC_LIVE_EXPECT || '').split(',').filter(Boolean);
+  let position = before.body.checkpoint.position;
+  for (const [index, { entry }] of before.body.entries.entries()) {
+    if (expect[index]) assert.ok(entry.object.sha256.startsWith('sha256:' + expect[index]), 'delivered hash matches the one announced');
+    await dialog.getByRole('button', { name: 'Preview next report' }).click();
+    await dialog.getByRole('heading', { name: 'Report preview' }).waitFor();
+    await dialog.getByText('Report ' + entry.reportId + ', revision ' + entry.revision + ' from ' + scope.sourceSystem, { exact: true }).waitFor();
+    const mid = await openLive();
+    assert.equal(mid.body.checkpoint.position, position, 'preview changes no decision');
+    log('preview report', entry.reportId, 'position', entry.position, 'bytes', entry.object.byteCount, entry.object.sha256, 'checkpoint unchanged', position);
+    const refuse = decline || index > 0;
+    const choice = refuse ? ['Refuse report', 'Report refused.'] : ['Accept report', 'Report accepted for this conversation and recipient.'];
+    await dialog.getByRole('button', { name: choice[0], exact: true }).click();
+    await dialog.getByText(choice[1], { exact: true }).waitFor();
+    const after = await openLive();
+    assert.equal(after.body.checkpoint.position, position + 1);
+    log(choice[0], entry.reportId, 'checkpoint', position, '->', after.body.checkpoint.position);
+    position += 1;
+  }
+  const first = before.body.entries[0].entry;
 
   await page.reload();
   await page.waitForFunction(() => window.__plcBooted && window.plcShell);
@@ -96,6 +102,8 @@ try {
 
   assert.ok(seen.every(r => !r.auth || r.origin === origin) && !seen.some(r => r.origin.includes('aiofourown')), 'the page never reaches or carries a credential to the mailbox');
   assert.ok(!JSON.stringify(api.requests).includes(first.reportId));
+  const end = await openLive();
+  log('final mailbox checkpoint', end.body.checkpoint.position, 'entries left', end.body.entries.length);
   assert.deepEqual(pageErrors, []);
   log('PASS real page against', mailbox);
 } finally {
