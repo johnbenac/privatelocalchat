@@ -90,3 +90,25 @@ the pair key made it; it does not say which of the two holders did.
 
 Files: `scripts/private-transfer-bridge.mjs`, `chat/encounters/private-transfer-{browser,receiver,session,store}.mjs`.
 Tests: `tests/private-transfer-*.test.mjs`, `node scripts/e2e.mjs private-transfer`.
+
+## Character packages from a chosen peer
+
+The operator receives a package with Platform's peer receive command
+(`foundation/peer-resource/cli.py`, Python, run on this host) and it is
+published into a store directory. Name the directory in the private
+configuration:
+
+```json
+{ "peerIntake": { "storeDir": "peer-store" } }
+```
+
+The bridge (`scripts/peer-intake-bridge.mjs`) only reads that store: complete
+`.ready` entries, re-hashed against their receipt before they are listed or
+handed over, with the peer's name taken from the operator's own sidecar and
+never from the offer. In Saved characters choose **Add from a chosen peer…**,
+then **Review** on one offer. It opens the same review as a chosen file (source
+kind `peer`, provenance only); nothing is saved until the person presses Save,
+and a tampered, missing or oversized offer changes nothing. The route has no
+TLS: carry private packages inside a sealed private-exchange packet or on a
+private network. A person with no operator host gets no peer intake from this
+route.

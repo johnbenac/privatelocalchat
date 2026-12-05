@@ -6,6 +6,7 @@ import { createExperienceMailboxClient } from '../chat/encounters/experience-mai
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { createExperienceExchangeBridge } from './experience-exchange-bridge.mjs';
+import { createPeerIntakeBridge } from './peer-intake-bridge.mjs';
 import { createPrivateTransferBridge } from './private-transfer-bridge.mjs';
 import { startServer } from './serve.mjs';
 
@@ -69,13 +70,18 @@ export async function serveExperienceExchange({ dir, configFile, port = 0, fetch
   const config = JSON.parse(await protectedText(configFile, appDir, 16 * 1024));
   const transfer = config?.transfer;
   const hasMailbox = typeof config?.bearerFile === 'string' && config.bearerFile;
-  if (!hasMailbox && !transfer) throw new Error('Choose a protected recipient credential file.');
+  const peerStore = config?.peerIntake?.storeDir;
+  if (!hasMailbox && !transfer && !peerStore) throw new Error('Choose a protected recipient credential file.');
   const handlers = [];
   if (hasMailbox) {
     const bearerFile = path.resolve(path.dirname(await realpath(configFile)), config.bearerFile);
     const bearer = (await protectedText(bearerFile, appDir, 8192)).trim();
     const client = createExperienceMailboxClient({ origin: config.origin, scope: config.scope, bearer, fetchImpl });
     handlers.push(createExperienceExchangeBridge(client, config.scope));
+  }
+  if (peerStore) {
+    // The store is written by the operator's receive CLI, outside the served app; this only reads it.
+    handlers.push(createPeerIntakeBridge({ storeDir: path.resolve(path.dirname(await realpath(configFile)), peerStore) }).handle);
   }
   let listener = null;
   if (transfer) {

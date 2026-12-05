@@ -13,6 +13,7 @@
 // When the encrypted vault is locked every open view is closed, every picture and sound address made for a preview is revoked, and work prepared before the lock is stale.
 import { createCharacterStore, createTemporaryCharacterStore } from './character-store.mjs';
 import { checkPackageFileSize, readCharacterFragment, CHARACTER_FRAGMENT_KEY } from './character-package.mjs';
+import { createPeerOffers } from './peer-offers.mjs';
 import { reviewIntake } from './intake-port.mjs'; // the one door a package enters by (file, link, store; catalogue and peer later)
 import { externalResourcesOf, checkResourceFiles, matchResourceFiles } from './character-resources.mjs';
 import { describeCapabilities, describeOmissions, describeResource, describeReviewDetails, describeSourceClaims, BACKUP_LIMIT, KEEP_PRIVATE } from './character-describe.mjs';
@@ -166,7 +167,7 @@ export function createCharactersUi(host) {
     if (reviewing && !reviewing.closed) { showToast('Finish or cancel the character you are reviewing first.'); return false; }
     const here = currentStore();
     const options = { crypto, ...(proposal.adapters || {}) };
-    const reviewed = await reviewIntake({ source: proposal.route === 'file' ? { kind: 'file', text: proposal.text } : { kind: 'link', hash: proposal.hash }, ...(proposal.subjectId ? { subjectId: proposal.subjectId } : {}), ...options });
+    const reviewed = await reviewIntake({ source: proposal.route === 'file' ? { kind: proposal.kind === 'peer' ? 'peer' : 'file', text: proposal.text } : { kind: 'link', hash: proposal.hash }, ...(proposal.subjectId ? { subjectId: proposal.subjectId } : {}), ...options });
     if (stale(born)) return false; // the vault or the session changed while the package was being validated: nothing is drawn, said or resumed
     if (reviewed === null) return false;
     if (!reviewed.ok && reviewed.code === 'subject' && !proposal.subjectId && (reviewed.errors || []).filter((e) => e.code === 'subject-option').length >= 2) return chooseSubject(proposal, reviewed, { target, after, born });
@@ -259,7 +260,7 @@ export function createCharactersUi(host) {
     const { store, temporary, threadId } = here;
     const root = el('div', 'char-review');
     root.append(note('Nothing has been saved yet. ' + KEEP_PRIVATE + ' ' + where(temporary)));
-    root.append(note('Read from ' + (proposal.route === 'link' ? 'a link' : 'a file') + '.'));
+    root.append(note('Read from ' + (proposal.route === 'link' ? 'a link' : proposal.kind === 'peer' ? 'a package a peer you chose delivered' : 'a file') + '.'));
     const nameLabel = el('label', null, 'Name'); nameLabel.htmlFor = 'charReviewName';
     const nameInput = el('input'); nameInput.type = 'text'; nameInput.id = 'charReviewName'; nameInput.readOnly = true; nameInput.value = candidate.preview.name;
     const textLabel = el('label', null, 'Instructions (exactly as they will be saved)'); textLabel.htmlFor = 'charReviewText';
@@ -366,6 +367,9 @@ export function createCharactersUi(host) {
     void record;
   }
 
+  const openPeerOffers = createPeerOffers({ el, openAppDialog, tell,
+    review: (text) => startReview({ route: 'file', kind: 'peer', text }, { born: beginScope() }) });
+
   // ---- entry points ----
   function chooseFile({ target = null, after: afterRaw = null } = {}) {
     const born = beginScope();
@@ -410,6 +414,7 @@ export function createCharactersUi(host) {
     const root = el('div', 'char-library');
     const handle = openAppDialog({ title: 'Saved characters', content: root, wide: true, actions: [
       { label: 'Add from a file…', close: false, run: () => { handle.close(); chooseFile({ after: reopen }); } },
+      { label: 'Add from a chosen peer…', close: false, run: () => { handle.close(); openPeerOffers(); } },
       { label: 'Done', primary: true },
     ] });
     libraryHandle = handle; track(handle, { temporary, threadId });

@@ -5,7 +5,7 @@
 //   source.kind   what the caller supplies                          what the port does
 //   'file'        { text }       a chosen package file's text       the file route (bytes inline, or external bytes through the caller's own opener)
 //   'catalogue'   { text }       a package a chosen catalogue gave  the same file route (T707 will be a caller of this, not a new admission)
-//   'peer'        { text }       a package a chosen peer offered    the same file route (T1643 will be a caller of this, not a new admission)
+//   'peer'        { text }       a package a chosen peer offered    the same file route (T1643: chat/characters/peer-offers.mjs is a caller of this, not a new admission)
 //   'link'        { hash }       an address fragment                the fragment route: a LINK CANNOT CARRY BYTES, so it is metadata only (see below)
 //   'store'       { stored }     a record's stored source           reopen through the same producer validators; never fetches
 //
