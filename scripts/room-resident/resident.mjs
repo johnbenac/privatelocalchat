@@ -72,7 +72,8 @@ export function createResidentAgent(config, { transport, fetch: fetchImpl = glob
   const ids = [];
   const replies = new Map();   // cause -> reply
   const waiters = new Set();
-  const client = createChannelClient({ transport: wrapped, resident: config.resident, encounter: config.encounter, participant: config.participant,
+  const hostOf = config.address ? { kind: 'own-computer', address: config.address + '/message-handoff' } : { kind: 'relay', address: config.relay.address };
+  const client = createChannelClient({ transport: wrapped, resident: { ...config.resident, host: config.resident.host ?? hostOf }, encounter: config.encounter, participant: config.participant,
     source: 'plc:room-resident', newId: () => ids.shift(), onReply: (reply) => { for (const cause of reply.causes ?? []) if (!replies.has(cause)) replies.set(cause, reply); for (const w of [...waiters]) w(); } });
   const inflight = new Map();
 

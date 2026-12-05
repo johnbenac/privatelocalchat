@@ -71,7 +71,7 @@ export async function withPrivateRoomBrowser(options, run) {
         }
       });
       const page = context.pages()[0] ?? await context.newPage();
-      page.setDefaultTimeout(10_000);
+      page.setDefaultTimeout(Number(process.env.PLC_ROOM_TEST_TIMEOUT) || 10_000);
       const response = await page.goto(room.url);
       if (options.media) {
         const policy = await response.headerValue('permissions-policy');

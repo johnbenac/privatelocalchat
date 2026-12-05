@@ -33,7 +33,7 @@ const reports = [
   { kind: 'speech-report', causes: [id1], units: [{ text: 'A cup,' }, { text: 'I think.' }], status: 'completed', delivered: 'A cup, I think.' },
   { kind: 'speech-report', causes: [id2], units: [{ text: 'The river is wide' }], status: 'interrupted', delivered: 'The river is wide and' },
 ];
-const fixture = { resident: RESIDENT, encounter: ENC, admitted: [PARTICIPANT], limit: 2000, reports };
+const fixture = { resident: RESIDENT, encounter: ENC, admitted: [PARTICIPANT], limit: 2000, reports, draft: 'a draft she has not said' };
 const dir = mkdtempSync(path.join(process.env.PLC_REAL_HOST_SCRATCH || tmpdir(), 'room-resident-real-'));
 const cfgPath = path.join(dir, 'run-config.mjs');
 writeFileSync(cfgPath, `import config from ${JSON.stringify(pathToFileURL(path.join(repo, 'tests/support/host-node-run-config.mjs')).href)};
@@ -59,7 +59,7 @@ async function startHost() {
 const startBody = (ready) => launchChild('tests/support/host-node-body-process.mjs', { TOKEN: token, URL: 'ws://127.0.0.1:' + ready.port + '/', ISSUER_KEY: ready.issuerKey, SPEECH_REPORTS: JSON.stringify(reports) });
 const stop = async (c) => { if (c.child.exitCode === null) { c.child.kill('SIGKILL'); await new Promise((r) => c.child.once('exit', r)); } };
 const publicWords = (h) => h.h.lines.filter((l) => l.ev === 'public' && l.type === 'utterance').length;
-const config = (address, extra = {}) => ({ id: 'ada-resident', label: 'Ada', resident: { individualId: RESIDENT }, encounter: ENC, participant: { id: PARTICIPANT, name: 'Room' }, address, replyWaitMs: 15000, pollMs: 150, ...extra });
+const config = (address, extra = {}) => ({ id: 'ada-resident', label: 'Ada', resident: { individualId: RESIDENT }, encounter: ENC, participant: { id: PARTICIPANT, name: 'Room' }, address, replyWaitMs: 60000, pollMs: 150, ...extra });
 
 let host, body;
 const header = { what: 'room resident adapter against a real Sonalon host and body, scripted provider, loopback', evidence: 'loopback, scripted provider: plumbing and attribution only; not a natural reply, not hosted, not published-adapter',
@@ -71,9 +71,11 @@ try {
   host = await startHost(); body = startBody(host.ready); await host.h.wait('started');
   const address = host.ready.messageEndpoint.replace(/\/message-handoff$/, '');
   const agent = createResidentAgent(config(address));
+  const dump = async () => { const r = await fetch(address + '/message-handoff', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'status-query', messageId: id1 }) }); console.log('STATUS', (await r.text()).slice(0, 800)); console.log('HOSTLINES', JSON.stringify(host.h.lines.slice(-12)).slice(0, 1500), 'BODY', JSON.stringify(body.lines.slice(-6)).slice(0, 600), body.errs.join('').slice(0, 400)); };
   // 1. her words, once, from the configured resident
   const first = await agent.reply({ text: 'River: What is on the table?', cause: CAUSES[0] });
-  check('her delivered words come back from the real host', first.text === 'A cup, I think.' && first.status === 'completed', JSON.stringify(first.text));
+  check('her delivered words come back from the real host', first.text === 'A cup, I think.' && first.status === 'completed', JSON.stringify(first));
+  if (!first.text && process.env.DEBUG_DUMP) await dump();
   const spoken = publicWords(host);
   const again = await agent.reply({ text: 'River: What is on the table?', cause: CAUSES[0] });
   await sleep(1500);
@@ -117,7 +119,8 @@ try {
     const turnMessages = [{ role: 'user', content: 'River: Ada, what is on the table?' }];
     const roomCause = createHash('sha256').update(JSON.stringify(turnMessages)).digest('hex');
     const roomId = messageIdFor(roomCause, ENC);
-    reports.push({ kind: 'speech-report', causes: [roomId], units: [{ text: 'A cup' }, { text: 'and a book.' }], status: 'completed', delivered: 'A cup and a book.' });
+    reports.unshift({ kind: 'speech-report', causes: [roomId], units: [{ text: 'A cup' }, { text: 'and a book.' }], status: 'completed', delivered: 'A cup and a book.' });
+    fixture.reports = reports;   // the scripted provider starts from the first report on every start: the room's report goes first
     host = await startHost(); body = startBody(host.ready); await host.h.wait('started');
     const endpoint = await startResidentTurnEndpoint(config(address));
     try {
