@@ -83,7 +83,7 @@ export function openManagedRoomStore(filename, scope) {
   function visible(record, identity) {
     return JSON.parse(record.audience).some(([id, epoch]) => id === identity.participantId && epoch === identity.epoch);
   }
-  function attributed({ id, author, label, text, audience, kind, cause }) {
+  function attributed({ id, author, label, text, audience, kind, cause, individualId }) {
     const ledger = emptyLedger();
     const now = Date.now();
     const { encounter } = openExternalEncounter(ledger, scope.encounter, now);
@@ -97,7 +97,7 @@ export function openManagedRoomStore(filename, scope) {
       if (!result.ok) return null;
     }
     if (kind === 'agent' && !addParticipant(ledger, ref,
-      { id: speaker, name: label, individualId: author, kind: 'agent' }, now).ok) return null;
+      { id: speaker, name: label, individualId: individualId ?? author, kind: 'agent' }, now).ok) return null;
     if (cause) ledger.events[cause.id] = cause;
     const result = recordEvent(ledger, { id, encounter: encounter.id, speaker,
       text, expression: kind === 'human' ? 'person' : 'model', modality: 'text',
@@ -168,19 +168,20 @@ export function openManagedRoomStore(filename, scope) {
         return { id, replay: false };
       });
     },
-    reply(identity, cause, agent, text) {
+    reply(identity, cause, agent, text, ending) {
       return transaction(() => {
         if (!admitted(identity)) return false;
         const parent = byId.get(room, cause);
         const saved = parent && JSON.parse(parent.payload);
         if (saved?.agentId !== agent.id || !saved.event) return false;
+        if (agentResult.get(room, 'agent:' + agent.id, cause)) return true;   // one reply per cause, however often it is asked
         const id = randomUUID();
         const audience = JSON.parse(parent.audience);
         const event = attributed({ id, author: agent.id, label: agent.label, text, audience,
-          kind: 'agent', cause: saved.event });
+          kind: 'agent', cause: saved.event, individualId: agent.individualId });
         if (!event) return false;
         insert.run(room, id, 'agent:' + agent.id, 0, cause, null,
-          JSON.stringify({ kind: 'agent', author: agent.id, label: agent.label, text, event }), parent.audience);
+          JSON.stringify({ kind: 'agent', author: agent.id, label: agent.label, text, event, ...(ending && { ending }) }), parent.audience);
         return true;
       });
     },
@@ -224,7 +225,7 @@ export function createManagedRoomRelay({ origin, scope, authorize, repository, a
   const roster = new Map();
   for (const agent of agents) {
     if (roster.size >= 8 || !validId(agent.id) || !labelIsValid(agent.label) ||
-        typeof agent.reply !== 'function' || (agent.reserve !== undefined && typeof agent.reserve !== 'function') ||
+        typeof agent.reply !== 'function' || (agent.individualId !== undefined && !validString(agent.individualId, 200)) || (agent.reserve !== undefined && typeof agent.reserve !== 'function') ||
         roster.has(agent.id)) throw new TypeError('Invalid room agent');
     roster.set(agent.id, agent);
   }
@@ -257,9 +258,11 @@ export function createManagedRoomRelay({ origin, scope, authorize, repository, a
     return people.filter(({ id, entry }) => presence.get(id) === entry && entry.until > now() &&
       entry.expires > Math.floor(now() / 1000) && repository.member(entry));
   }
-  async function askAgent(agent, result, body, identity, recheck, requestSignal) {
+  async function askAgent(agent, result, body, identity, recheck, requestSignal, recovery = false) {
     if (runningAgents >= 8) return 'unconfirmed';
     runningAgents++;
+    let reason = 'unconfirmed';
+    let silent = false;
     try {
       const queue = createConversationQueue({
         async beforeDispatch({ signal }) {
@@ -271,15 +274,23 @@ export function createManagedRoomRelay({ origin, scope, authorize, repository, a
         },
         async dispatch({ signal }) {
           const fullSignal = AbortSignal.any([signal, requestSignal, AbortSignal.timeout(80000)]);
-          const text = await agent.reply({ text: body.text, cause: result.id, signal: fullSignal });
+          let answer;
+          try { answer = await agent.reply({ text: body.text, cause: result.id, signal: fullSignal, ...(recovery && { recovery }) }); }
+          catch (error) {   // a resident that cannot be reached says why (never a reply made up for it)
+            if (['unavailable', 'unreachable', 'refused'].includes(error?.state)) reason = error.state;
+            return { status: 'uncertain' };
+          }
           if (!await recheck() || fullSignal.aborted) return { status: 'uncertain' };
-          return validString(text, 4000) && repository.reply(identity, result.id, agent, text)
+          if (answer?.state === 'silent') { silent = true; return { status: 'uncertain' }; }
+          const text = typeof answer === 'string' ? answer : answer?.text;
+          const ending = typeof answer === 'object' && answer?.status && answer.status !== 'completed' && validString(answer.mark, 300) ? answer.mark : undefined;   // a plain sentence about the connection, shown under her delivered words
+          return validString(text, 4000) && repository.reply(identity, result.id, agent, text, ending)
             ? { status: 'completed' } : { status: 'uncertain' };
         },
       });
       if (!queue.start({ threadId: scope.encounter, participants: [agent.id] }).ok) return 'unconfirmed';
       const { outcomes } = await queue.settled();
-      return outcomes[0]?.status === 'completed' ? 'recorded' : 'unconfirmed';
+      return outcomes[0]?.status === 'completed' ? 'recorded' : silent ? 'silent' : reason;
     } finally {
       runningAgents--;
     }
@@ -325,8 +336,9 @@ export function createManagedRoomRelay({ origin, scope, authorize, repository, a
         if (!result) return refused();
         if (result.state) return response({ ok: false, state: result.state }, 409);
         const agent = roster.get(body.agentId);
-        if (agent && !result.replay) {
-          result.agentState = await askAgent(agent, result, body, identity, recheck, signal);
+        const recover = agent?.recoverable === true && result.replay && result.agentState !== 'recorded';
+        if (agent && (!result.replay || recover)) {   // a replay never schedules model work again; a resident (recoverable) is asked about the SAME message id
+          result.agentState = await askAgent(agent, result, body, identity, recheck, signal, recover);
           if (!await recheck()) return refused();
         }
         break;

@@ -1,5 +1,13 @@
 import { consumeManagedGuestInvitation, joinManagedGuest } from './managed-guest.mjs';
 
+const AGENT_WORDS = {
+  unconfirmed: 'Posted. Agent reply is unconfirmed.',
+  silent: 'Posted. The agent did not reply.',
+  unavailable: 'Posted. The agent is not running, so no reply is coming. Check the reply later.',
+  unreachable: 'Posted. The agent could not be reached. Check the reply to ask what became of it.',
+  refused: 'Posted. The agent does not accept this room, so no reply is coming.',
+};
+
 export async function mountManagedGroupRoom(root, profile, browser = root.ownerDocument.defaultView) {
   const { ownerDocument: document } = root;
   const node = (tag, words) => {
@@ -60,7 +68,11 @@ export async function mountManagedGroupRoom(root, profile, browser = root.ownerD
   file.accept = 'text/plain,.txt';
   fileLabel.append(file);
   const send = node('button', 'Post to room');
-  form.append(messageLabel, audienceLabel, agentLabel, fileLabel, send);
+  const checkReply = node('button', 'Check reply');   // asks about the SAME message again; never sends a new one
+  checkReply.type = 'button';
+  checkReply.hidden = true;
+  let checkable;
+  form.append(messageLabel, audienceLabel, agentLabel, fileLabel, send, checkReply);
   let cursor = 0;
 
   function options(select, values, initial) {
@@ -79,6 +91,7 @@ export async function mountManagedGroupRoom(root, profile, browser = root.ownerD
   function renderPost(post) {
     const line = node('li');
     line.append(node('strong', post.label + (post.kind === 'agent' ? ' (agent)' : '')), node('p', post.text));
+    if (post.ending) line.append(node('p', post.ending));   // about the connection, never in her voice (docs/ROOM-RESIDENT.md)
     if (post.attachmentName) {
       const button = node('button', 'Open ' + post.attachmentName);
       button.addEventListener('click', async () => {
@@ -129,6 +142,13 @@ export async function mountManagedGroupRoom(root, profile, browser = root.ownerD
   });
 
   let pending;
+  checkReply.addEventListener('click', () => {
+    if (!checkable || send.disabled) return;
+    pending = checkable;   // the same original id: the room replays it and asks the agent about that one message
+    form.noValidate = true;   // the draft was cleared when it was posted; the saved post is what is asked about
+    form.requestSubmit();
+    form.noValidate = false;
+  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (send.disabled) return;
@@ -164,9 +184,12 @@ export async function mountManagedGroupRoom(root, profile, browser = root.ownerD
         status.textContent = 'Posting is unconfirmed. Retry to check the same message.';
         return;
       }
+      const unresolved = pending && result.agentState && result.agentState !== 'recorded' && result.agentState !== 'silent';
+      checkable = unresolved ? pending : undefined;
+      checkReply.hidden = !checkable;
       pending = undefined;
       form.reset();
-      status.textContent = result.agentState === 'unconfirmed' ? 'Posted. Agent reply is unconfirmed.' : 'Posted.';
+      status.textContent = AGENT_WORDS[result.agentState] ?? 'Posted.';
     } catch {
       status.textContent = 'The message attachment could not be read.';
     } finally {
