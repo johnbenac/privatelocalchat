@@ -7,6 +7,8 @@ import { REGISTRY_KEY, parseRegistry, findNewer } from "./data-formats.mjs";
 import { FEED_REGISTRY_KEY, retireFeedRegistryAuthority } from "../encounters/feed-registry.mjs";
 import { IDENTITY_LINKS_KEY, createIdentityLinkCoordination, decodeIdentityLinks, withIdentityLinkFeatureLock } from "../connections/link-store.mjs";
 
+/** How long enable queues behind shared readers of the writer lock (a start-up read can hold it for seconds on a slow WebKit); longer than a feed read's own 10 s bound. */
+export const ENABLE_WAIT_MS = 12000;
 const changed = () => new VaultError("session-changed", "The vault was locked or replaced while this was running, so it was stopped before it changed anything more. Nothing was lost; try again.");
 const honestPartial = () => new VaultError("session-changed", "The vault enable was interrupted; some setup data may already be saved; the original unencrypted data was kept.");
 /** Multi-step migration, cleanup and turning off need a writer that nobody else can be: a real Web Lock held by this tab. A read-only tab, or no Web Locks at all, refuses before touching anything. */
@@ -15,10 +17,12 @@ const needExclusive = (app, what) => {
   if (!app.exclusive) throw new VaultError("no-exclusive", "This browser cannot guarantee that only this tab is changing the encrypted vault (no Web Locks), so " + what + " is not done here. Your saved data is untouched.");
 };
 
-export function createVaultControl({ app, adapter = null, realLocal = globalThis.localStorage, realSession = globalThis.sessionStorage, docs, events = null, reload = () => location.reload(), iterations = DEFAULT_ITERATIONS, dropDocsDb = defaultDropDocsDb, now = () => Date.now(), locks = undefined, feedIndexedDB = globalThis.indexedDB, identityIndexedDB = globalThis.indexedDB, withPlainChatSource = (run) => run(), prepareEncryptedChats = null, withTypedChatsOff = (run, options) => run() } = {}) {
+export function createVaultControl({ app, adapter = null, realLocal = globalThis.localStorage, realSession = globalThis.sessionStorage, docs, events = null, reload = () => location.reload(), iterations = DEFAULT_ITERATIONS, dropDocsDb = defaultDropDocsDb, now = () => Date.now(), locks = undefined, enableWaitMs = ENABLE_WAIT_MS, feedIndexedDB = globalThis.indexedDB, identityIndexedDB = globalThis.indexedDB, withPlainChatSource = (run) => run(), prepareEncryptedChats = null, withTypedChatsOff = (run, options) => run() } = {}) {
   const store = () => (adapter ||= createIndexedDbAdapter());
   // Plain-mode features briefly share the writer gate while inspecting their authority.
   // Queue behind those reads instead of polling. A live exclusive owner still refuses.
+  // `sharedOnly` tells the caller that the claim was refused while only shared readers held the lock (this tab's own start-up
+  // reads, or another tab's), not a live exclusive owner: the refusal must not blame another tab.
   const claimForEnable = async () => {
     const manager = locks ?? globalThis.navigator?.locks;
     const claim = await claimWriter({ locks: manager });
@@ -27,8 +31,12 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
     try { state = await manager.query(); } catch { return claim; }
     if (state.held.some(lock => lock.name === VAULT_WRITER_LOCK && lock.mode === 'exclusive')) return claim;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 2500);
-    try { return await claimWriter({ locks: manager, signal: controller.signal }); }
+    const timeout = setTimeout(() => controller.abort(), enableWaitMs);
+    try {
+      const queued = await claimWriter({ locks: manager, signal: controller.signal });
+      if (!queued.writer) queued.sharedOnly = true;
+      return queued;
+    }
     finally { clearTimeout(timeout); }
   };
   const retireFeeds = async (guard) => {
@@ -70,6 +78,7 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
         let kept = false;
         let result = null, attached = null;
         try {
+          if (!claim.writer && claim.sharedOnly) throw new VaultError("busy", "This app is still finishing a check of its saved settings, so encryption was not turned on. Nothing was changed; try again in a moment.");
           if (!claim.writer) throw new VaultError("read-only", "The vault writer lock is busy. Close another tab using the vault or try again.");
           if (!claim.supported) throw new VaultError("no-exclusive", "This browser cannot guarantee that only this tab is changing the encrypted vault (no Web Locks), so turning encryption on is not done here. Your saved data is untouched.");
           if (!same()) throw changed();

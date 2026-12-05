@@ -289,5 +289,8 @@ shared readers with a bounded wait. A live exclusive owner still causes an
 immediate refusal. The queued lock is the authority; inspecting the list of
 held locks only distinguishes contention. The browser lease suite exercises
 four concurrent readers and abrupt reader termination for 20 rounds.
+The bound is `ENABLE_WAIT_MS` (12 s, longer than a feed read's own 10 s: real WebKit held the
+shared lock past the earlier 2.5 s, T1768). If only shared readers were in the way, enable says
+the app is still finishing a check (`busy`), never that another tab is open.
 
 After the encrypted copy is stored, `enable` asks the browser for persistent storage and then reports success and `vault:unlocked` only if the session it attached is still the attached one (same epoch, unlocked) and this page still holds its own live writer lock. Otherwise it fails with `session-changed`, publishes nothing, and touches no replacement session. An interruption after setup data may already be stored says so (setup interrupted; some setup data may already be saved; the original unencrypted data was kept); refusals before anything is written keep their own wording. Tests: `tests/vault-enable-finalization.test.mjs`.

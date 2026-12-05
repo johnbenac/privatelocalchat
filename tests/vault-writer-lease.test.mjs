@@ -243,3 +243,58 @@ test('positive control: the same enable with no lifecycle change completes with 
   const w = world(); const a = w.page('A'); await a.control.enable('pw');
   assert.notEqual(await w.adapter.readHeader(), null); assert.ok((await w.adapter.readLog()).length >= 3); assert.ok(w.realLocal.getItem(VAULT_MARKER)); assert.deepEqual([a.app.exclusive, writerOwner(w)], [true, 'A']);
 });
+
+// T1768: the same tab's start-up (the private report registry) holds the writer lock SHARED for a while. The fake table above has no shared mode, so this one does.
+const sharedLocks = () => {
+  const held = [], queue = [];
+  const compatible = (name, mode) => held.every((h) => h.name !== name || (h.mode === 'shared' && mode === 'shared')) && !queue.some((q) => q.name === name);
+  const run = (entry) => { held.push(entry); Promise.resolve(entry.cb({ name: entry.name })).then((v) => { finish(entry); entry.resolve(v); }, (e) => { finish(entry); entry.reject(e); }); };
+  const finish = (entry) => { held.splice(held.indexOf(entry), 1); for (const q of [...queue]) if (held.every((h) => h.name !== q.name || (h.mode === 'shared' && q.mode === 'shared'))) { queue.splice(queue.indexOf(q), 1); run(q); } };
+  return {
+    held, queue,
+    query: async () => ({ held: held.map(({ name, mode }) => ({ name, mode })), pending: [] }),
+    request(name, options, cb) {
+      if (typeof options === 'function') { cb = options; options = {}; }
+      const mode = options?.mode || 'exclusive';
+      return new Promise((resolve, reject) => {
+        const entry = { name, mode, cb, resolve, reject };
+        if (options.ifAvailable) { if (compatible(name, mode)) run(entry); else resolve(cb(null)); return; }
+        if (compatible(name, mode)) { run(entry); return; }
+        queue.push(entry);
+        options.signal?.addEventListener('abort', () => { const i = queue.indexOf(entry); if (i >= 0) { queue.splice(i, 1); reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); } });
+      });
+    }
+  };
+};
+const sharedReader = (locks, ms) => { let end; const done = locks.request(WRITER, { mode: 'shared' }, () => new Promise((r) => { end = r; setTimeout(r, ms); })); return { done, end: () => end() }; };
+const sharedPage = (locks) => {
+  const realLocal = memoryStorage({ chatThreads: chats }), realSession = memoryStorage(), adapter = createMemoryAdapter();
+  const app = createAppStorage({ realLocal, realSession });
+  const control = createVaultControl({ app, adapter, realLocal, realSession, feedIndexedDB: createFakeIndexedDB(), docs: { all: async () => [], put: async () => {} }, reload: () => {}, iterations: FAST, dropDocsDb: async () => {}, locks, enableWaitMs: 400 });
+  return { app, control, adapter, realLocal };
+};
+
+test('T1768 same tab: a start-up shared read that outlasts the old 2.5 s bound does not make enable blame another tab', async () => {
+  const locks = sharedLocks(); const p = sharedPage(locks); const reader = sharedReader(locks, 150);
+  await p.control.enable('pw');
+  assert.equal(p.app.active, true); assert.equal(p.app.exclusive, true, 'a real exclusive lease after queueing behind the reader');
+  await reader.done; assert.equal(locks.held.filter((h) => h.mode === 'exclusive').length, 1);
+});
+
+test('T1768 same tab: a shared read that never ends in time is a plain "busy", nothing written, nothing queued', async () => {
+  const locks = sharedLocks(); const p = sharedPage(locks); const reader = sharedReader(locks, 2000);
+  await assert.rejects(() => p.control.enable('pw'), (e) => e.code === 'busy' && !/another tab/i.test(e.message));
+  assert.equal(await p.adapter.readHeader(), null); assert.equal(p.realLocal.getItem(VAULT_MARKER), null); assert.equal(locks.queue.length, 0, 'the timed-out request left the queue');
+  reader.end(); await reader.done;
+  await p.control.enable('pw'); assert.equal(p.app.exclusive, true, 'a later try succeeds once the reader is gone');
+});
+
+test('T1768 true cross-tab contention: a live exclusive owner still refuses at once as read-only; abrupt owner loss frees it', async () => {
+  const locks = sharedLocks(); const p = sharedPage(locks);
+  const owner = await claimWriter({ locks }); assert.equal(owner.owned, true);
+  const started = Date.now();
+  await assert.rejects(() => p.control.enable('pw'), (e) => e.code === 'read-only');
+  assert.ok(Date.now() - started < 300, 'no waiting for a live exclusive owner');
+  assert.equal(await p.adapter.readHeader(), null);
+  await owner.release(); await p.control.enable('pw'); assert.equal(p.app.exclusive, true);
+});
