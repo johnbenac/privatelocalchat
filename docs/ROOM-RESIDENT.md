@@ -1,0 +1,56 @@
+# The room resident (T2088)
+
+A group room's AI individual can be a Sonalon resident (the T440 own-host encounter, T2087's host-held resident) instead of a model. Opt-in by the operator's
+configuration; the model agents (SmolLM2, Qwen, any `/v1/turn` provider) stay the default and are not touched. The resident is reached over the same message
+handoff and channel client as the one-to-one mind conversation (`chat/channel/`, docs/MIND-CONVERSATION.md, docs/CHANNEL-CLIENT.md): the HTTP binding on this
+computer, or a relay (relay-v1). Nothing here is in the page: no token, no resident id and no host address ever reach a browser (the bridge pattern of
+docs/MANAGED-GUEST-RECEIVER.md). It adds no storage key, no network host to the app and no page code except the two small room controls below.
+
+## Configuration (operator-private)
+
+```json
+{ "id": "ada-resident", "label": "Ada",
+  "resident": { "individualId": "<the host-held resident id Sonalon T2087 provides>" },
+  "encounter": "<the encounter id the host admits>", "participant": { "id": "<the admitted participant id the room speaks as>", "name": "Room" },
+  "address": "http://127.0.0.1:PORT" }
+```
+
+Give exactly one of `address` (loopback HTTP) or `relay: { address, channel, tokenEnv }`. `tokenEnv` NAMES the environment variable that holds the relay token; the file
+never holds it. `replyWaitMs` (1 to 75 s, default 60 s) is how long to wait for her words after the host delivered the message. `parseResidentConfig` refuses anything else.
+The resident id is the configured one: a reply whose speaker is another individual is never taken, and the person in the room is never her address.
+The room speaks to the host as the one configured participant; the human's name goes in the words ("River: ..."). Scoped identity linkage of the human to the resident is Sonalon's
+T426 half and is not claimed here.
+
+## Two ways into a room
+
+* **Managed room (T458 receiver, `scripts/managed-room-relay.mjs`)**: pass `agents: [{ id, label, individualId, recoverable: true, reply }]` built from `createResidentAgent(config)`.
+  Her reply is posted as a public message of the room, attributed to the agent (label, and the encounter ledger's `individualId` is the configured resident id), in the audience of the
+  post that asked. **Check reply** (a button under the post form, only after an unresolved outcome) posts the SAME original again: the room replays it, never schedules new model work, and
+  asks the adapter about the same message id (a status query, and the unchanged message again only if the host never recorded it). One reply per cause is a store rule too, so parallel
+  checks post one reply.
+* **Direct private room (`scripts/private-room/`)**: `node scripts/room-resident.mjs resident.json [port]` serves a loopback `/v1/turn` endpoint of the shape the room already calls;
+  put its address in the room configuration as an agent's `endpoint`. The room never redispatches a turn, so a lost answer is the room's "uncertain" and **Check last send** reports it.
+
+## What a person sees (the sentences are Brand's to review)
+
+| outcome | managed room | direct room |
+| --- | --- | --- |
+| her words, completed | public message, attributed, once | same |
+| interrupted / failed / unavailable ending | her delivered words exactly, then the sentence of `REPLY_MARK` (docs/MIND-CONVERSATION.md) under them | the sentence follows her words in the same text |
+| delivered, nothing said | "Posted. The agent did not reply." (silence is valid; nothing is posted) | "uncertain" (the room requires text) |
+| host says no resident is running | "Posted. The agent is not running, so no reply is coming. Check the reply later." | uncertain |
+| no answer | "Posted. The agent could not be reached. Check the reply to ask what became of it." | uncertain |
+| not admitted | "Posted. The agent does not accept this room, so no reply is coming." | uncertain |
+| outcome unknown | "Posted. Agent reply is unconfirmed." plus Check reply | uncertain |
+
+Nothing is ever posted in her place, and humans keep talking in every case.
+
+## Evidence and limits
+
+* `tests/room-resident.test.mjs`: scripted fake host (tests/helpers/mind-fake-host.mjs): configured id, one message per cause, concurrent asks, a lost answer then recovery with the same id, a
+  fresh adapter resending unchanged, silence, refusals, 20 parallel replays across two relay actors on one database, the loopback endpoint.
+* `node scripts/e2e.mjs room-resident`: the direct room in a real browser, with a named operator, two named humans, a model agent and the resident (scripted host): one public attributed reply
+  seen by both, the model path untouched, the resident unreachable and the room going on. This is plumbing; it is NOT a natural reply.
+* `scripts/room-resident-real-host-check.mjs`: the same adapter against a REAL Sonalon host and body from the pinned own-host archive (scripted provider, loopback). Checked-source loopback evidence
+  only; a real provider and the host-held resident behind a spatial body are T2087. Hosted and published-adapter evidence is separate and not claimed.
+* The managed room's two new controls (the ending sentence and Check reply) have unit coverage of the relay and no browser test yet (no managed-room browser harness exists).

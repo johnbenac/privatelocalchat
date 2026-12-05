@@ -103,6 +103,7 @@ chat/vendor/            bundled third-party code (voice worker, embedding worker
 ops/                    publishing and build tooling for models and workers (not shipped)
 scripts/                the build, the local server, release verification, the e2e runner
 scripts/private-room/   the independently operated direct room: pinned carry and session adapters, browser room, SQLite encounter log, and selected private turn hosts (docs/PRIVATE-ROOM.md)
+scripts/room-resident/  the opt-in room resident adapter: a Sonalon resident as a room's AI individual over the mind channel, operator-held (docs/ROOM-RESIDENT.md)
 run-kit/                the neutral Help and About that ship with the app (the pages of a site directory, docs/SITE-LAYER.md)
 content/                data that describes the app and feeds the pages (known issues)
 brand/                  logos and icons
