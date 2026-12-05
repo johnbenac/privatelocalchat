@@ -96,7 +96,7 @@ plc:
 
 program:
 [[what-this-project-is]] — What Cosmoshot is and the near-term objectives for it.
-[1/92 entries shown; cosmo-mem read program _index.md]
+[1/93 entries shown; cosmo-mem read program _index.md]
 ```
 
 
