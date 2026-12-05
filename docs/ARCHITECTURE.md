@@ -23,7 +23,10 @@ recognition path.
 The optional selected mailbox uses a native loopback bridge and a browser
 review dialog. Its local effects are owned by the receiving encounter and
 are filtered through the scoped context composer before an explicit private
-on-device question. See [selected experience exchange](EXPERIENCE-EXCHANGE.md).
+on-device question. Reports sealed into a file or sent to the operator's
+private endpoint reach the same receiving encounter through a second bridge
+module and their own store (`private-transfer-*`); the pair key and grant stay
+in the Node process. See [selected experience exchange](EXPERIENCE-EXCHANGE.md).
 
 ## How features talk to each other
 

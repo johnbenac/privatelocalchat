@@ -26,6 +26,14 @@ function refusalText(error) {
       return 'The saved mailbox receipt differs from the service. The decision could not be confirmed.';
     case 'bridge-unavailable':
       return 'The operator mailbox bridge is unavailable. This conversation can still be used locally.';
+    case 'transfer-refused':
+      return 'This file or transfer could not be verified for this recipient. Nothing was kept.';
+    case 'transfer-conflict':
+      return 'A different transfer with the same operation was already received. Nothing was changed.';
+    case 'transfer-unavailable':
+      return 'The private transfer is no longer authorised or was discarded.';
+    case 'invalid-file':
+      return 'Choose a sealed report file of at most 3 MiB.';
     case 'invalid-decision':
       return 'This review has changed. Preview the next report again.';
     default:
@@ -43,7 +51,19 @@ function eligibleRecipients(people) {
 // participants(threadId) -> [{ id, name, kind, individualId }]
 // createSession(threadId, recipientId) -> { scope, receiver: { preview, decide,
 // recover }, disconnect?(), ask?(question) }. Mailbox responses stay in memory.
-export function createExperienceExchangeUi({ el, openAppDialog, currentThread, participants, createSession }) {
+const COPY = {
+  mailbox: { title: 'Private experience exchange', scope: 'Operator mailbox', attach: 'Attach selected mailbox',
+    help: 'to receive the operator’s selected mailbox.', open: 'Open a saved conversation to attach a mailbox.',
+    attached: 'Mailbox attached for ', disconnect: 'Disconnect mailbox', gone: 'Mailbox disconnected from this conversation.' },
+  transfer: { title: 'Private report transfer', scope: 'Private transfer', attach: 'Attach private transfer',
+    help: 'to receive reports sent to you as a sealed file or at your private endpoint.',
+    open: 'Open a saved conversation to receive a private transfer.',
+    attached: 'Private transfer attached for ', disconnect: 'Disconnect transfer', gone: 'Private transfer disconnected from this conversation.' },
+};
+const MAX_IMPORT = 3 * 1024 * 1024;
+
+export function createExperienceExchangeUi({ el, openAppDialog, currentThread, participants, createSession, kind = 'mailbox' }) {
+  const copy = COPY[kind] ?? COPY.mailbox;
   let active = null;
 
   function stop(value) {
@@ -68,8 +88,8 @@ export function createExperienceExchangeUi({ el, openAppDialog, currentThread, p
     const scopeNotes = el('div');
     const reportCard = el('div');
     const help = saved
-      ? 'Choose a named agent in ' + (thread.title || 'this conversation') + ' to receive the operator’s selected mailbox.'
-      : 'Open a saved conversation to attach a mailbox.';
+      ? 'Choose a named agent in ' + (thread.title || 'this conversation') + ' ' + copy.help
+      : copy.open;
     content.append(el('p', null, help));
 
     let session = null;
@@ -114,7 +134,7 @@ export function createExperienceExchangeUi({ el, openAppDialog, currentThread, p
           description.append(el('dt', null, name), el('dd', null, String(value)));
         }
       }
-      scopeNotes.append(el('h3', null, 'Operator mailbox'), description);
+      scopeNotes.append(el('h3', null, copy.scope), description);
     }
 
     function renderReport() {
@@ -147,6 +167,8 @@ export function createExperienceExchangeUi({ el, openAppDialog, currentThread, p
       attach.disabled = busy || Boolean(session) || !select.value;
       preview.disabled = retry.disabled = busy || !session;
       disconnect.disabled = !session && !busy;
+      importButton.hidden = typeof session?.importFile !== 'function';
+      importButton.disabled = busy || importButton.hidden;
       for (const [decision, node] of decisionButtons) {
         node.hidden = !review || (review.unavailable ? decision !== 'withdrawn' : decision === 'withdrawn');
         node.disabled = busy || node.hidden;
@@ -199,7 +221,7 @@ export function createExperienceExchangeUi({ el, openAppDialog, currentThread, p
       if (!hasReports) question.value = answer.textContent = '';
     }
 
-    const attach = button('Attach selected mailbox', async () => {
+    const attach = button(copy.attach, async () => {
       if (busy || session) return;
       const selected = people.find(person => person.id === select.value);
       if (!selected || !stillSelected(selected)) {
@@ -220,7 +242,7 @@ export function createExperienceExchangeUi({ el, openAppDialog, currentThread, p
         chosen = selected;
         session = attached;
         renderScope();
-        say('Mailbox attached for ' + selected.name + '.');
+        say(copy.attached + selected.name + '.');
       } catch (error) { if (generation === stamp) say(refusalText(error)); }
       finally { if (generation === stamp) { busy = false; sync(); } }
     });
@@ -260,9 +282,23 @@ export function createExperienceExchangeUi({ el, openAppDialog, currentThread, p
       reflect(state);
       say(DECISIONS.find(([value]) => value === state?.decision)?.[2] || success);
     }))]);
-    const disconnect = button('Disconnect mailbox', () => {
+    const file = el('input');
+    file.type = 'file';
+    file.hidden = true;
+    file.setAttribute('aria-label', 'Sealed report file');
+    const importButton = button('Import a sealed report file', () => file.click());
+    file.addEventListener('change', () => run(async (attached, current) => {
+      const chosenFile = file.files?.[0];
+      file.value = '';
+      if (!chosenFile || typeof attached.importFile !== 'function') return;
+      if (chosenFile.size < 1 || chosenFile.size > MAX_IMPORT) throw Object.assign(new Error('invalid-file'), { code: 'invalid-file' });
+      await attached.importFile(new Uint8Array(await chosenFile.arrayBuffer()));
+      if (!current()) return;
+      say('File verified. Preview the next report to review it.');
+    }));
+    const disconnect = button(copy.disconnect, () => {
       reset();
-      say('Mailbox disconnected from this conversation.');
+      say(copy.gone);
     });
     const model = el('section', 'flow-card');
     const question = el('textarea');
@@ -285,14 +321,14 @@ export function createExperienceExchangeUi({ el, openAppDialog, currentThread, p
     model.append(el('h3', null, 'Ask about accepted reports on this device'), question, ask, answer);
     select.addEventListener('change', sync);
     question.addEventListener('input', sync);
-    if (people.length) controls.append(select, attach, preview, retry, disconnect);
+    if (people.length) controls.append(select, attach, importButton, file, preview, retry, disconnect);
     else if (saved) content.append(el('p', null, 'This conversation has no named agent available as a recipient.'));
     const decisions = el('div', 'flow-actions');
     decisions.append(...decisionButtons.map(([, node]) => node));
     content.append(scopeNotes, controls, status, reportCard, decisions, model);
     sync();
 
-    const dialog = openAppDialog({ title: 'Private experience exchange', content, actions: [{ label: 'Close', primary: true }] });
+    const dialog = openAppDialog({ title: copy.title, content, actions: [{ label: 'Close', primary: true }] });
     dialog.onClose = () => {
       active = null;
       reset();

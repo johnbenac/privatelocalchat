@@ -89,3 +89,10 @@ The original licence and package metadata for each is in the verifier's
 The Platform connection registry is pinned at 1.0.0 in `vendor.lock.json`.
 Its AGPL-3.0-only licence accompanies the unchanged source under
 `vendor/connection-registry/`.
+
+## Private exchange
+
+The Platform private exchange carrier is pinned at 1.0.0 in `vendor.lock.json`.
+It is used only by the Node operator bridge and is not shipped to the browser.
+Its AGPL-3.0-only licence accompanies the unchanged source under
+`vendor/private-exchange/`.

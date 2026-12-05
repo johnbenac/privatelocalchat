@@ -307,6 +307,7 @@
           <div class="flow-entry-actions">
             <button type="button" id="transferChatsBtn" class="secondary">Transfer chats and backups</button>
             <button type="button" id="experienceExchangeBtn" class="secondary">Receive selected reports</button>
+            <button type="button" id="privateTransferBtn" class="secondary">Receive a private report file</button>
             <button type="button" id="importBtn" class="secondary">Import chats or backup</button>
           </div>
         </section>
@@ -1408,8 +1409,23 @@
         }
         experienceExchangeUi.open();
       });
-      events.on('vault:locked', () => experienceExchangeUi?.close());
-      events.on('thread:selected', () => experienceExchangeUi?.close());
+      let privateTransferUi;
+      document.getElementById('privateTransferBtn')?.addEventListener('click', async () => {
+        if (!privateTransferUi) {
+          const [{ createExperienceExchangeUi }, { createPrivateTransferSession }] = await Promise.all([
+            import(moduleBase() + 'chat/encounters/experience-exchange-ui.mjs'),
+            import(moduleBase() + 'chat/encounters/private-transfer-session.mjs')
+          ]);
+          privateTransferUi = createExperienceExchangeUi({
+            el, openAppDialog, currentThread, kind: 'transfer',
+            participants: thread => encounters.facade.participants({ thread }),
+            createSession: createPrivateTransferSession({ encounters, currentThread, models: () => window.localModels })
+          });
+        }
+        privateTransferUi.open();
+      });
+      events.on('vault:locked', () => { experienceExchangeUi?.close(); privateTransferUi?.close(); });
+      events.on('thread:selected', () => { experienceExchangeUi?.close(); privateTransferUi?.close(); });
       let workspaceDialog;
       let workspaceOpening = false;
       let workspaceGeneration = 0;

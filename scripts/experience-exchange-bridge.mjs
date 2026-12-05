@@ -50,7 +50,7 @@ async function bodyOf(req, allowed) {
   return body;
 }
 
-function exactLocalOrigin(req) {
+export function exactLocalOrigin(req) {
   const authority = '127.0.0.1:' + req.socket.localPort;
   return req.socket.localAddress === '127.0.0.1' && req.headers.host === authority &&
     req.headers.origin === 'http://' + authority && req.headers['sec-fetch-site'] === 'same-origin';

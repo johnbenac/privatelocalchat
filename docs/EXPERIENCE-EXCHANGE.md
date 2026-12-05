@@ -43,3 +43,50 @@ Conversation deletion removes the owned report data. A portable backup
 does not transfer this private connection, its effects or its authority.
 The service's receipt confirms its stored decision. It does not attest what
 a model inferred.
+
+## Reports from a sealed file or a private endpoint
+
+The operator can also hand the person a selected report without any mailbox
+service. The carrier is Platform's `private-exchange` 1.0.0 (a read-only copy in
+`vendor/private-exchange`, Node only, pinned in `vendor.lock.json`). It seals
+one scoped set of reports with a pair key that only the sender and this
+operator hold, so a relay, mail system or file host that carries the bytes
+cannot read them. The key and the grant stay in the Node process; the page
+never sees them.
+
+Add a `transfer` block to the private configuration (same rules: mode 0600,
+outside the served directory):
+
+```json
+{ "transfer": { "grantFile": "grant.json", "keyFile": "pair.key",
+  "bearerFile": "bearer", "receive": { "host": "127.0.0.1", "port": 18172 } } }
+```
+
+`grant.json` is the recipient's grant (`sender`, `recipient`, `epoch`,
+`expiresAt`, `active`, `actions`, `resources`); `pair.key` is the 32-byte key as
+base64url; `bearer` is the credential a sender must present at the endpoint.
+`receive` is optional: without it only files are accepted. The three files are
+read again on every use, so revoking the grant or changing the key takes effect
+at once and removes whatever was held. Several resources in one grant are fine
+as long as the selected reports name one source system.
+
+In Settings > Data choose **Receive a private report file**, select the named
+agent, then **Import a sealed report file** or wait for a report to arrive at
+the endpoint. **Preview next report** shows one undecided report. Accept,
+refuse or acknowledge a withdrawal; nothing is decided for the person, and
+other kinds of resource in a transfer are listed as not reports and ignored.
+A decision is one local write that stores the operation and the report
+together, idempotent by operation id, with the same correction and withdrawal
+rules as the mailbox (a correction must continue the held revision and its
+digest). A repeated operation id with different bytes is refused. Accepted
+reports are private to the chosen agent, never enter the shared transcript and
+can be asked about with the on-device model exactly like mailbox reports. A
+backup does not carry this connection or its authority.
+
+Every refusal of a file or endpoint transfer looks the same to the page (wrong
+key, wrong recipient, old epoch, expiry, tampering), so a failed attempt tells
+nobody which input was wrong. The sealed carrier proves only that a holder of
+the pair key made it; it does not say which of the two holders did.
+
+Files: `scripts/private-transfer-bridge.mjs`, `chat/encounters/private-transfer-{browser,receiver,session,store}.mjs`.
+Tests: `tests/private-transfer-*.test.mjs`, `node scripts/e2e.mjs private-transfer`.
