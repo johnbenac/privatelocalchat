@@ -24,7 +24,7 @@ const text = (v, max = 200) => typeof v === 'string' && v.trim().length > 0 && v
 export function parseResidentConfig(value) {
   const bad = (problem) => ({ ok: false, problem });
   if (!value || typeof value !== 'object') return bad('The resident configuration must be an object.');
-  const { id, label, resident, encounter, participant, address, relay, replyWaitMs = 60000, pollMs } = value;
+  const { id, label, resident, encounter, participant, address, tokenEnv, relay, replyWaitMs = 60000, pollMs } = value;
   if (!ID.test(id ?? '')) return bad('id: 8 to 80 letters, digits, underscores or hyphens (the room slot of the resident).');
   if (!text(label, 80)) return bad('label: the name the room shows for the resident.');
   if (!text(resident?.individualId)) return bad('resident.individualId: the host-held resident id.');
@@ -35,7 +35,9 @@ export function parseResidentConfig(value) {
     let url;
     try { url = new URL(address); } catch { return bad('address: not a web address.'); }
     if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) return bad('address: the HTTP binding is only for this computer (loopback).');
+    if (tokenEnv !== undefined && (!text(tokenEnv, 100) || !/^[A-Z_][A-Z0-9_]*$/.test(tokenEnv))) return bad('tokenEnv: the NAME of the environment variable that holds the host bearer.');
   } else {
+    if (tokenEnv !== undefined) return bad('tokenEnv is for address; a relay names relay.tokenEnv.');
     if (!relayUrl({ address: relay?.address, channel: relay?.channel })) return bad('relay.address and relay.channel: not a relay channel address.');
     if (!text(relay.tokenEnv, 100) || !/^[A-Z_][A-Z0-9_]*$/.test(relay.tokenEnv)) return bad('relay.tokenEnv: the NAME of the environment variable that holds the relay token.');
   }
@@ -44,7 +46,7 @@ export function parseResidentConfig(value) {
   if (wait !== undefined && (!Number.isInteger(wait) || wait < 50 || wait > 15000)) return bad('pollMs: 50 to 15000.');
   return { ok: true, config: { id, label: label.trim(), resident: { individualId: resident.individualId, ...(resident.host ? { host: resident.host } : {}) }, encounter,
     participant: { id: participant.id, kind: 'human', name: text(participant.name, 100) ? participant.name : 'Room', standing: 'guest', individualId: null },
-    ...(address !== undefined ? { address: new URL(address).origin } : { relay: { address: relay.address, channel: relay.channel, tokenEnv: relay.tokenEnv } }), replyWaitMs, ...(wait ? { pollMs: wait } : {}) } };
+    ...(address !== undefined ? { address: new URL(address).origin, ...(tokenEnv ? { tokenEnv } : {}) } : { relay: { address: relay.address, channel: relay.channel, tokenEnv: relay.tokenEnv } }), replyWaitMs, ...(wait ? { pollMs: wait } : {}) } };
 }
 
 /** The message id for a room cause: a UUID-shaped digest, so the same cause is always the same message (the host deduplicates by it). */
@@ -60,7 +62,7 @@ export function createResidentAgent(config, { transport, fetch: fetchImpl = glob
   if (!checked.ok) throw new TypeError(checked.problem);
   config = checked.config;
   const base = transport ?? (config.address
-    ? createHttpTransport({ url: config.address + '/message-handoff', fetch: fetchImpl, pollMs: config.pollMs ?? 1500, doc: null, ...(timers ? { timers } : {}) })
+    ? createHttpTransport({ url: config.address + '/message-handoff', fetch: fetchImpl, pollMs: config.pollMs ?? 1500, doc: null, ...(config.tokenEnv ? { getHeaders: () => (env[config.tokenEnv] ? { Authorization: 'Bearer ' + env[config.tokenEnv] } : {}) } : {}), ...(timers ? { timers } : {}) })
     : createRelayTransport({ url: relayUrl({ address: config.relay.address, channel: config.relay.channel }), getToken: () => env[config.relay.tokenEnv] || null, WebSocket: WS, doc: null, ...(timers ? { timers } : {}) }));
   // Every reply frame passes here first: only the configured resident's own words are ever accepted.
   const wrapped = { ...base,

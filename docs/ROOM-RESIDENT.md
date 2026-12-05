@@ -15,7 +15,7 @@ docs/MANAGED-GUEST-RECEIVER.md). It adds no storage key, no network host to the 
   "address": "http://127.0.0.1:PORT" }
 ```
 
-Give exactly one of `address` (loopback HTTP) or `relay: { address, channel, tokenEnv }`. `tokenEnv` NAMES the environment variable that holds the relay token; the file
+Give exactly one of `address` (loopback HTTP; optional `tokenEnv` NAMES the variable holding the host's bearer, sent as `Authorization: Bearer`, never stored) or `relay: { address, channel, tokenEnv }`. `tokenEnv` NAMES the environment variable that holds the relay token; the file
 never holds it. `replyWaitMs` (1 to 75 s, default 60 s) is how long to wait for her words after the host delivered the message. `parseResidentConfig` refuses anything else.
 The resident id is the configured one: a reply whose speaker is another individual is never taken, and the person in the room is never her address.
 The room speaks to the host as the one configured participant; the human's name goes in the words ("River: ..."). Scoped identity linkage of the human to the resident is Sonalon's
@@ -54,3 +54,4 @@ Nothing is ever posted in her place, and humans keep talking in every case.
 * `scripts/room-resident-real-host-check.mjs`: the same adapter against a REAL Sonalon host and body from the pinned own-host archive (scripted provider, loopback). Checked-source loopback evidence
   only; a real provider and the host-held resident behind a spatial body are T2087. Hosted and published-adapter evidence is separate and not claimed.
 * The managed room's two new controls (the ending sentence and Check reply) have unit coverage of the relay and no browser test yet (no managed-room browser harness exists).
+* `scripts/room-resident-real-provider-check.mjs` (opt in with `PLC_REAL_RESIDENT`): the adapter and the direct room against a Sonalon scratch host with a REAL provider (T2088). Her words are not scripted, so it checks shape, once-ness and attribution, not wording.

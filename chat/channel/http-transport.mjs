@@ -4,7 +4,7 @@
 // status of the messages this person sent (a `status-query`), and a reply seen once is never passed on twice. Pure apart from the injected `fetch`, clock and timers: no page,
 // no storage, no host name, and nothing here answers in her place.
 //
-//   createHttpTransport({ url, fetch?, pollMs?, timeoutMs?, timers? }) -> { request(frame), subscribe({after}, onFrame, onClose), track(ids), untrack(ids), stop() }
+//   createHttpTransport({ url, getHeaders? (extra request headers, e.g. an operator's bearer; Node adapters only), fetch?, pollMs?, timeoutMs?, timers? }) -> { request(frame), subscribe({after}, onFrame, onClose), track(ids), untrack(ids), stop() }
 //   request(frame)  POST the frame, resolve the answer records; REJECTS when nothing answered (a refusal is an ANSWER, not a rejection)
 //   subscribe(...)  starts a poll loop over the tracked message ids; each new reply record is passed to onFrame(frame, seq) with a growing seq; every OTHER record of an answer (a status, a
 //                   refusal) is passed to onRecord(frame) with no seq, so the client learns the receipts, and that the host answered at all (or refused: a refusal is an answer)
@@ -30,7 +30,7 @@ export function parseRecords(text) {
   return out;
 }
 
-export function createHttpTransport({ url, fetch: fetchImpl = globalThis.fetch?.bind(globalThis), pollMs = DEFAULT_POLL_MS, timeoutMs = DEFAULT_TIMEOUT_MS, probeId = null, quietMs = 30000, maxMs = 15000, hiddenPauseMs = 60000, now = () => Date.now(), doc = globalThis.document,
+export function createHttpTransport({ url, fetch: fetchImpl = globalThis.fetch?.bind(globalThis), pollMs = DEFAULT_POLL_MS, timeoutMs = DEFAULT_TIMEOUT_MS, probeId = null, getHeaders = null, quietMs = 30000, maxMs = 15000, hiddenPauseMs = 60000, now = () => Date.now(), doc = globalThis.document,
   timers = { set: (fn, ms) => globalThis.setTimeout(fn, ms), clear: (id) => globalThis.clearTimeout(id) } } = {}) {
   if (typeof url !== 'string' || !/^https?:\/\//.test(url)) throw new TypeError('url must be the http(s) address of the message handoff route');
   if (typeof fetchImpl !== 'function') throw new TypeError('a fetch function is required');
@@ -43,7 +43,7 @@ export function createHttpTransport({ url, fetch: fetchImpl = globalThis.fetch?.
     const abort = () => controller.abort();
     signal?.addEventListener?.('abort', abort, { once: true });
     try {
-      const response = await fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(frame), signal: controller.signal, cache: 'no-store', credentials: 'omit' });
+      const response = await fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(getHeaders ? getHeaders() : {}) }, body: JSON.stringify(frame), signal: controller.signal, cache: 'no-store', credentials: 'omit' });
       const body = await response.text();
       if (!response.ok) {
         const type = response.headers?.get?.('content-type') || '';
