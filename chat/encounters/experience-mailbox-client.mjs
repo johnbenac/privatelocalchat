@@ -160,7 +160,7 @@ export function createExperienceMailboxClient({
       let outcome;
       try { outcome = await readJson(response, 1024); } catch {}
       const typed = exact(outcome, ['code']) && typeof outcome.code === 'string' &&
-        /^[a-z][a-z0-9-]{0,79}$/.test(outcome.code);
+        /^[a-z][a-z0-9_-]{0,79}$/.test(outcome.code);
       fail(typed ? outcome.code : 'request-refused', response.status);
     }
     try { return await decode(response); }

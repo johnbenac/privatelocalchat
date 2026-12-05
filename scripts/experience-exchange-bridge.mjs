@@ -133,7 +133,7 @@ export function createExperienceExchangeBridge(client, selected = null) {
       }
     } catch (error) {
       if (!res.destroyed) {
-        const typed = typeof error?.code === 'string' && /^[a-z][a-z0-9-]{0,79}$/.test(error.code);
+        const typed = typeof error?.code === 'string' && /^[a-z][a-z0-9_-]{0,79}$/.test(error.code);
         const status = Number.isInteger(error?.status) && error.status >= 400 && error.status < 600
           ? error.status : 502;
         fail(res, status, typed ? error.code : 'bridge-upstream-unavailable');

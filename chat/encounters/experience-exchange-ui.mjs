@@ -10,7 +10,7 @@ const scopeFields = [
   ['stream', 'Stream'], ['publisher', 'Publisher'], ['recipient', 'Mailbox recipient'], ['epoch', 'Grant epoch'],
 ];
 
-function refusalText(error) {
+export function refusalText(error) {
   switch (error?.code) {
     case 'exchange-bound-elsewhere':
       return 'This mailbox is already attached to another conversation or recipient.';
@@ -24,6 +24,10 @@ function refusalText(error) {
     case 'receiver-outcome-conflict':
     case 'out-of-order':
       return 'The saved mailbox receipt differs from the service. The decision could not be confirmed.';
+    case 'mailbox_full':
+      return 'This mailbox is full, so nothing new can be added now. Your item is kept; try again later.';
+    case 'stale_witness':
+      return 'The shared mailbox cannot confirm its state right now, so nothing new is accepted. What you already received can still be read.';
     case 'bridge-unavailable':
       return 'The operator mailbox bridge is unavailable. This conversation can still be used locally.';
     case 'transfer-refused':
