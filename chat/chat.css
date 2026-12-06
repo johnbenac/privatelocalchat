@@ -194,6 +194,10 @@ html.splashing #app { visibility: hidden; animation: lock-reveal 0s 8s forwards;
 .pkg-facts li { margin: 3px 0; overflow-wrap: anywhere; }
 .pkg-note { color: var(--color-text); }
 .pkg-other summary { cursor: pointer; }
+/* Target size (board T844): 32 px with a mouse, 44 px for a finger, like every other control. */
+.pkg-toggle, .pkg-other summary { min-height: 32px; display: inline-flex; align-items: center; }
+.pkg-other summary { display: flex; }
+@media (pointer: coarse) { .pkg-toggle, .pkg-other summary { min-height: 44px; } }
 @media (max-width: 420px) { .pkg-card, .pkg-card[data-layout="dialogue"] { flex-direction: column; align-items: stretch; } .pkg-card .pkg-portrait { width: min(100%, 144px); } }
 
 /* A kept character look in the conversation (chat/presentation/look-ui.mjs, T706). Names only come from the package; every colour is PLC's, and the agent's message sits on a solid panel with
@@ -217,7 +221,8 @@ html.splashing #app { visibility: hidden; animation: lock-reveal 0s 8s forwards;
 .look-controls-host[hidden] { display: none; }
 .look-controls { border: 1px solid var(--color-border-strong); border-radius: 8px; padding: 8px 12px; margin: 0; }
 .look-controls legend { font-weight: 600; padding: 0 6px; }
-.look-toggle { display: inline-flex; align-items: center; gap: 6px; margin: 2px 12px 2px 0; }
+.look-toggle { display: inline-flex; align-items: center; gap: 6px; margin: 2px 12px 2px 0; min-height: 32px; }
+@media (pointer: coarse) { .look-toggle { min-height: 44px; } }
 .look-parts { display: flex; flex-wrap: wrap; margin: 4px 0; }
 .look-facts { margin: 6px 0; padding-left: 1.2rem; }
 .look-facts li { overflow-wrap: anywhere; }

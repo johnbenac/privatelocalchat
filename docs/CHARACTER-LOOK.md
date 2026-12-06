@@ -28,7 +28,7 @@ The plan and its reasons are in `docs/PRESENTATION-CHOICE-PLAN.md`; this page sa
 
 ## Not done yet (said plainly)
 
-- Not tested: a real keyboard, 320 px reflow and iPhone in real Safari (the real-browser suite is Chromium).
+- Real-browser accessibility of the strip and its controls (keyboard, focus, names, 320 px reflow, reduced motion, 32 px mouse and 44 px touch targets) is checked by `node scripts/e2e.mjs rich-a11y` in Chromium and WebKit on a desktop window, a phone window and a 320 px window (T844). Not tested: a real iPhone in real Safari, and a screen reader.
 
 ## Tests
 

@@ -214,7 +214,7 @@ try {
   const tampered = JSON.parse(bundles.neri); aspectOf(tampered, 'aspect:neri-communication').value.manner = 'changed';
   await refused('root tamper', 'tamper.json', JSON.stringify(tampered), /refused.*Nothing was added/is);
   const requires = JSON.parse(bundles.neri); aspectOf(requires, 'aspect:neri-prepared').required = true;
-  await refused('required unsupported', 'required.json', reroot(requires), /needs something this version cannot provide.*Nothing was added|refused.*Nothing was added/is);
+  await refused('required unsupported', 'required.json', reroot(requires), /requires the .* which this version cannot use.*Nothing was added|needs something this version cannot provide.*Nothing was added|refused.*Nothing was added/is);
   const missing = JSON.parse(bundles.neri); delete missing.assets[0].data; missing.assets[0].status = 'missing';
   await refused('missing required bytes', 'missing.json', reroot(missing), /Nothing was added/);
   const badBytes = JSON.parse(bundles.neri); badBytes.assets[0].data = 'AAAA' + badBytes.assets[0].data.slice(4);

@@ -17,8 +17,8 @@ Normal chats: `plc.characters.v1` through the page's vault-aware storage (`appLo
 
 ## What this does not do
 
-* Characters are not used by chats yet: nothing is applied to a conversation, no model is started and nothing is fetched or sent.
-* Protected backups do **not** include saved characters or their files yet (a later task). The app says so in the review, the library and Storage and backups: keep the original package and resource files.
+* Reviewing or saving a character applies nothing to a conversation, starts no model and fetches or sends nothing. A saved character is used only when the person chooses it: Prepared interaction (`docs/PREPARED-INTERACTION.md`), its admitted design and lore for a receiving individual (`docs/CONTEXT-COMPOSER.md`) and a kept look (`docs/CHARACTER-LOOK.md`). Nothing is chosen for them.
+* A protected backup carries saved characters and their available files only when the person ticks "Include saved characters and conversation records" (the app says so in the review, the library and Storage and backups); keep the original package and resource files as well. Settings and history files carry none.
 * No conversation participant, shared registry or runtime authority is created; the package's names, ids and claims never choose or continue a saved character.
 
 ## Tests
