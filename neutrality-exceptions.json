@@ -246,7 +246,8 @@
     "releases/*/runtime/voice-loop/LICENSE",
     "releases/*/runtime/providers/LICENSE",
     "releases/*/vendor/resource-profiles-validator/LICENSE",
-    "releases/*/vendor/connector-browser-esm/LICENSE"
+    "releases/*/vendor/connector-browser-esm/LICENSE",
+    "releases/*/vendor/private-exchange/LICENSE"
    ],
    "why": "Addresses in the text of the GNU General Public License."
   },
