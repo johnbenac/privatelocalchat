@@ -589,7 +589,7 @@ export function bootVault({ adapter, ui, realLocal = safeStorage("localStorage")
 }
 async function bootInner({ adapter, ui, realLocal }) {
   const marker = (() => { try { return realLocal?.getItem(VAULT_MARKER); } catch { return null; } })();
-  if (!marker) return { vault: false };
+  if (!marker) return await noteUnfinishedTurnOn({ adapter });
   const store = adapter || createIndexedDbAdapter();
   const vault = createVault({ adapter: store });
   // A header that could not be READ (VersionError or any failure) is not a missing vault: reject, keep the marker and everything stored, never fall back to plain mode.
@@ -810,6 +810,26 @@ export async function removeVerifiedPlaintext({ session, adapter, realLocal, rea
   }
   if (!entries.damaged) { try { realLocal.removeItem("plc.lock.v1"); } catch { /* ignore */ } }
   return { removed, kept, discarded };
+}
+/**
+ * A vault header that is stored while the marker is not (T1075): an earlier turn-on was cut off before the browser wrote the marker and the setup note (local storage reaches the disk late;
+ * the vault's own IndexedDB records are durable at commit), or a finished turn-on lost its marker the same way. It is OUR half-made or complete vault, never somebody else's: the same
+ * passphrase finishes it (createAndMigrate resume), and the unencrypted copy was never removed. A stored marker with a createdAt means a vault that is on, whatever else is true.
+ */
+export function unfinishedTurnOn({ header, markerText }) { return Boolean(header) && !parseMarker(markerText).createdAt; }
+/** Plain start with no marker: if a vault is nevertheless stored, say so (once per start) and say how it is finished. Never throws, never opens or changes anything. */
+async function noteUnfinishedTurnOn({ adapter }) {
+  try {
+    if (!adapter) { // the real database: ask for the names first, so a profile with no vault never creates one
+      const list = globalThis.indexedDB?.databases ? await globalThis.indexedDB.databases() : null;
+      if (!list?.some((d) => d?.name === "plc-vault")) return { vault: false };
+    }
+    const header = await (adapter || createIndexedDbAdapter()).readHeader();
+    if (!unfinishedTurnOn({ header, markerText: null })) return { vault: false };
+    try { globalThis.__plcVaultUnfinished = true; } catch { /* no window */ } // the page may start listening after the boot answered
+    tell("plc:vault-unfinished");
+    return { vault: false, unfinished: true };
+  } catch { return { vault: false }; }
 }
 export function parseMarker(text) { try { const v = JSON.parse(text); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
 /** For tests: forget that the page booted. */

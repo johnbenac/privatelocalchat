@@ -261,8 +261,11 @@ async function caseB(newBuild, point) {
     await p.waitForTimeout(4000);
     if (await p.locator('#lockScreen').isHidden()) { // the browser had not yet written the vault marker (local storage) to disk
       d = await dump(p);
-      note(`B ${point.id}: AFTER THE KILL THE VAULT MARKER IS NOT ON DISK: the app starts plain (marker ${Boolean(d.local['plc.vault.v1'])}), vault header ${Boolean(d.idb['plc-vault']?.header?.length)}, records ${d.idb['plc-vault']?.log?.length || 0}, unencrypted chats intact ${d.local.chatThreads === plain}, setup record ${text((await offerRecord(p))?.setup || null)}`);
-      findings.push(`${point.id}: a real kill right after a completed turn-on lost the vault marker (local storage not yet on disk): the app opens unlocked and plain beside a complete vault`);
+      note(`B ${point.id}: the vault marker is not on disk after the kill: the app starts plain (marker ${Boolean(d.local['plc.vault.v1'])}), vault header ${Boolean(d.idb['plc-vault']?.header?.length)}, records ${d.idb['plc-vault']?.log?.length || 0}, unencrypted chats intact ${d.local.chatThreads === plain}`);
+      assert(d.local.chatThreads === plain, 'the unencrypted copy is untouched');
+      await p.waitForFunction(() => /Turning on encryption did not finish/.test(document.body.innerText), null, { timeout: 30000 });
+      ok(`B ${point.id}: the person is told that the turn-on did not finish`);
+      await finishAgain(p, plain, point);
       await closeAll(context); return;
     }
     await unlock(p, PASS); await afterUnlock(p); await shows(p, MARK1);
@@ -275,34 +278,26 @@ async function caseB(newBuild, point) {
     d = await dump(p);
     assert(d.local.chatThreads === plain && !d.local['plc.vault.v1'], 'the unencrypted copy is exactly as it was and no marker says the vault is on');
     note(`B ${point.id}: after the kill, canary written 7 s before the turn-on: ${await p.evaluate(() => localStorage.getItem('compat.canary.before'))}; canary written at the stall: ${await p.evaluate(() => localStorage.getItem('compat.canary.stall'))}`);
-    if (!(await offerRecord(p))?.setup) { // the browser had not yet written local storage to disk when it was killed, but the vault header (IndexedDB) was: observe what the person sees
-      const rec = await offerRecord(p);
-      note(`B ${point.id}: AFTER THE KILL THE SETUP RECORD IS NOT THERE (offer record: ${text(rec)}), the vault header is: ${Boolean(d.idb['plc-vault']?.header?.length)}, marker: ${Boolean(d.local['plc.vault.v1'])}`);
-      await openSettings(p, 'security'); await p.click('.set-row:has-text("App lock") button');
-      await p.check('#lockEncrypt'); await p.fill('#lockNew1', PASS); await p.fill('#lockNew2', PASS); await p.check('#recoveryNone');
-      await p.click('.app-dialog button:has-text("Lock the app")');
-      await p.waitForTimeout(6000);
-      note(`B ${point.id}: same-passphrase turn-on after the lost record answers: ${(await p.locator('.app-dialog [role=alert]').allInnerTexts().catch(() => ['(no alert)'])).join(' / ').replace(/\s+/g, ' ')}`);
-      d = await dump(p);
-      note(`B ${point.id}: state now: header ${Boolean(d.idb['plc-vault']?.header?.length)}, records ${d.idb['plc-vault']?.log?.length || 0}, marker ${Boolean(d.local['plc.vault.v1'])}, unencrypted chats intact ${d.local.chatThreads === plain}`);
-      await p.reload(); await p.waitForTimeout(4000);
-      note(`B ${point.id}: after a reload: lock screen ${await p.locator('#lockScreen').isVisible()}, page: ${(await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 300)}`);
-      findings.push(`${point.id}: a real kill lost the setup record (local storage not yet on disk) while the vault header was durable`);
-      await closeAll(context); return;
-    }
-    await openSettings(p, 'security'); await p.click('.set-row:has-text("App lock") button');
-    await p.check('#lockEncrypt'); await p.fill('#lockNew1', 'another passphrase'); await p.fill('#lockNew2', 'another passphrase'); await p.check('#recoveryNone');
-    await p.click('.app-dialog button:has-text("Lock the app")');
-    await p.waitForFunction(() => /Type the same passphrase you chose then/.test(document.querySelector('.app-dialog [role=alert]')?.textContent || ''), null, { timeout: 40000 });
-    d = await dump(p); assert(d.local.chatThreads === plain && !d.local['plc.vault.v1'], 'another passphrase finishes nothing and changes nothing');
-    await p.fill('#lockNew1', PASS); await p.fill('#lockNew2', PASS);
-    await p.click('.app-dialog button:has-text("Lock the app")');
-    assert(await settleRemoveDialog(p, true), 'after the read-back the removal question comes');
-    await p.waitForFunction(() => !localStorage.getItem('chatThreads'), null, { timeout: 40000 });
-    await p.reload(); await unlock(p, PASS); await afterUnlock(p); await shows(p, MARK1);
-    ok(`B ${point.id}: real kill (${point.label}): app restarts plain, nothing lost, another passphrase refused, same passphrase finishes, data opens after`);
+    note(`B ${point.id}: setup record after the kill: ${text((await offerRecord(p))?.setup || null)}, vault header ${Boolean(d.idb['plc-vault']?.header?.length)}`);
+    await finishAgain(p, plain, point);
   }
   await closeAll(context);
+}
+
+// after a kill that left the app plain: another passphrase finishes nothing, the same one finishes the turn-on, the removal question comes, the data opens after a reload
+async function finishAgain(p, plain, point) {
+  let d;
+  await openSettings(p, 'security'); await p.click('.set-row:has-text("App lock") button');
+  await p.check('#lockEncrypt'); await p.fill('#lockNew1', 'another passphrase'); await p.fill('#lockNew2', 'another passphrase'); await p.check('#recoveryNone');
+  await p.click('.app-dialog button:has-text("Lock the app")');
+  await p.waitForFunction(() => /Type the same passphrase you chose then/.test(document.querySelector('.app-dialog [role=alert]')?.textContent || ''), null, { timeout: 40000 });
+  d = await dump(p); assert(d.local.chatThreads === plain && !d.local['plc.vault.v1'], 'another passphrase finishes nothing and changes nothing');
+  await p.fill('#lockNew1', PASS); await p.fill('#lockNew2', PASS);
+  await p.click('.app-dialog button:has-text("Lock the app")');
+  assert(await settleRemoveDialog(p, true), 'after the read-back the removal question comes');
+  await p.waitForFunction(() => !localStorage.getItem('chatThreads'), null, { timeout: 40000 });
+  await p.reload(); await unlock(p, PASS); await afterUnlock(p); await shows(p, MARK1);
+  ok(`B ${point.id}: real kill (${point.label}): app restarts plain, nothing lost, another passphrase refused, same passphrase finishes, data opens after`);
 }
 
 try {

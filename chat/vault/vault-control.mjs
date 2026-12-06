@@ -2,9 +2,9 @@
 // The Settings dialogs in chat/lock/lock.mjs call this; it has no DOM of its own. createVaultControl({ app, adapter, realLocal, realSession, docs, events, reload }).
 import { createVault, VaultError, DEFAULT_ITERATIONS } from "./vault.mjs";
 import { createIndexedDbAdapter } from "./vault-db.mjs";
-import { VAULT_MARKER, VAULT_WRITER_LOCK, parseMarker, createAndMigrate, removeVerifiedPlaintext, inspectPlaintext, reconcileRaw, plaintextRemains, restorePlaintext, claimWriter } from "./vault-store.mjs";
+import { VAULT_MARKER, VAULT_WRITER_LOCK, parseMarker, unfinishedTurnOn, createAndMigrate, removeVerifiedPlaintext, inspectPlaintext, reconcileRaw, plaintextRemains, restorePlaintext, claimWriter } from "./vault-store.mjs";
 import { REGISTRY_KEY, parseRegistry, findNewer } from "./data-formats.mjs";
-import { noteSetupStarted, noteSetupFinished, setupInterrupted, noteChoice } from "./first-run-offer.mjs";
+import { noteSetupStarted, noteSetupFinished, noteChoice } from "./first-run-offer.mjs";
 import { recoverySecret as secretOf } from "./recovery.mjs";
 import { FEED_REGISTRY_KEY, retireFeedRegistryAuthority } from "../encounters/feed-registry.mjs";
 import { IDENTITY_LINKS_KEY, createIdentityLinkCoordination, decodeIdentityLinks, withIdentityLinkFeatureLock } from "../connections/link-store.mjs";
@@ -89,11 +89,12 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
           if (!same()) throw changed();
           // The lease may have been queued behind a different enable. Recheck
           // durable state before suspending any existing feed authority.
-          // A header with no marker, and a record that a turn-on started and did not finish, is OUR half-made vault: the same passphrase finishes it (createAndMigrate resume). Any other header is
-          // somebody's vault and is never touched.
+          // A header with no marker is OUR half-made (or marker-less complete) vault: local storage reaches the disk late, so the setup note and the marker can be lost to a kill while the vault's
+          // own IndexedDB records are durable. The same passphrase finishes it (createAndMigrate resume); the unencrypted copy was never touched. A header WITH a marker is a vault that is on.
           let resume = false;
-          if (await store().readHeader()) {
-            if (setupInterrupted(realLocal) && !marker().createdAt) resume = true;
+          const stored = await store().readHeader();
+          if (stored) {
+            if (unfinishedTurnOn({ header: stored, markerText: realLocal.getItem(VAULT_MARKER) })) resume = true;
             else throw new VaultError("exists", "The encrypted vault is already on. Reload this tab to open it.");
           }
           if (!same()) throw changed();
