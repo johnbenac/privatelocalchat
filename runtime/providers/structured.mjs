@@ -68,3 +68,61 @@ export function judgeStructured(text, responseFormat) {
   const errors = responseFormat.schema ? validateSchema(ex.value, responseFormat.schema) : [];
   return { requested: responseFormat.type, valid: errors.length === 0, stage: errors.length ? "schema" : "ok", how: ex.how, errors: errors.slice(0, 8), value: ex.value };
 }
+
+// ---- opt-in helpers (1.13.0): responseFormat.prefill, .repair, .stopAtClose. Off unless the caller asks. Pure functions. ----
+export const STRUCTURED_HELPERS = ["prefill", "repair"];
+const REPAIR_KEYS = new Set(["maxRetries", "prompt"]);
+export const DEFAULT_REPAIR_PROMPT = "Your previous reply could not be used ({error}). Reply again with only the corrected JSON, with no other text.";
+const MAX_PREFILL_CHARS = 2000;
+const MAX_REPAIR_PROMPT_CHARS = 1000;
+const MAX_REPAIR_ECHO_CHARS = 4000; // how much of the failed reply is shown to the model again
+
+// Returns null when the helper options are absent or fine, else a message for a typed bad-request.
+export function checkStructuredHelpers(rf) {
+  if (!rf || typeof rf !== "object") return null;
+  const { prefill, repair, stopAtClose } = rf;
+  if (prefill !== undefined && (typeof prefill !== "string" || prefill.length === 0 || prefill.length > MAX_PREFILL_CHARS)) return `responseFormat.prefill must be a non-empty string of at most ${MAX_PREFILL_CHARS} characters`;
+  if (stopAtClose !== undefined && typeof stopAtClose !== "boolean") return "responseFormat.stopAtClose must be true or false";
+  if (stopAtClose === true && prefill === undefined) return "responseFormat.stopAtClose needs a responseFormat.prefill that starts a JSON object or array";
+  if (repair !== undefined) {
+    if (!repair || typeof repair !== "object" || Array.isArray(repair)) return "responseFormat.repair must be an object like {maxRetries: 1}";
+    for (const k of Object.keys(repair)) if (!REPAIR_KEYS.has(k)) return `responseFormat.repair.${k} is not a known option (maxRetries, prompt)`;
+    if (repair.maxRetries !== undefined && repair.maxRetries !== 0 && repair.maxRetries !== 1) return "responseFormat.repair.maxRetries must be 0 or 1 (one bounded retry at most)";
+    if (repair.prompt !== undefined && (typeof repair.prompt !== "string" || repair.prompt.trim().length === 0 || repair.prompt.length > MAX_REPAIR_PROMPT_CHARS)) return `responseFormat.repair.prompt must be a non-empty string of at most ${MAX_REPAIR_PROMPT_CHARS} characters`;
+    if (rf.type !== "json_object" && rf.type !== "json_schema") return "responseFormat.repair needs responseFormat.type json_object or json_schema (there is nothing to judge otherwise)";
+  }
+  return null;
+}
+
+export const wantsPrefill = (rf) => typeof rf?.prefill === "string" && rf.prefill.length > 0;
+export const wantsRepair = (rf) => !!rf?.repair && (rf.repair.maxRetries ?? 1) >= 1;
+// The stop at the closing brace is on by default when a prefill opens an object or array; stopAtClose:false turns it off.
+export const wantsStopAtClose = (rf) => wantsPrefill(rf) && rf.stopAtClose !== false && /^\s*[{[]/.test(rf.prefill);
+
+// The messages of the one repair generation: the original conversation, the failed reply as the assistant's turn, then the instruction.
+export function repairMessages(messages, failedText, judged, repair) {
+  const why = judged ? `${judged.stage}: ${judged.error || (judged.errors || []).join("; ")}`.slice(0, 300) : "invalid";
+  const instruction = String(repair?.prompt ?? DEFAULT_REPAIR_PROMPT).replaceAll("{error}", why);
+  const shown = failedText.length > MAX_REPAIR_ECHO_CHARS ? failedText.slice(0, MAX_REPAIR_ECHO_CHARS) : failedText;
+  return [...messages, { role: "assistant", content: shown }, { role: "user", content: instruction }];
+}
+
+// Feeds streamed text; push() returns -1 while the first top-level JSON object or array is still open, else the number of characters of
+// that chunk up to and including the closing bracket (strings and escapes respected). `closed` stays true afterwards.
+export function createCloseTracker(initial = "") {
+  let depth = 0, inString = false, escaped = false, started = false, closed = false;
+  const feed = (s) => {
+    if (closed) return 0;
+    let i = 0;
+    for (const ch of s) {
+      i += ch.length;
+      if (inString) { if (escaped) escaped = false; else if (ch === "\\") escaped = true; else if (ch === '"') inString = false; continue; }
+      if (ch === '"') { if (started) inString = true; continue; }
+      if (ch === "{" || ch === "[") { depth++; started = true; }
+      else if ((ch === "}" || ch === "]") && started) { depth--; if (depth <= 0) { closed = true; return i; } }
+    }
+    return -1;
+  };
+  feed(initial);
+  return { push: feed, get closed() { return closed; } };
+}

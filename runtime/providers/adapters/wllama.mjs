@@ -294,7 +294,7 @@ export class WllamaAdapter {
       context: { n_ctx: ctx.n_ctx, n_batch: ctx.n_batch, n_ubatch: ctx.n_ubatch, n_vocab: ctx.n_vocab, n_ctx_train: ctx.n_ctx_train },
       gguf: { arch: meta["general.architecture"], name: meta["general.name"], file_type: meta["general.file_type"] },
       capabilities: {
-        kind: cfg.backend === "cpu" ? "local-cpu" : "local-webgpu", structuredEnforced: [], structuredValidated: ["json-schema", "json-object"], structuredEnforcement: { json_schema: "validated", json_object: "validated" },
+        kind: cfg.backend === "cpu" ? "local-cpu" : "local-webgpu", structuredEnforced: [], structuredHelpers: ["prefill", "repair"], structuredValidated: ["json-schema", "json-object"], structuredEnforcement: { json_schema: "validated", json_object: "validated" },
         quantization: cfg.quantization || null, license: cfg.license || null, runtimeName: "wllama", runtimeVersion: rt.buildId,
         contextWindowTokens: ctx.n_ctx, maxOutputTokens: 1024
       }

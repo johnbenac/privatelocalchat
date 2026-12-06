@@ -224,7 +224,7 @@ export class WebLlmAdapter {
     this.info = {
       modelId: cfg.modelId, runtime: "web-llm/0.2.86", timings, context: { contextWindow: modelRecord.overrides.context_window_size },
       capabilities: {
-        kind: "local-webgpu", structuredEnforced: ["json-schema"], structuredValidated: [], structuredEnforcement: { json_schema: "grammar", json_object: "grammar" },
+        kind: "local-webgpu", structuredEnforced: ["json-schema"], structuredHelpers: ["repair"], structuredValidated: [], structuredEnforcement: { json_schema: "grammar", json_object: "grammar" },
         quantization: cfg.quantization || null, license: cfg.license || null, runtimeName: "web-llm", runtimeVersion: "0.2.86",
         contextWindowTokens: modelRecord.overrides.context_window_size, maxOutputTokens: 1024
       }

@@ -14,7 +14,7 @@
 //     a new load() is a NEW load attempt
 // No time limit exists anywhere (ADR-0001). Nothing on the token path is a native async generator (Safari 27.0 crash, see
 // spikes/llm/RESULTS.md): adapters push parts through a callback.
-import { judgeStructured } from "./structured.mjs";
+import { judgeStructured, checkStructuredHelpers, wantsPrefill, wantsRepair, wantsStopAtClose, repairMessages, createCloseTracker } from "./structured.mjs";
 import { classifyEngineError, parseOverflow, serializeError, estimateTokens, ERROR_CLASSES } from "./errors.mjs";
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -30,6 +30,7 @@ const KNOWN_FORMATS = new Set(["text", "json_object", "json_schema"]);
  *   classifyError(err, {phase}, base) -> fields | undefined      may replace the built-in classification (see errors.mjs)
  *   afterGenerate({text, finishReason, responseFormat, judged, usage, request}) -> undefined | {error:{code, class, message, advice?, retryable?}}
  *                                                                runs before the terminal event, also when the structured result is invalid
+ *   (the request's responseFormat may also carry the opt-in helpers prefill, repair and stopAtClose: see docs/STRUCTURED-HELPERS.md; an engine lists what it supports in capabilities.structuredHelpers)
  *   structuredFormats: string[]                                  extra responseFormat.type values accepted (judged by the consumer's hook)
  *   validateRequestStage: "first" (default) | "after-messages"  where validateRequest runs: before every built-in check, or after the messages checks and before maxTokens and the format checks
  * diagnostics: true (default) | false   false drops the debug objects an adapter emits (the adapters' debug blocks are switched by the same flag: the host forces their knobs off when it is false; a release artifact has them removed)
@@ -132,6 +133,8 @@ export function createHost({ adapters, storage = {}, providerId = "provider", li
     const t = r.responseFormat?.type;
     if (t !== undefined && !knownFormats.has(t)) return { code: "unsupported-structured-mode", class: "unsupported", message: `responseFormat.type ${JSON.stringify(t)} is not supported; use text, json_object or json_schema` };
     if (t === "json_schema" && (!r.responseFormat.schema || typeof r.responseFormat.schema !== "object")) return { code: "bad-request", class: "invalid-request", message: "responseFormat json_schema needs a schema object" };
+    const helperProblem = checkStructuredHelpers(r.responseFormat);
+    if (helperProblem) return { code: "bad-request", class: "invalid-request", message: helperProblem };
     return null;
   }
 
@@ -207,45 +210,91 @@ export function createHost({ adapters, storage = {}, providerId = "provider", li
     attempt.startedAt = now();
     emit(attempt, "attempt-started", { providerId, adapter: adapterName, modelId: loadedInfo?.modelId ?? null, queueMs: Math.round(attempt.startedAt - attempt.receivedAt), request: summarizeRequest(r) });
     let index = 0; let finishReason = null;
-    try {
+    const rf = r.responseFormat;
+    const helpers = loadedInfo?.capabilities?.structuredHelpers ?? [];
+    const prefill = wantsPrefill(rf) ? rf.prefill : "";
+    const repairOn = wantsRepair(rf);
+    const wanted = [...(prefill ? ["prefill"] : []), ...(repairOn ? ["repair"] : [])];
+    const missing = wanted.filter((h) => !helpers.includes(h));
+    if (missing.length) {
+      return finish(attempt, "attempt-failed", { error: { code: "unsupported-structured-helper", class: "unsupported", message: `the loaded engine does not support responseFormat.${missing.join(" or responseFormat.")}`, phase: "request", retryable: false, advice: "Leave the helper out for this model, or load a model whose capabilities list it in structuredHelpers." } });
+    }
+    const stopAtClose = wantsStopAtClose(rf);
+    let repaired = false; let repairInfo = null; let closedStop = false;
+    // One generation pass: `messages` is what the engine is given; `lead` is the text the assistant turn starts with (appended as the engine's own
+    // prefill, and part of the returned text). A local stop at the closing brace aborts only this pass, never the attempt.
+    const pass = async (messages, lead) => {
+      attempt.text = lead; finishReason = null; closedStop = false;
+      const tracker = stopAtClose && lead ? createCloseTracker(lead) : null;
+      const inner = new AbortController();
+      const relay = () => inner.abort(attempt.controller.signal.reason);
+      if (attempt.controller.signal.aborted) inner.abort(attempt.controller.signal.reason); else attempt.controller.signal.addEventListener("abort", relay, { once: true });
       const onPart = (part) => {
         /* DEV_DIAGNOSTICS_START */
         if(diagnostics&&part.diagnostic){emit(attempt,'debug-object',part.diagnostic);return;}
         /* DEV_DIAGNOSTICS_END */
-        if (attempt.controller.signal.aborted) return;
+        if (attempt.controller.signal.aborted || closedStop) return;
         if (part.delta) {
           const t = now();
           if (attempt.firstTokenAt === null) {
             attempt.firstTokenAt = t;
             emit(attempt, "first-token", { ttftMs: Math.round((t - attempt.startedAt) * 100) / 100 });
           }
-          attempt.text += part.delta; attempt.tokenTimes.push(Math.round((t - attempt.startedAt) * 100) / 100); counters.tokens++;
-          emit(attempt, "token", { index: index++, text: part.delta });
+          let delta = part.delta; let stopHere = false;
+          if (tracker) { const upto = tracker.push(delta); if (upto >= 0) { delta = delta.slice(0, upto); stopHere = true; } }
+          if (delta) { attempt.text += delta; attempt.tokenTimes.push(Math.round((t - attempt.startedAt) * 100) / 100); counters.tokens++; emit(attempt, "token", { index: index++, text: delta }); }
+          if (stopHere) { closedStop = true; finishReason = "stop"; inner.abort("structured-closed"); return; }
         }
         if (part.usage) attempt.usage = { ...(attempt.usage || {}), ...part.usage };
-        if (part.finish) finishReason = part.finish;
+        if (part.finish && !closedStop) finishReason = part.finish;
       };
-      await adapter.run({ ...r, sampling: { temperature: 0, topP: 1, ...(r.sampling || {}) }, cachePrompt: r.cachePrompt !== false }, attempt.controller.signal, onPart);
-      if (attempt.controller.signal.aborted) {
-        return finish(attempt, "attempt-aborted", { ...(attempt.abort || normalizeAbort(String(attempt.controller.signal.reason || "aborted"))), partialText: attempt.text, phase: attempt.firstTokenAt === null ? "prefill" : "decode", usage: usageOf(attempt, index) });
+      const adapterMessages = lead ? [...messages, { role: "assistant", content: lead }] : messages;
+      try {
+        await adapter.run({ ...r, messages: adapterMessages, sampling: { temperature: 0, topP: 1, ...(r.sampling || {}) }, cachePrompt: r.cachePrompt !== false }, inner.signal, onPart);
+      } catch (err) {
+        if (!(closedStop && !attempt.controller.signal.aborted)) throw err; // only our own stop is swallowed
+      } finally { attempt.controller.signal.removeEventListener("abort", relay); }
+    };
+    const aborted = () => finish(attempt, "attempt-aborted", { ...(attempt.abort || normalizeAbort(String(attempt.controller.signal.reason || "aborted"))), partialText: attempt.text, phase: attempt.firstTokenAt === null ? "prefill" : "decode", usage: usageOf(attempt, index) });
+    try {
+      await pass(r.messages, prefill);
+      if (attempt.controller.signal.aborted) return aborted();
+      let usage = usageOf(attempt, index);
+      let structured = judgeStructured(attempt.text, rf);
+      if (structured && !structured.valid && repairOn) {
+        if (finishReason === "length") {
+          repairInfo = { attempted: false, reason: "reply-truncated" };
+        } else {
+          // ONE bounded retry (never more, whatever the result): the same conversation plus the failed reply and a short instruction. Same abort signal, same attempt.
+          const failed = attempt.text; const first = structured;
+          const usage1 = attempt.usage; attempt.usage = null;
+          emit(attempt, "repair-started", { stage: first.stage, error: first.error || first.errors?.join("; ") || null, failedChars: failed.length });
+          await pass(repairMessages(r.messages, failed, first, rf.repair), prefill);
+          if (attempt.controller.signal.aborted) return aborted();
+          const u2 = attempt.usage || {}; const sum = (x, y) => (Number.isFinite(x) && Number.isFinite(y) ? x + y : (Number.isFinite(y) ? y : (Number.isFinite(x) ? x : undefined)));
+          attempt.usage = { ...(usage1 || {}), ...u2, promptTokens: sum(usage1?.promptTokens, u2.promptTokens), completionTokens: sum(usage1?.completionTokens, u2.completionTokens), cachedPromptTokens: sum(usage1?.cachedPromptTokens, u2.cachedPromptTokens) };
+          usage = { ...usageOf(attempt, index), passes: 2 };
+          structured = judgeStructured(attempt.text, rf);
+          repaired = !!structured?.valid;
+          repairInfo = { attempted: true, firstStage: first.stage, firstError: first.error || first.errors?.join("; ") || null };
+        }
       }
-      const usage = usageOf(attempt, index);
-      const structured = judgeStructured(attempt.text, r.responseFormat);
-      if (structured) structured.enforcement = loadedInfo?.capabilities?.structuredEnforcement?.[r.responseFormat.type] ?? "validated";
+      if (structured) { structured.enforcement = loadedInfo?.capabilities?.structuredEnforcement?.[rf.type] ?? "validated"; if (repairOn) { structured.repaired = repaired; structured.repair = repairInfo; } }
+      const extra = repairOn ? { repaired } : {};
       if (typeof hooks.afterGenerate === "function") {
         let own; let hookFailure = null;
-        try { own = hooks.afterGenerate({ text: attempt.text, finishReason: finishReason || "stop", responseFormat: r.responseFormat ?? null, judged: structured, usage, request: r }); } catch (e) { hookFailure = e; }
-        if (hookFailure) return finish(attempt, "attempt-failed", { error: { code: "after-generate-hook-failed", class: "runtime-fault", message: String(hookFailure?.message || hookFailure).slice(0, 300), phase: "structured", retryable: false }, partialText: attempt.text, usage, structured });
+        try { own = hooks.afterGenerate({ text: attempt.text, finishReason: finishReason || "stop", responseFormat: r.responseFormat ?? null, judged: structured, usage, request: r, ...extra }); } catch (e) { hookFailure = e; }
+        if (hookFailure) return finish(attempt, "attempt-failed", { error: { code: "after-generate-hook-failed", class: "runtime-fault", message: String(hookFailure?.message || hookFailure).slice(0, 300), phase: "structured", retryable: false }, partialText: attempt.text, usage, structured, ...extra });
         if (own?.error) {
           const cls = ERROR_CLASSES.includes(own.error.class) || errorClasses.has(own.error.class) ? own.error.class : "output-invalid";
-          return finish(attempt, "attempt-failed", { error: { code: String(own.error.code || "after-generate"), class: cls, message: String(own.error.message || "the reply was refused by the consumer"), phase: "structured", retryable: own.error.retryable ?? true, ...(own.error.advice ? { advice: own.error.advice } : {}) }, partialText: attempt.text, usage, structured });
+          return finish(attempt, "attempt-failed", { error: { code: String(own.error.code || "after-generate"), class: cls, message: String(own.error.message || "the reply was refused by the consumer"), phase: "structured", retryable: own.error.retryable ?? true, ...(own.error.advice ? { advice: own.error.advice } : {}) }, partialText: attempt.text, usage, structured, ...extra });
         }
       }
       if (structured && !structured.valid) {
-        // The text was generated but the requested structure was not met: a failed attempt, loudly, raw text preserved, nothing repaired.
-        return finish(attempt, "attempt-failed", { error: { code: "structured-output-invalid", class: "output-invalid", message: `${structured.stage}: ${structured.error || structured.errors.join("; ")}`, phase: "structured", retryable: true, advice: "The model's reply did not match the requested structure. The raw reply is kept. The mind may retry as a new attempt." }, partialText: attempt.text, usage, structured });
+        // The text was generated but the requested structure was not met: a failed attempt, loudly, raw text preserved. A repair, when asked for, was tried once and is reported.
+        return finish(attempt, "attempt-failed", { error: { code: "structured-output-invalid", class: "output-invalid", message: `${structured.stage}: ${structured.error || structured.errors.join("; ")}`, phase: "structured", retryable: true, advice: "The model's reply did not match the requested structure. The raw reply is kept. The mind may retry as a new attempt." }, partialText: attempt.text, usage, structured, ...extra });
       }
-      return finish(attempt, "attempt-completed", { finishReason: finishReason || "stop", text: attempt.text, usage, structured });
+      return finish(attempt, "attempt-completed", { finishReason: finishReason || "stop", text: attempt.text, usage, structured, ...extra });
     } catch (err) {
       if (attempt.controller.signal.aborted || err?.name === "AbortError" || err?.name === "WllamaAbortError") {
         return finish(attempt, "attempt-aborted", { ...(attempt.abort || normalizeAbort("aborted")), partialText: attempt.text, phase: attempt.firstTokenAt === null ? "prefill" : "decode", usage: usageOf(attempt, index) });
@@ -298,6 +347,7 @@ export function createHost({ adapters, storage = {}, providerId = "provider", li
       maxOutputTokens: c.maxOutputTokens ?? 1024,
       streaming: true,
       structuredOutput: c.structuredEnforced ?? [],
+      structuredHelpers: c.structuredHelpers ?? [],
       tokenCounting: "estimated",
       concurrency: { maxConcurrentGenerations: 1, preemption: "none" },
       determinism: { supportsSeed: true, greedyAvailable: true }
@@ -488,7 +538,7 @@ export function createHost({ adapters, storage = {}, providerId = "provider", li
       }
       case "stats": {
         let eng = null; try { eng = adapter?.stats ? await adapter.stats() : null; } catch (err) { eng = { error: String(err?.message || err) }; }
-        return send(port, { id: m.id, type: "result", value: { state, stateDetail, counters: { ...counters }, queued: queue.length, running: running?.attemptId || null, ports: ports.size, loadAttempts, structuredValidated: loadedInfo?.capabilities?.structuredValidated ?? [], engine: eng } });
+        return send(port, { id: m.id, type: "result", value: { state, stateDetail, counters: { ...counters }, queued: queue.length, running: running?.attemptId || null, ports: ports.size, loadAttempts, structuredValidated: loadedInfo?.capabilities?.structuredValidated ?? [], structuredHelpers: loadedInfo?.capabilities?.structuredHelpers ?? [], engine: eng } });
       }
       default: return send(port, { id: m.id, type: "error", error: { name: "TypeError", class: "invalid-request", message: `unknown op ${m.op}` } });
     }

@@ -314,10 +314,10 @@
       "files": {
         "LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
         "THIRD-PARTY-NOTICES.md": "281a2d993c63be3434ba69054053780c00c5064076675d1c05d7341138ca94aa",
-        "adapters/mock.mjs": "324dc12052489883f65c0795719fda75674b3c4271fa76c762b2079c2967c304",
+        "adapters/mock.mjs": "d5caf41b2eddec011d01e4711f0f5bd38171279f02317c5205ddc5be27ed7b62",
         "adapters/webgpu.mjs": "1bef792ac631b65f7e28d2c151db7f6dea77b0e9d4b0f85141e995827da415c3",
-        "adapters/webllm.mjs": "5250acbf6412780e9779c4c28f3588ecdec86cb96e0c2959e2648fc6c1b0d1d7",
-        "adapters/wllama.mjs": "a4a5f0834ca4a8146ad618a661aba168781114ec532060544ba89cf38ac71de9",
+        "adapters/webllm.mjs": "9ce7e0451d79e9a7451e1a1282d7bce3cc9bb2b57112632b607066ea2cc21384",
+        "adapters/wllama.mjs": "6ca0364c7f07120c75b8ee49921fa436e1c74abe953e5f6d5962d02cb83889ae",
         "app-config.mjs": "71f41d87b848fe582ca5a4156520cd176d1b5633acab5b45e0854dd9a0a41ca3",
         "auto-tier.mjs": "266345693d831bc3a054bfdb3cde7266cf5d33b90c711efd90bcef3b9d01fb84",
         "budget-profiles.mjs": "4fc02b51c8c25b7dd6b9e9a4c4c7c074ef96dabdb09dc0ccd21c7a5e69e62555",
@@ -344,7 +344,7 @@
         "hash-blob-chunks.mjs": "3a88d13936c95cc1446460ca9a41e491518e9a8374c87a6ad273a09eb994ef44",
         "hash-blob-worker.mjs": "c65298300f4846e278ffc2874cd8cc7ad77bea5b012bb1f19dc6acb973aaec4e",
         "hash-blob.mjs": "522d58a7e2b61105d9fc464e8f0b58ac90bc9df5590e9cd2921ceec363a59798",
-        "host-core.mjs": "9d1094af88a35deb55a191de2585efcfca560d051027b44427b26ed9fc25c86f",
+        "host-core.mjs": "2a120c0bc588bbcd2195903a7114dd5539c7d0259e18dc3f8a29e3340a435d6f",
         "host.worker.mjs": "f1dd77990bdd27ebfc13e7cf3ec64e4f03cc98069f74ebd48475d28f8cf91205",
         "image-tiny-sd.mjs": "2fa3fd961d9904909256d2267f5024b40223ec3831f73e3890cded75f1e45c35",
         "index.mjs": "b20b7f5fc052869ef8ac334c0abd48f444219bb618037a02b15b91cc3afed4c4",
@@ -371,7 +371,7 @@
         "speech-speecht5.mjs": "2afafe354b7b789d33f243e1cfc70fdacbf7bbcbe051309b143e8d774e8bc30f",
         "speech-whisper.mjs": "0b86f9ed9938033c2183179787635cf175a3eeb1cd573ff1971d069a8509692b",
         "speecht5-session-engine.mjs": "db1cc5cda172b60b449011f5ab99a1ea6966b3ef81d022dd03939cbb6cb5b902",
-        "structured.mjs": "1de04d6694c7de2ccd9453cf12effbdbce54a00fdcf5fe8439e74f957411abfc",
+        "structured.mjs": "868ad990d64ff28e4e8c94dd0d6692b5db12bbb163f30dd02e8ddbf40b1f4fe8",
         "tar-core.mjs": "63f6ae435bd3a846d08d168a2033a0aad38f01641afbc4363b52ce89b6f701c5",
         "think.mjs": "62a8326cc7d05d249e59e2d22dbd5ffb37be9a1eb5c3114918a5780a8d15e663",
         "tiny-sd-pipeline.mjs": "5cafe0825fdda321717fa6acebbf76a9cb4d4f7602c741eb101ccf01c833490c",
@@ -401,13 +401,13 @@
       "name": "model-runtime",
       "owner": "plc",
       "package": {
-        "file": "model-runtime-1.12.0.tar.gz",
-        "sha256": "9601261ca967d96b3ef8302b599cce904c9286f370a2ad7dbe7c8789beb488f9",
+        "file": "model-runtime-1.13.0.tar.gz",
+        "sha256": "3793474635f99964f07107b0432af73c9e18d00c1cb2b2ee16ab3b6ae0ed8cc1",
         "type": "generic"
       },
       "path": "runtime/providers",
-      "tree_sha256": "891303142557b87de385dfa9c7a9283b47ee8972cc2ade9bef03ddd7b5151cfb",
-      "version": "1.12.0"
+      "tree_sha256": "e0a673d13581cca86954367827bf9935af15c0894117f3a8f19a271e407ddd81",
+      "version": "1.13.0"
     },
     {
       "files": {

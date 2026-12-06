@@ -9,7 +9,7 @@ export class MockAdapter {
     if (config.mock?.failLoad) throw Object.assign(new Error(config.mock.failLoadMessage || "mock load failure"), { name: "MockLoadError" });
     return {
       modelId: config.modelId || "mock-1", runtime: "mock", context: { contextWindow: 4096 },
-      capabilities: { kind: "mock", structuredEnforced: [], structuredValidated: ["json-schema"], structuredEnforcement: { json_schema: "validated", json_object: "validated" }, runtimeName: "mock", runtimeVersion: "1", contextWindowTokens: 4096, maxOutputTokens: 1024 }
+      capabilities: { kind: "mock", structuredEnforced: [], structuredHelpers: ["prefill", "repair"], structuredValidated: ["json-schema"], structuredEnforcement: { json_schema: "validated", json_object: "validated" }, runtimeName: "mock", runtimeVersion: "1", contextWindowTokens: 4096, maxOutputTokens: 1024 }
     };
   }
   async run(req, signal, emit) {
