@@ -26,7 +26,7 @@ const openSettings = async (p) => { if (!await p.locator('#settingsPage').isVisi
 const closeSettings = async (p) => { if (await p.locator('#settingsPage').isVisible()) await p.click('button[aria-label="Close settings"]'); };
 const turnOn = async (p) => {
   await openSettings(p); await p.click('.set-row:has-text("App lock") button');
-  await p.check('#lockEncrypt'); await p.fill('#lockNew1', PASS); await p.fill('#lockNew2', PASS); await p.click('.app-dialog button:has-text("Lock the app")');
+  await p.check('#lockEncrypt'); await p.check('#recoveryNone'); await p.fill('#lockNew1', PASS); await p.fill('#lockNew2', PASS); await p.click('.app-dialog button:has-text("Lock the app")');
   await p.waitForSelector('.app-dialog:has-text("Remove the unencrypted copy")', { timeout: 30000 }); await p.click('.app-dialog button:has-text("Remove it")');
   await p.waitForFunction(() => !localStorage.getItem('chatThreads'), null, { timeout: 20000 }); await closeSettings(p);
 };
@@ -107,7 +107,7 @@ try {
     await departing.goto(origin + '/version.json');
     await Promise.all([...actors, departing].map(holdShared));
     await openSettings(page); await page.click('.set-row:has-text("App lock") button');
-    await page.check('#lockEncrypt'); await page.fill('#lockNew1', PASS); await page.fill('#lockNew2', PASS);
+    await page.check('#lockEncrypt'); await page.check('#recoveryNone'); await page.fill('#lockNew1', PASS); await page.fill('#lockNew2', PASS);
     await page.click('.app-dialog button:has-text("Lock the app")');
     await waitForState(() => page.evaluate(async () => (await navigator.locks.query()).pending.some(lock =>
       lock.name === 'plc-vault-writer' && lock.mode === 'exclusive')), 'the queued exclusive writer');

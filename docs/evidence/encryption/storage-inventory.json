@@ -462,6 +462,15 @@
       "note": "a deleted chat's key record is still waiting to be removed from the vault by compaction (a timestamp only, no content); the next unlock finishes it",
       "format": 1,
       "since": "unreleased"
+    },
+    {
+      "key": "plc.encryptionOffer.v1",
+      "store": "localStorage",
+      "class": "plain",
+      "owner": "chat/vault/first-run-offer.mjs",
+      "note": "whether this profile was new at its first start, and how the offer of encryption went (shown, not now, no thanks, a turn-on in progress); holds no content",
+      "format": 1,
+      "since": "unreleased"
     }
   ],
   "databases": [

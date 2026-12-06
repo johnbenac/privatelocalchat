@@ -254,7 +254,7 @@ try{
 
   // the same person, with the encrypted vault turned on
   await openSettings('security');await page.click('.set-row:has-text("App lock") button');
-  await page.check('#lockEncrypt');
+  await page.check('#lockEncrypt'); await page.check('#recoveryNone');
   await page.fill('#lockNew1',PASSPHRASE);await page.fill('#lockNew2',PASSPHRASE);await page.click('.app-dialog button:has-text("Lock the app")');
   await page.waitForSelector('.app-dialog:has-text("Remove the unencrypted copy")',{timeout:30000});
   await page.click('.app-dialog button:has-text("Remove it")');

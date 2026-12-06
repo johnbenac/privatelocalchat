@@ -39,7 +39,7 @@ const closeSettings = () => page.click('button[aria-label="Close settings"]').ca
 const summaryOf = (events) => events.map((e) => (e.content?.text || '') + '|' + e.speaker + '|' + e.state).sort();
 const turnOn = async () => {
   await openSecurity();
-  await page.check('#lockEncrypt'); await page.fill('#lockNew1', PASSPHRASE); await page.fill('#lockNew2', PASSPHRASE); await page.click('.app-dialog button:has-text("Lock the app")');
+  await page.check('#lockEncrypt'); await page.check('#recoveryNone'); await page.fill('#lockNew1', PASSPHRASE); await page.fill('#lockNew2', PASSPHRASE); await page.click('.app-dialog button:has-text("Lock the app")');
   const cleanup = page.locator('.app-dialog:has-text("Remove the unencrypted copy")');
   await cleanup.waitFor({ timeout: 30000 }); await cleanup.getByRole('button', { name: 'Remove it', exact: true }).click();
   await page.waitForFunction((L) => !localStorage.getItem('chatThreads') && !localStorage.getItem(L), LEDGER, { timeout: 20000 });

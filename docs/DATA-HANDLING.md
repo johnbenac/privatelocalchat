@@ -72,7 +72,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `user` | what the person wrote or chose to keep (chats, drafts, memory, documents, API keys): goes into the vault |
 | `vault` | the encrypted store itself: nothing in it is readable without the passphrase |
 
-**Keys in local and session storage (45)**
+**Keys in local and session storage (46)**
 
 | Key | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
@@ -86,6 +86,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.draft` | session storage | `transient` | composer text kept across the page reload that applies an update | 1 | v0.6.0 |
 | `plc.drafts.v1` | local storage | `user` | unsent composer text per chat | 1 | v0.8.0 |
 | `plc.encounters.v1` | local storage | `user` | plain-mode encounters, participants and events, written with conversation saves under the plc-encounters Web Lock. In vault mode the writer projects the ledger into chat-owned or standalone vault records. Legacy plaintext is eligible for removal after the typed projection is verified. | 1 | v0.66.0 |
+| `plc.encryptionOffer.v1` | local storage | `plain` | whether this profile was new at its first start, and how the offer of encryption went (shown, not now, no thanks, a turn-on in progress); holds no content | 1 | unreleased |
 | `plc.feedRegistry.v1` | local storage | `user` | explicit report feed approvals, exact destination, local audience and optional credential reference; no credential | 1 | unreleased |
 | `plc.folders.v1` | local storage | `user` | folder names and which chats are in them | 1 | v0.8.0 |
 | `plc.formats.v1` | local storage | `plain` | the highest format of each store any version has written here, so an older version leaves newer data alone | 1 | v0.57.0 |

@@ -22,7 +22,7 @@ try{
   await page.waitForFunction(()=>/^Response complete/.test(document.querySelector('#generationStatus').textContent),null,{timeout:20000});
   await page.evaluate(()=>window.plcShell.openSettings('security'));
   await page.click('.set-row:has-text("App lock") button');
-  await page.fill('#lockNew1','correct horse');await page.fill('#lockNew2','correct horse');await page.check('#lockEncrypt');
+  await page.fill('#lockNew1','correct horse');await page.fill('#lockNew2','correct horse');await page.check('#lockEncrypt'); await page.check('#recoveryNone');
   await page.click('.app-dialog button:has-text("Lock the app")');
   await page.waitForSelector('.app-dialog:has-text("Remove the unencrypted copy")',{timeout:30000});await page.click('.app-dialog button:has-text("Remove it")');
   await page.waitForFunction(()=>!localStorage.getItem('chatThreads'));await page.waitForTimeout(1500);

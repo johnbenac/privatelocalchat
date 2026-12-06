@@ -177,6 +177,7 @@ function validateValue(id, value, owner) {
 const BASES = new WeakMap(); // frozen base capability -> what it was read from; only the engine can make or read one
 const KNOWN_ABORT = new Set(["conflict", "session-changed", "expected-mismatch", "invalid"]); // adapter errors that prove the transaction was refused or aborted
 
+const PASSKEY_INFO = "plc-vault/1 passkey wrap", RECOVERY_INFO = "plc-vault/1 recovery wrap";
 // ---- the vault --------------------------------------------------------------------------------------------------------------------------------------------------------
 /**
  * createVault({ adapter, crypto, now, bucket }) -> { exists, create, unlock, unlockWithKey }
@@ -196,11 +197,14 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
   }
 
   /** Create a new vault. Returns an unlocked session. Refuses if one exists. */
-  async function create(passphrase, { iterations = DEFAULT_ITERATIONS, guard } = {}) {
+  async function create(passphrase, { iterations = DEFAULT_ITERATIONS, guard, recoverySecret = null } = {}) {
     if (!passphrase) throw new VaultError("no-passphrase", "A passphrase is required.");
     if (await exists()) throw new VaultError("exists", "A vault already exists here.");
     const dekRaw = random(32);
-    const header = { format: VAULT_FORMAT, createdAt: now(), wraps: [await newPassphraseWrap(dekRaw, passphrase, iterations)] };
+    // A recovery code (chat/vault/recovery.mjs) is wrapped into the very first header, so a vault is never on without it once the person chose one.
+    const wraps = [await newPassphraseWrap(dekRaw, passphrase, iterations)];
+    if (recoverySecret) wraps.push(await wrapRecovery(dekRaw, recoverySecret));
+    const header = { format: VAULT_FORMAT, createdAt: now(), wraps };
     // `guard` (optional, strict true, from the action that started this) is asked by the adapter where the header is actually written, after its own waits: a stale creator writes nothing.
     await (guard === undefined || guard === null ? adapter.writeHeader(header) : adapter.writeHeader(header, { guard }));
     return session(header, dekRaw, emptyState(), 0);
@@ -225,6 +229,20 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
   async function requireSupportedFormat(supplied) {
     requireSupported(supplied);
     requireSupported(await adapter.readHeader());
+  }
+
+  /** Unlock with the recovery code's secret (chat/vault/recovery.mjs recoverySecret). The same session as the passphrase gives. */
+  async function unlockWithRecovery(secret) {
+    const header = await adapter.readHeader();
+    if (!header) throw new VaultError("no-vault", "There is no vault here.");
+    if (!SUPPORTED_FORMATS.has(header.format)) throw new VaultError("format", "This vault was made by a newer version of the app.");
+    for (const wrap of header.wraps || []) {
+      if (wrap.type !== "recovery") continue;
+      let dekRaw = null;
+      try { dekRaw = await openBytes(subtle, await secretKey(secret, RECOVERY_INFO), wrap, wrapAad(wrap.id)); } catch { continue; /* not this one: try the next recovery wrap */ }
+      return unlockWithKey(header, dekRaw);
+    }
+    throw new VaultError("bad-recovery", "That recovery code did not unlock the vault.");
   }
 
   /** Unlock with the passphrase. Returns a session, with `damaged` listing records that could not be read. */
@@ -731,6 +749,16 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
         if (!next) throw new VaultError("no-passphrase", "A passphrase is required.");
         await rewriteHeader(async (stored) => { await openDek(stored, current); const wraps = (stored.wraps || []).filter((w) => w.type !== "passphrase"); wraps.unshift(await newPassphraseWrap(dekRaw, next, iterations)); return { ...stored, wraps }; });
       },
+      /** Replace the passphrase without asking for the old one: only for a session that was just opened with the recovery code (or the passphrase). Other wraps stay. */
+      resetPassphrase: async (next, { iterations = DEFAULT_ITERATIONS } = {}) => {
+        if (!next) throw new VaultError("no-passphrase", "A passphrase is required.");
+        await rewriteHeader(async (stored) => ({ ...stored, wraps: [await newPassphraseWrap(dekRaw, next, iterations), ...(stored.wraps || []).filter((w) => w.type !== "passphrase")] }));
+      },
+      /** Set (secret) or clear (null) the recovery code: every earlier recovery wrap is replaced, the passphrase and passkeys stay. */
+      setRecovery: async (secret) => {
+        const wrap = secret ? await wrapRecovery(dekRaw, secret) : null;
+        await rewriteHeader(async (stored) => ({ ...stored, wraps: [...(stored.wraps || []).filter((w) => w.type !== "recovery"), ...(wrap ? [wrap] : [])] }));
+      },
       /** Add another way to unwrap the vault key (a passkey): { id, type, ...sealed } made by chat/vault/passkey.mjs from `dekBytes()`. */
       addWrap: (wrap) => rewriteHeader(async (stored) => ({ ...stored, wraps: [...(stored.wraps || []).filter((w) => w.id !== wrap.id), wrap] })),
       removeWrap: (id) => rewriteHeader(async (stored) => {
@@ -768,9 +796,14 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
   }
 
   /** The key a passkey's secret (its PRF output, 32 random-looking bytes) becomes: HKDF-SHA-256, so the secret itself is never used as a key. */
-  async function secretKey(secret) {
+  async function secretKey(secret, info = PASSKEY_INFO) {
     const material = await subtle.importKey("raw", secret, "HKDF", false, ["deriveKey"]);
-    return subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: enc.encode("plc-vault/1 passkey wrap") }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    return subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: enc.encode(info) }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  /** The recovery wrap: the vault key sealed under a key made from the recovery code's 160-bit secret (its own HKDF domain, so it can never be confused with a passkey secret). Additive: a build that does not know the type ignores it and keeps it. */
+  async function wrapRecovery(dekRaw, secret) {
+    const id = "rc-" + toB64(random(6)).replace(/[^A-Za-z0-9]/g, "x");
+    return { id, type: "recovery", createdAt: now(), ...(await sealBytes(subtle, await secretKey(secret, RECOVERY_INFO), dekRaw, wrapAad(id), random)) };
   }
   /** A header wrap that lets this secret unlock the vault key. `extra` (credential id, PRF salt, label) is stored beside it, readable and not secret. */
   async function wrapWithSecret(dekRaw, secret, id, extra = {}) {
@@ -783,5 +816,5 @@ export function createVault({ adapter, crypto = globalThis.crypto, now = () => D
   /** Remove the vault entirely (the person turned it off, or erased everything). */
   async function destroy() { await adapter.clear(); }
 
-  return { exists, create, unlock, unlockWithKey, wrapWithSecret, unwrapWithSecret, destroy, readHeader: () => adapter.readHeader() };
+  return { exists, create, unlock, unlockWithKey, unlockWithRecovery, wrapWithSecret, unwrapWithSecret, destroy, readHeader: () => adapter.readHeader() };
 }

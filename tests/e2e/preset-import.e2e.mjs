@@ -229,7 +229,7 @@ try{
 
  // 10. with the encrypted vault: import while unlocked, nothing readable at rest, locked and unlocked, reload
  await openSettings('security');await page.click('.set-row:has-text("App lock") button');
- await page.check('#lockEncrypt');await page.fill('#lockNew1','correct horse');await page.fill('#lockNew2','correct horse');await page.click('.app-dialog button:has-text("Lock the app")');
+ await page.check('#lockEncrypt'); await page.check('#recoveryNone');await page.fill('#lockNew1','correct horse');await page.fill('#lockNew2','correct horse');await page.click('.app-dialog button:has-text("Lock the app")');
  await page.waitForSelector('.app-dialog:has-text("Remove the unencrypted copy")',{timeout:30000});await page.click('.app-dialog button:has-text("Remove it")');
  await page.waitForFunction(()=>!localStorage.getItem('chatThreads')&&!localStorage.getItem('plc.presets.v1'),null,{timeout:20000});await closeSettings();
  const VAULT_TEXT='Vaulted marker instructions ZEBRA-5531.';

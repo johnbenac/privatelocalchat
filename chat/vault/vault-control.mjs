@@ -4,6 +4,8 @@ import { createVault, VaultError, DEFAULT_ITERATIONS } from "./vault.mjs";
 import { createIndexedDbAdapter } from "./vault-db.mjs";
 import { VAULT_MARKER, VAULT_WRITER_LOCK, parseMarker, createAndMigrate, removeVerifiedPlaintext, inspectPlaintext, reconcileRaw, plaintextRemains, restorePlaintext, claimWriter } from "./vault-store.mjs";
 import { REGISTRY_KEY, parseRegistry, findNewer } from "./data-formats.mjs";
+import { noteSetupStarted, noteSetupFinished, setupInterrupted, noteChoice } from "./first-run-offer.mjs";
+import { recoverySecret as secretOf } from "./recovery.mjs";
 import { FEED_REGISTRY_KEY, retireFeedRegistryAuthority } from "../encounters/feed-registry.mjs";
 import { IDENTITY_LINKS_KEY, createIdentityLinkCoordination, decodeIdentityLinks, withIdentityLinkFeatureLock } from "../connections/link-store.mjs";
 
@@ -65,9 +67,12 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
     plaintextRemaining() { return plaintextRemains(realLocal, realSession); },
 
     /** Encrypt everything that is saved now with this passphrase, check it by reading it back, and start using the vault. The unencrypted copy stays until `removePlaintext`. */
-    async enable(passphrase, { autoMinutes = 0 } = {}) {
+    async enable(passphrase, { autoMinutes = 0, recoveryCode = null } = {}) {
       if (app.active) throw new VaultError("exists", "The vault is already on.");
       if (!api.supported) throw new VaultError("unsupported", "This browser cannot keep an encrypted vault.");
+      // A recovery code is optional (the person is told what no code means before they get here); one that is given must be a real code, or nothing is started.
+      const recoverySecret = recoveryCode ? secretOf(recoveryCode) : null;
+      if (recoveryCode && !recoverySecret) throw new VaultError("bad-recovery", "That is not a recovery code. Nothing was changed.");
       // One scoped transition (overlap with turning off, cleanup or retry is refused as busy). It starts from an INACTIVE app and captures that epoch: if anything attaches or detaches while it waits,
       // it stops before it persists anything more and gives back only the claim it made itself.
       return app.transition("enable", async (fence) => {
@@ -84,7 +89,13 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
           if (!same()) throw changed();
           // The lease may have been queued behind a different enable. Recheck
           // durable state before suspending any existing feed authority.
-          if (await store().readHeader()) throw new VaultError("exists", "The encrypted vault is already on. Reload this tab to open it.");
+          // A header with no marker, and a record that a turn-on started and did not finish, is OUR half-made vault: the same passphrase finishes it (createAndMigrate resume). Any other header is
+          // somebody's vault and is never touched.
+          let resume = false;
+          if (await store().readHeader()) {
+            if (setupInterrupted(realLocal) && !marker().createdAt) resume = true;
+            else throw new VaultError("exists", "The encrypted vault is already on. Reload this tab to open it.");
+          }
           if (!same()) throw changed();
           const documents = docs ? await docs.all() : [];
           if (!same()) throw changed();
@@ -94,10 +105,19 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
           if (!guard()) throw changed();
           // Lock order is vault writer claim, chat feature, then identity feature.
           // The identity lock spans the raw snapshot and vault marker publication.
-          result = await withPlainChatSource(() => withIdentityLinkFeatureLock(locks ?? globalThis.navigator.locks, () => {
-            if (!guard()) throw changed();
-            return createAndMigrate({ passphrase, adapter: store(), realLocal, realSession, documents, iterations, autoMinutes, guard });
-          }));
+          noteSetupStarted(realLocal); // before the vault header exists: if the page dies from here on, the next turn-on knows to finish it
+          try {
+            result = await withPlainChatSource(() => withIdentityLinkFeatureLock(locks ?? globalThis.navigator.locks, () => {
+              if (!guard()) throw changed();
+              return createAndMigrate({ passphrase, adapter: store(), realLocal, realSession, documents, iterations, autoMinutes, guard, recoverySecret, resume });
+            }));
+          } catch (error) {
+            // A failed first attempt removes its own half-made vault: then there is nothing to finish and the record goes. If any vault is left (a resume, or a clear that failed) the record stays.
+            let left = true; try { left = Boolean(await store().readHeader()); } catch { /* unknown: keep the record */ }
+            if (!left) noteSetupFinished(realLocal);
+            throw error;
+          }
+          noteSetupFinished(realLocal);
           if (!same()) { try { result.session.lock(); } catch { /* the replacement owns the vault now: nothing of it is touched */ } throw honestPartial(); }
           app.attach(result.session, { writer: true, lease: claim, adapter: store() }); kept = true;
           attached = app.fence(); // the ATTACHED session + epoch, taken right after our own attach (no await in between)
@@ -109,6 +129,7 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
         // Still the attached session at the attached epoch, unlocked, with this page's own live writer lease: only then is success real. Nothing is locked, detached or rolled back otherwise:
         // a replacement (or the same object attached again, which changes the epoch) belongs to whoever attached it, and what was durably stored stays.
         if (app.isCurrent(attached) && app.lease === claim && claim.owned === true && claim.supported === true) {
+          noteChoice(realLocal, "on");
           emit("vault:unlocked", { fresh: true });
           return { remaining: api.plaintextRemaining() };
         }
@@ -159,6 +180,17 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
       app.vaultSession.lock(); app.detach();
       emit("vault:locked");
       reload();
+    },
+    /** Is a recovery code set for this vault, and since when (the code itself is never kept). */
+    get hasRecoveryCode() { return (app.vaultSession?.header?.wraps || []).some((w) => w.type === "recovery"); },
+    get recoveryCodeMadeAt() { return (app.vaultSession?.header?.wraps || []).find((w) => w.type === "recovery")?.createdAt || null; },
+    /** Set a new recovery code (or `null` to remove it). The earlier code stops working. The session must be unlocked and be the writer. */
+    async setRecoveryCode(code) {
+      if (!app.active) throw new VaultError("inactive", "The vault is not on.");
+      needExclusive(app, "changing the recovery code");
+      const secret = code ? secretOf(code) : null;
+      if (code && !secret) throw new VaultError("bad-recovery", "That is not a recovery code.");
+      await app.vaultSession.setRecovery(secret);
     },
     async changePassphrase(current, next) { await app.vaultSession.changePassphrase(current, next, { iterations }); },
 
@@ -291,6 +323,7 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
         // vaultStillExists: asked only after a failure, to decide whether the plain ledger written for the conversion may be taken out again: it may only while the stored vault is confirmed to be there.
         const vaultStillExists = async () => { try { return Boolean(await store().readHeader()); } catch { return false; } };
         if (fence.session.typedHold) await withTypedChatsOff(rest, { vaultStillExists }); else await rest();
+        noteChoice(realLocal, "off"); // the person turned it off themselves: never offered again
         emit("vault:locked", { off: true });
       });
     },

@@ -366,7 +366,7 @@ try {
   const plain = JSON.stringify(await dump());
   assert(fingerprints.every((f) => plain.includes(f)), 'before the vault the saved characters are in plain storage (control)');
   await openSettings('security'); await page.click('.set-row:has-text("App lock") button');
-  await page.check('#lockEncrypt'); await page.fill('#lockNew1', 'correct horse'); await page.fill('#lockNew2', 'correct horse'); await page.click('.app-dialog button:has-text("Lock the app")');
+  await page.check('#lockEncrypt'); await page.check('#recoveryNone'); await page.fill('#lockNew1', 'correct horse'); await page.fill('#lockNew2', 'correct horse'); await page.click('.app-dialog button:has-text("Lock the app")');
   await page.waitForSelector('.app-dialog:has-text("Remove the unencrypted copy")', { timeout: 30000 }); await page.click('.app-dialog button:has-text("Remove it")');
   await page.waitForFunction((k) => !localStorage.getItem('chatThreads') && !localStorage.getItem(k), KEY, { timeout: 20000 }); await closeSettings();
   let d = await dump(); assert(!fingerprints.some((f) => JSON.stringify(d).includes(f)), 'with the vault on, no saved character is readable in local, session or database storage');

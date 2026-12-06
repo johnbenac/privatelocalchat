@@ -48,6 +48,7 @@ export const KEY_CLASSES = Object.freeze({
   "plc.theme.v1": { store: "local", class: "plain", format: 1 },
   "plc.formats.v1": { store: "local", class: "plain", format: 1 },
   "plc.vaultCompaction.v1": { store: "local", class: "plain", format: 1 },
+  "plc.encryptionOffer.v1": { store: "local", class: "plain", format: 1 },
 });
 
 export const VAULTED_CLASSES = Object.freeze(["user", "setting", "transient"]);

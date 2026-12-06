@@ -6,6 +6,8 @@
 // `vault` is chat/vault/vault-control.mjs (or null where there is none).
 
 import { createPadlock, playPadlock } from './padlock.mjs';
+import { createRecoveryCard, NO_RECOVERY_WARNING } from './encryption-setup.mjs';
+import { readOffer, offerDue, noteShown, noteNever } from '../vault/first-run-offer.mjs';
 
 export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog, confirmDialog, showToast, loadCrypto, passField, focusComposer, onLock, vault = null, busy = () => false }) {
   // app lock: a passphrase screen over the app. Without the vault it hides chats and does not encrypt what the browser stores.
@@ -93,6 +95,7 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
     const c = el('div', 'set-control'); c.append(control); r.append(t, c); return r;
   };
   const field = wrapper => { wrapper.classList.add('set-field'); return wrapper; };
+  const recoveryCard = (options) => createRecoveryCard({ el, notify: showToast, ...options });
   const button = (label, id) => { const b = el('button', 'set-btn', label); b.type = 'button'; if (id) b.id = id; return b; };
 
   // Set a passcode. Any passphrase is allowed (one character is fine; it is the person's choice). After it is set the app locks at once and shows the closed padlock,
@@ -106,17 +109,22 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
     const canEncrypt = Boolean(vault?.supported);
     const encBox = el('input'); encBox.type = 'checkbox'; encBox.id = 'lockEncrypt'; encBox.checked = false; encBox.disabled = !canEncrypt; // never on by itself: it is for people who want it
     const fixedName = el('input', 'sr-only'); fixedName.type = 'text'; fixedName.name = 'username'; fixedName.autocomplete = 'username'; fixedName.value = 'Private Local Chat'; fixedName.tabIndex = -1; fixedName.readOnly = true; fixedName.setAttribute('aria-hidden', 'true'); // a fixed name for the OS password manager
+    const recovery = canEncrypt ? recoveryCard() : null; if (recovery) recovery.node.hidden = true; // the recovery code is made and shown once the person asks for encryption
+    encBox.addEventListener('change', () => { if (recovery) recovery.node.hidden = !encBox.checked; });
     root.append(
       fixedName,
       el('p', 'sec-lead', 'Choose any passphrase you like: a single character, 1234, ABC or a long sentence. You will type it every time the app opens.'),
       card(field(a), field(b)),
       card(rowOf('Lock automatically', null, auto)),
       card(rowOf('Also encrypt everything this app saves', canEncrypt ? 'For people who want the strongest protection on this device. Off: the passcode is a screen lock only.' : 'This browser cannot keep an encrypted vault, so this passcode is a screen lock only.', encBox, 'label')),
-      note(canEncrypt ? ENCRYPT_NOTE : '', 'enc-note'), msg, note(DISCLAIMER));
+      note(canEncrypt ? ENCRYPT_NOTE : '', 'enc-note'), ...(recovery ? [recovery.node] : []), msg, note(DISCLAIMER));
     openAppDialog({ title: 'Add a passcode', content: root, actions: [{ label: 'Cancel' }, { label: 'Lock the app', primary: true, close: false, run: async (d, button) => {
       if (!pa.value.length) { msg.textContent = 'Type a passphrase (any length, even one character).'; return; }
       if (pa.value !== pb.value) { msg.textContent = 'The two passphrases do not match.'; return; }
-      if (encBox.checked && canEncrypt) { await enableVault(d, button, pa.value, Number(auto.value), msg); return; }
+      if (encBox.checked && canEncrypt) {
+        const chosen = recovery.result(); if (chosen.error) { msg.textContent = chosen.error; return; }
+        await enableVault(d, button, pa.value, Number(auto.value), msg, chosen.code || null); return;
+      }
       button.setAttribute('aria-busy', 'true'); msg.textContent = 'Setting up…';
       lockCfg = { ...(await c.createLock(pa.value)), autoMinutes: Number(auto.value) };
       writeJson(localStorage, LOCK_KEY, lockCfg); try { localStorage.removeItem(SPLASH_KEY); } catch { /* ignore */ }
@@ -158,14 +166,14 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
   };
 
   /** Encrypt what is saved, check it by reading it back, then offer to remove the unencrypted copy. */
-  async function enableVault(d, button, passphrase, autoMinutes, msg) {
+  async function enableVault(d, button, passphrase, autoMinutes, msg, recoveryCode = null) {
     button.setAttribute('aria-busy', 'true'); msg.textContent = 'Encrypting everything and checking it…';
     try {
-      const result = await vault.enable(passphrase, { autoMinutes });
+      const result = await vault.enable(passphrase, { autoMinutes, recoveryCode });
       lockCfg = { vault: true, autoMinutes }; syncLockUi(); armIdle(); d.close();
-      showToast('Your chats, documents, memory and settings are now encrypted with your passphrase.');
+      showToast('Your chats, documents, memory and settings are now encrypted with your passphrase.' + (recoveryCode ? ' Your recovery code is set.' : ' No recovery code was made.'));
       if (result.remaining.length) {
-        const sure = await confirmDialog('Remove the unencrypted copy?', 'Your data is encrypted now, but the old unencrypted copy is still stored in this browser, readable by anyone with the device. Remove it now? An encrypted backup first is a good idea (Settings > Storage).', 'Remove it', { danger: true });
+        const sure = await confirmDialog('Remove the unencrypted copy?', 'Your data is encrypted now, but the old unencrypted copy is still stored in this browser, readable by anyone with the device. It was read back and checked first. Remove it now? Only copies that match the encrypted data are removed. An encrypted backup first is a good idea (Settings > Storage).', 'Remove it', { danger: true });
         if (sure) await removeUnencrypted();
         else showToast('The unencrypted copy is still on this device. Remove it in Settings > Security.', 9000);
       }
@@ -173,6 +181,28 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
       button.removeAttribute('aria-busy');
       msg.textContent = 'Nothing was changed. ' + (error?.message || 'The encrypted copy could not be checked.');
     }
+  }
+
+  /** The Settings row for the recovery code: whether one is set, and making a new one (the old one stops working). */
+  function recoveryRow(msg) {
+    const holder = el('div');
+    const render = () => {
+      holder.textContent = '';
+      const made = vault.recoveryCodeMadeAt;
+      const make = button(vault.hasRecoveryCode ? 'Make a new code' : 'Make a recovery code', 'makeRecovery');
+      make.addEventListener('click', () => {
+        const rc = recoveryCard({ optional: false });
+        openAppDialog({ title: vault.hasRecoveryCode ? 'Make a new recovery code' : 'Make a recovery code', content: [el('p', 'sec-lead', vault.hasRecoveryCode ? 'The code you have now stops working as soon as you save this one.' : 'It opens your encrypted data if you forget your passphrase.'), rc.node], actions: [{ label: 'Cancel' }, { label: 'Save this code', primary: true, close: false, run: async (dlg, b) => {
+          const chosen = rc.result(); if (chosen.error) { msg.textContent = chosen.error; return; }
+          b.setAttribute('aria-busy', 'true');
+          try { await vault.setRecoveryCode(chosen.code); dlg.close(); showToast('Recovery code saved. The old one no longer works.'); render(); }
+          catch (error) { b.removeAttribute('aria-busy'); msg.textContent = (error?.message || 'Could not save it.') + ' Nothing was changed.'; }
+        } }] });
+      });
+      holder.append(card(rowOf(vault.hasRecoveryCode ? 'A recovery code is set' : 'No recovery code', vault.hasRecoveryCode ? 'Made ' + (made ? new Date(made).toLocaleDateString() : 'earlier') + '. It opens your data if you forget the passphrase. It is not stored on this device, so keep it somewhere safe.' : NO_RECOVERY_WARNING, make)));
+    };
+    render();
+    return holder;
   }
 
   async function openVaultSettings() {
@@ -194,6 +224,7 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
       sub('Unlock with Face ID or Touch ID'), faceCard,
       sub('API keys'),
       card(rowOf('Remember my API keys', 'Kept encrypted. Off: keys stay in memory only, so reloading or locking the app forgets them.', keysBox, 'label')),
+      sub('Recovery code'), recoveryRow(msg),
       sub('Passphrase'),
       card(field(cur), field(nw)), msg);
     if (window.__plcVaultUnlockMs) root.appendChild(note('Unlocking with the passphrase took ' + (window.__plcVaultUnlockMs / 1000).toFixed(1) + ' seconds on this device.'));
@@ -271,15 +302,18 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
     const msg = el('p', 'danger sec-msg'); msg.setAttribute('role', 'alert');
     const auto = autoOptions(); auto.value = String(lockCfg.autoMinutes || 0);
     const [cur, pc] = passField('Passphrase (to turn the lock off or to encrypt)', 'lockCurrent'); pc.autocomplete = 'current-password';
+    const recoveryHere = vault?.supported ? recoveryCard() : null; if (recoveryHere) recoveryHere.node.hidden = true;
     root.append(
       el('p', 'sec-lead', 'The lock keeps people who pick up your device from reading your chats. It is a screen lock: it does not encrypt what this browser stores, so someone with access to the browser’s files could still read them.'),
-      card(rowOf('Lock automatically', null, auto)), card(field(cur)), msg, note(DISCLAIMER));
+      card(rowOf('Lock automatically', null, auto)), card(field(cur)), ...(recoveryHere ? [recoveryHere.node] : []), msg, note(DISCLAIMER));
     openAppDialog({ title: 'App lock', content: root, actions: [
       { label: 'Lock now', run: () => lockNow() },
       ...(vault?.supported ? [{ label: 'Encrypt everything…', close: false, run: async (d, button) => {
         if (!pc.value) { msg.textContent = 'Type your passphrase to encrypt everything with it.'; return; }
         if (!await c.verifyLock(lockCfg, pc.value)) { msg.textContent = 'That passphrase is not right.'; return; }
-        await enableVault(d, button, pc.value, Number(auto.value), msg);
+        if (recoveryHere.node.hidden) { recoveryHere.node.hidden = false; msg.textContent = 'First keep your recovery code below (or say you do not want one), then press Encrypt everything again. Nothing has been changed.'; return; }
+        const chosen = recoveryHere.result(); if (chosen.error) { msg.textContent = chosen.error; return; }
+        await enableVault(d, button, pc.value, Number(auto.value), msg, chosen.code || null);
       } }] : []),
       { label: 'Save', run: () => { lockCfg.autoMinutes = Number(auto.value); writeJson(localStorage, LOCK_KEY, lockCfg); armIdle(); } },
       { label: 'Turn lock off', danger: true, close: false, run: async d => {
@@ -288,6 +322,53 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
       } }
     ] });
   }
+
+  // ---- the first-run offer (T1075): a NEW profile is asked once, plainly, whether it wants encryption. Nothing is turned on by itself and nothing is hidden behind the answer. ----
+  /** The dialog the offer opens: a passphrase, a recovery code, and what it does and does not protect. Turning it on is the same verified turn-on as everywhere else. */
+  function openEncryptSetup() {
+    const root = el('div');
+    const msg = el('p', 'danger sec-msg'); msg.setAttribute('role', 'alert');
+    const auto = autoOptions();
+    const [a, pa] = passField('New passphrase', 'lockNew1'), [b, pb] = passField('Repeat the passphrase', 'lockNew2');
+    const fixedName = el('input', 'sr-only'); fixedName.type = 'text'; fixedName.name = 'username'; fixedName.autocomplete = 'username'; fixedName.value = 'Private Local Chat'; fixedName.tabIndex = -1; fixedName.readOnly = true; fixedName.setAttribute('aria-hidden', 'true');
+    const recovery = recoveryCard();
+    root.append(
+      fixedName,
+      el('p', 'sec-lead', 'Choose a passphrase. You will type it each time the app opens (or use Face ID or Touch ID, once you have turned that on in Settings). Your chats, documents, memory and settings are then stored encrypted on this device.'),
+      note('Anything already saved in this browser is copied into the encrypted store and read back to check it. The unencrypted copy stays until you say it can be removed.'),
+      card(field(a), field(b)), card(rowOf('Lock automatically', null, auto)),
+      sub('Recovery code'), recovery.node,
+      note(ENCRYPT_NOTE, 'enc-note'), msg);
+    openAppDialog({ title: 'Encrypt your chats', content: root, actions: [{ label: 'Cancel' }, { label: 'Turn on encryption', primary: true, close: false, run: async (d, btn) => {
+      if (!pa.value.length) { msg.textContent = 'Type a passphrase.'; return; }
+      if (pa.value !== pb.value) { msg.textContent = 'The two passphrases do not match.'; return; }
+      const chosen = recovery.result(); if (chosen.error) { msg.textContent = chosen.error; return; }
+      await enableVault(d, btn, pa.value, Number(auto.value), msg, chosen.code || null);
+    } }] });
+  }
+
+  function showEncryptionOffer() {
+    const root = el('div', 'lock-splash'); root.id = 'encryptionOffer'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-labelledby', 'offerTitle');
+    const cardEl = el('div', 'lock-splash-card');
+    const title = el('h2', null, 'Keep your chats private on this device?'); title.id = 'offerTitle';
+    const lead = el('p', 'lock-splash-lead', 'Private Local Chat can encrypt your chats, documents, memory and settings on this device with a passphrase you choose. It is your choice: nothing is encrypted unless you turn it on.');
+    const how = el('p', 'lock-disclaimer', 'You choose a passphrase and get a one-time recovery code. The passphrase never leaves this device, so if you forget it and have no recovery code, your data cannot be opened by anyone. It does not protect against someone who controls the website you load, or against a device that is already unlocked.');
+    const setup = el('button', 'primary', 'Set up encryption'); setup.type = 'button'; setup.id = 'offerSetup';
+    const later = el('button', 'link-btn lock-skip', 'Not now'); later.type = 'button'; later.id = 'offerLater';
+    const never = el('button', 'link-btn lock-never', 'No thanks, don’t ask again'); never.type = 'button'; never.id = 'offerNever';
+    cardEl.append(lead, how, setup, later, never); cardEl.prepend(title); root.appendChild(cardEl); document.body.appendChild(root);
+    appEl.inert = true; appEl.setAttribute('aria-hidden', 'true');
+    noteShown(localStorage); // counted as soon as it is shown: closing the page without an answer is a "not now", never a reason to ask at every start
+    const finish = after => {
+      root.remove(); document.documentElement.classList.remove('splashing'); appEl.inert = false; appEl.removeAttribute('aria-hidden');
+      if (after) after(); else focusComposer?.({ preventScroll: true });
+    };
+    setup.addEventListener('click', () => finish(() => openEncryptSetup()));
+    later.addEventListener('click', () => { showToast('Okay. You can turn encryption on any time in Settings > Security. We will ask again in a while.', 6000); finish(); });
+    never.addEventListener('click', () => { noteNever(localStorage); showToast('Okay, we will not ask again. You can turn encryption on any time in Settings > Security.', 6000); finish(); });
+    setup.focus({ preventScroll: true });
+  }
+  const offerIsDue = () => { try { return offerDue({ record: readOffer(localStorage), vaultActive: Boolean(vault?.active), lockConfigured: Boolean(lockCfg), supported: Boolean(vault?.supported) }); } catch { return false; } };
 
   // ---- the "not locked" reminder: when the app opens with no passcode, a short splash says so, with a countdown ring and a big open padlock to add one ----
   const SPLASH_KEY = 'plc.lockSplash.v1', SPLASH_MS = 2500;
@@ -331,9 +412,11 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
     start() {
       if (vault?.active) {
         document.documentElement.classList.remove('locked', 'splashing'); syncLockUi(); armIdle(); // unlocked at start-up by chat/vault/unlock-screen.mjs
+        if (window.__plcRecoveryUnlock) { window.__plcRecoveryUnlock = false; showToast('Opened with your recovery code. Your new passphrase is set; the old one no longer works. Make a new recovery code in Settings > Security.', 15000); }
         const found = recoveryText(vault.recovery); if (found) showToast(found + ' Open Settings > Security for details.', 15000); // what the start-up check found, in words
       }
       else if (lockCfg) { setLockedUi(true); syncLockUi(); }
+      else if (offerIsDue() && vault?.supported) showEncryptionOffer(); // a new profile: asked once instead of the reminder
       else if (reminderOn()) showLockSplash();
       else document.documentElement.classList.remove('splashing');
     }
