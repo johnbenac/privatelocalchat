@@ -13,6 +13,7 @@ import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {devSite} from '../helpers/dev-site.mjs';
+import {declareOfferAnswered} from './answered-offer.mjs';
 const {chromium}=createRequire(import.meta.url)('playwright');
 
 const root=process.cwd(),port=18341,origin=`http://127.0.0.1:${port}`,MARKER='zebra-lantern-'+Date.now().toString(36);
@@ -23,7 +24,7 @@ await mkdir(path.join(root,'work'),{recursive:true});
 const profile=await mkdtemp(path.join(root,'work','offline-profile-'));
 const matrix={origin,build:process.env.PLC_E2E_BRANCH||'main',startedAt:new Date().toISOString(),checks:[],requests:{failedOffline:[],foreign:[]}};
 const check=(name,ok,detail='',must=true)=>{matrix.checks.push({name,ok:Boolean(ok),must,detail:String(detail).slice(0,300)});console.log((ok?'ok   ':must?'FAIL ':'warn ')+name+(detail?'  '+String(detail).slice(0,160):''));};
-const open=async()=>chromium.launchPersistentContext(profile,{headless:true,viewport:{width:1280,height:800},serviceWorkers:'allow'});
+const open=async()=>{const c=await chromium.launchPersistentContext(profile,{headless:true,viewport:{width:1280,height:800},serviceWorkers:'allow'});await declareOfferAnswered(c);return c;}; // this suite does not test the first-run encryption offer
 const waitReply=async(page,before)=>{
  await page.waitForFunction(n=>{const a=[...document.querySelectorAll('.message.assistant')];return a.length>n&&!a[a.length-1].classList.contains('streaming')&&a[a.length-1].innerText.trim().length>0;},before,{timeout:600000});
  return page.locator('.message.assistant').last().innerText();
