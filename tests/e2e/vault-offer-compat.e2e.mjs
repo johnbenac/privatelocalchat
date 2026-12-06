@@ -295,7 +295,7 @@ async function finishAgain(p, plain, point) {
   await p.fill('#lockNew1', PASS); await p.fill('#lockNew2', PASS);
   await p.click('.app-dialog button:has-text("Lock the app")');
   const asked = await settleRemoveDialog(p, true);
-  if (!asked) note(`B ${point.id}: no removal question; dialog says: ${(await p.locator('.app-dialog').allInnerTexts().catch(() => ['(none)'])).join(' / ').replace(/\s+/g, ' ').slice(0, 400)}`);
+  if (!asked) note(`B ${point.id}: no removal question; dialog says: ${(await p.locator('.app-dialog').allInnerTexts().catch(() => ['(none)'])).join(' / ').replace(/\s+/g, ' ').slice(-500)}`);
   assert(asked, 'after the read-back the removal question comes');
   await p.waitForFunction(() => !localStorage.getItem('chatThreads'), null, { timeout: 40000 });
   await p.reload(); await unlock(p, PASS); await afterUnlock(p); await shows(p, MARK1);
