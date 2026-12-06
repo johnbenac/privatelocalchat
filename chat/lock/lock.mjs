@@ -29,7 +29,7 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
   let failures = 0, lockedUntil = 0, idleTimer = null, hiddenAt = 0;
   function setLockedUi(locked) {
     document.documentElement.classList.toggle('locked', locked);
-    const waiting = locked || Boolean(document.getElementById('lockSplash')); // the not-locked reminder keeps the app out of reach too, until it is done
+    const waiting = locked || Boolean(document.getElementById('lockSplash') || document.getElementById('encryptionOffer')); // the not-locked reminder and the encryption offer keep the app out of reach too, until it is done
     appEl.inert = waiting; appEl.setAttribute('aria-hidden', String(waiting));
     lockScreen.hidden = !locked;
     if (locked) { lockPass.value = ''; lockMsg.textContent = ''; lockScreen.style.pointerEvents = ''; playPadlock(lockScreen, 'locking'); window.setTimeout(() => lockPass.focus(), 0); } else { lockNote.hidden = true; lockScreen.classList.remove('locking', 'unlocking', 'denied', 'leaving'); }
