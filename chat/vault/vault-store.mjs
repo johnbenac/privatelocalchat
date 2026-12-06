@@ -877,8 +877,11 @@ export async function createAndMigrate({ passphrase, adapter, realLocal, realSes
     const threads = (() => { try { const l = JSON.parse(plain.local[THREADS] || "[]"); return Array.isArray(l) ? l : []; } catch { return []; } })();
     const newer = Object.keys(plain.local).filter((k) => k !== THREADS && !LEGACY_VAULT_KEYS.includes(k) && !LEGACY_HOLD.includes(k)).sort();
     if (newer.length) await session.setKv(RECOVERED_KEYS, JSON.stringify(newer), options); // these are in the vault now: a stale plaintext copy kept after a later delete is never copied back
-    for (const t of threads) if (t?.id != null) await session.putThread(String(t.id), t, options);
-    await session.setKv(THREAD_ORDER, JSON.stringify(threads.filter((t) => t?.id != null).map((t) => String(t.id))), options);
+    // A resumed vault that already holds typed conversation records (the turn-on had finished and only its marker was lost) takes chat changes only through the typed projection, which the caller
+    // runs again after this (prepareEncryptedChats): the whole-chat rewrite below is refused for it, and the stored chats are not compared with the plain copy here.
+    const typedAlready = Boolean(session.typedHold);
+    if (!typedAlready) for (const t of threads) if (t?.id != null) await session.putThread(String(t.id), t, options);
+    if (!typedAlready) await session.setKv(THREAD_ORDER, JSON.stringify(threads.filter((t) => t?.id != null).map((t) => String(t.id))), options);
     for (const d of documents) if (!d.temporary) await session.putDoc(d.id, d, options);
     await session.flush();
     // read it back with the passphrase, as the next visit will, and compare with what was there
@@ -888,7 +891,7 @@ export async function createAndMigrate({ passphrase, adapter, realLocal, realSes
       if (k === THREADS || held(kind, k)) continue;
       if (check.state.kv.get(ns(kind, k)) !== v) throw new VaultError("verify", "The encrypted copy of " + k + " does not match.");
     }
-    if (!sameJson(threads.filter((t) => t?.id != null).map((t) => [String(t.id), t]), threads.filter((t) => t?.id != null).map((t) => [String(t.id), check.state.threads.get(String(t.id))]))) throw new VaultError("verify", "The encrypted chats do not match.");
+    if (!typedAlready && !sameJson(threads.filter((t) => t?.id != null).map((t) => [String(t.id), t]), threads.filter((t) => t?.id != null).map((t) => [String(t.id), check.state.threads.get(String(t.id))]))) throw new VaultError("verify", "The encrypted chats do not match.");
     for (const d of documents) if (!d.temporary && !sameJson(d, check.state.docs.get(d.id))) throw new VaultError("verify", "A document does not match.");
     check.lock();
     if (!okNow()) throw new VaultError("session-changed", "The vault enable was interrupted; some setup data may already be saved; the original unencrypted data was kept.");
