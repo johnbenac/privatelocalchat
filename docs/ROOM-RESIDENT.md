@@ -55,3 +55,26 @@ Nothing is ever posted in her place, and humans keep talking in every case.
   only; a real provider and the host-held resident behind a spatial body are T2087. Hosted and published-adapter evidence is separate and not claimed.
 * The managed room's two new controls (the ending sentence and Check reply) have unit coverage of the relay and no browser test yet (no managed-room browser harness exists).
 * `scripts/room-resident-real-provider-check.mjs` (opt in with `PLC_REAL_RESIDENT`): the adapter and the direct room against a Sonalon scratch host with a REAL provider (T2088). Her words are not scripted, so it checks shape, once-ness and attribution, not wording.
+
+## Publishing a room conversation as an attributed report (T462)
+
+PLC already had the producer for a selected report (`exportSelectedReport`, `chat/encounters/selected-report.mjs`, the T820/T1829 file) but nothing that took a
+ROOM conversation: the direct room keeps every line as an encounter record in its own database (`scripts/private-room/storage.mjs`, table `events`, mode 0600,
+outside the page) and the managed relay builds the same records with the resident's `individualId`. `scripts/room-report-export.mjs` closes that gap. It reads
+one file and writes one file; no network, no token.
+
+```sh
+node scripts/room-report-export.mjs <transcript.json> --audience <residentParticipantId> --out <report.json>
+node scripts/room-report-export.mjs --room-db <room.sqlite> --individual <residentParticipantId>=<individualId> --audience <residentParticipantId> --out <report.json>
+```
+
+* Transcript `plc-room-transcript/1`: `{ format, room, system?, participants: [{ id, label, kind: human|agent, individualId? }], messages: [{ id, speaker, at, text, audience: "room"|[ids] }] }`.
+  With `--room-db` the transcript is made from the room's own records (read only). The direct room does not store the resident's `individualId`; give it with `--individual`.
+* The report is `cosmoshot/selected-report/1` (the T820 wire shape, read by Sonalon's T821 `readSelectedReport` and `report-exchange.mjs`): `source = { system: plc:direct-room, encounter: enc:<room>, revision }`,
+  `audience = [the resident's participant id]` (must be an agent with an `individualId`), every event with its speaker, its own message id as the occurrence id, a digest of its exact text, and a
+  clock position in transcript order (the format has no wall-clock field; `at` stays in the transcript). The resident's own lines are `expression: external`, humans' `person`, a model agent's `model`.
+* Omission is explicit: a line the resident could not see (a narrower audience list) is left out, counted as `outside-audience` in the file and listed with its id on stdout. A public line of
+  the direct room is one seen by every admitted member, and its AI agents read the whole room, so it is `room`.
+* A line with no known speaker, no label, no text, a repeated id or an unknown audience member is refused (`unattributed`, with the line number); nothing is guessed.
+* The result is sealed for transfer exactly like any selected report (the T821 file exchange or the experience mailbox); sealing needs the pair grant and key, which are not held here.
+* Tests: `tests/room-report-export.test.mjs`. Sonalon-reader check and evidence: `/cosmoshot/store/privatelocalchat/qualification/t462-room-report/RESULT.md`.

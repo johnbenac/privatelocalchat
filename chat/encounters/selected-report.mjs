@@ -77,7 +77,8 @@ function reportEvent(event, audience, count) {
 }
 
 /** Read one saved encounter from a trusted ledger snapshot. Selection never mutates the ledger. */
-export async function exportSelectedReport(ledger, { encounterId, recipientIds, eventIds } = {}) {
+export async function exportSelectedReport(ledger, { encounterId, recipientIds, eventIds, system } = {}) {
+  if (system !== undefined && typeof system !== 'string') return refuse('system');
   const encounter = Object.hasOwn(ledger?.encounters ?? {}, encounterId) ? ledger.encounters[encounterId] : null;
   if (!encounter || encounter.id !== encounterId || typeof encounter.thread !== 'string') return refuse('unknown-encounter');
   if (ledger.intent) return refuse('encounter-pending');
@@ -102,7 +103,7 @@ export async function exportSelectedReport(ledger, { encounterId, recipientIds, 
   const omissions = [...counts].map(([reason, count]) => ({ reason, count }));
   // A report starts its own revision sequence. Bind its source revision to the
   // actual disclosed snapshot, without hashing undisclosed event data.
-  const source = { system: 'plc:local', encounter: encounterId,
+  const source = { system: system ?? 'plc:local', encounter: encounterId,
     revision: 'selection:' + tupleDigest(encounterId, audience, participants, events, omissions) };
   const id = 'report:' + tupleDigest(source.system, source.encounter, source.revision);
   try {
