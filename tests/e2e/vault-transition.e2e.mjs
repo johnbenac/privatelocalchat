@@ -113,7 +113,7 @@ async function oldEnables(oldDir, profile, rawJson, label) {
   const stop = await serve(oldDir); const { context, page } = await open(profile);
   await page.goto(ORIGIN + '/'); await ready(page);
   const info = await buildInfo(page); evidence.cases[label].oldBuild = info;
-  await openSecurity(page); await page.check('#lockEncrypt'); await page.check('#recoveryNone'); await page.fill('#lockNew1', PASS); await page.fill('#lockNew2', PASS); await page.click('.app-dialog button:has-text("Lock the app")');
+  await openSecurity(page); await page.check('#lockEncrypt'); await page.fill('#lockNew1', PASS); await page.fill('#lockNew2', PASS); await page.click('.app-dialog button:has-text("Lock the app")');
   await page.waitForSelector('.app-dialog:has-text("Remove the unencrypted copy")', { timeout: 60000 }); await page.click('.app-dialog button:has-text("Remove it")');
   await page.waitForFunction(() => !localStorage.getItem('chatThreads'), null, { timeout: 30000 });
   assert(await raw(page) === rawJson, label + ': OLD release leaves the unknown character store byte-for-byte');
