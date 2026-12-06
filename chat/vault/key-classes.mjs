@@ -48,6 +48,7 @@ export const KEY_CLASSES = Object.freeze({
   "plc.theme.v1": { store: "local", class: "plain", format: 1 },
   "plc.formats.v1": { store: "local", class: "plain", format: 1 },
   "plc.vaultCompaction.v1": { store: "local", class: "plain", format: 1 },
+  // LEGACY (T1075, withdrawn 2026-12-06): written only by dev and test builds that offered encryption to new profiles; nothing reads or writes it now. Kept classified so a profile that holds it is never read as an unknown key.
   "plc.encryptionOffer.v1": { store: "local", class: "plain", format: 1 },
 });
 

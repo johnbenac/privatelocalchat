@@ -176,7 +176,7 @@ try{
     const pass = 'scratch-source-vault';
     await page.evaluate(() => window.plcShell.openSettings('security'));
     await page.click('.set-row:has-text("App lock") button');
-    await page.check('#lockEncrypt'); await page.check('#recoveryNone');
+    await page.check('#lockEncrypt');
     await page.fill('#lockNew1', pass);
     await page.fill('#lockNew2', pass);
     await page.click('.app-dialog button:has-text("Lock the app")');

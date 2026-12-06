@@ -32,9 +32,9 @@ The vault reader refuses rather than guesses. Opening with a known key checks th
 
 The header may carry the **semantic format `plc-vault/2`** once typed encounters are admitted (`docs/OWNED-CONVERSATION-STORE.md`). The encryption (AAD and wrap) domain stays `plc-vault/1` and the IndexedDB schema stays 1. A build that only knows `plc-vault/1` refuses a `plc-vault/2` header on both unlock paths. The encounter writer uses the typed commit for typed records, key generations and the internal index. Genuine semantic-2 snapshots from that writer exist: `011-v0.90.0-8662a36` and `012-v0.90.0-d822a68` (private builds, the vault locked, unlocked and reloaded; the vault header carries `plc-vault/2` and the chats have their own `c:` keys).
 
-### The recovery wrap and the offer record (T1075, no format number raised)
+### Legacy recovery wrap and offer record (T1075, withdrawn 2026-12-06, no format number raised)
 
-The vault header may carry a wrap of `type: "recovery"` (the vault key sealed under a key made from a recovery code, `chat/vault/recovery.mjs`) beside the passphrase wrap. It is additive: `VAULT_FORMAT` and the encryption domain stay `plc-vault/1`, a build that does not know the type only looks at `passphrase` (and `passkey`) wraps, still unlocks with the passphrase, and keeps the wrap when it changes the passphrase (`tests/vault-recovery.test.mjs`). The plain key `plc.encryptionOffer.v1` (class plain, format 1) records whether a profile was new at its first start and how the offer went; an older build ignores it. Because neither changes a format an older build reads, no two-release staging or new snapshot is needed; `tests/e2e/data-upgrade.e2e.mjs` still loads every earlier snapshot.
+Dev and test builds briefly offered encryption to new profiles with a recovery code. That offer is withdrawn (encryption stays opt-in). Such a profile may hold a header wrap of `type: "recovery"` and the plain key `plc.encryptionOffer.v1`. Current builds still open it with its passphrase: they only look at `passphrase` and `passkey` wraps, never drop the unknown wrap when the header is rewritten (`tests/vault-recovery-legacy.test.mjs`), and keep the key classified as plain. No production profile has either.
 
 ## Data from every release: the snapshot suite
 

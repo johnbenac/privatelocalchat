@@ -6,7 +6,6 @@ import { createVault } from '../chat/vault/vault.mjs';
 import { createMemoryAdapter } from '../chat/vault/vault-db.mjs';
 import { createAppStorage, memoryStorage, VAULT_MARKER, unfinishedTurnOn, bootVault, resetBootForTests } from '../chat/vault/vault-store.mjs';
 import { createVaultControl } from '../chat/vault/vault-control.mjs';
-import { readOffer } from '../chat/vault/first-run-offer.mjs';
 import { createFakeIndexedDB } from './helpers/fake-indexeddb.mjs';
 import { createLockTable } from './helpers/web-locks-fake.mjs';
 
@@ -34,7 +33,6 @@ test('the derivation: a stored header without a marker that says it was made is 
 test('header stored, setup note and marker lost: another passphrase is refused and changes nothing, the same one finishes it', async () => {
   const r = rig();
   await createVault({ adapter: r.adapter }).create('pw', { iterations: FAST }).then((s) => s.lock()); // the durable part of a cut-off turn-on
-  assert.equal(readOffer(r.realLocal), null);
   assert.equal(r.realLocal.getItem(VAULT_MARKER), null);
   const before = r.realLocal.getItem('chatThreads');
   await assert.rejects(r.control.enable('other pass'), (e) => e.code === 'interrupted' && /same passphrase/.test(e.message));

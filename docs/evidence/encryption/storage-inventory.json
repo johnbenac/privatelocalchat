@@ -467,8 +467,8 @@
       "key": "plc.encryptionOffer.v1",
       "store": "localStorage",
       "class": "plain",
-      "owner": "chat/vault/first-run-offer.mjs",
-      "note": "whether this profile was new at its first start, and how the offer of encryption went (shown, not now, no thanks, a turn-on in progress); holds no content",
+      "owner": "chat/vault/key-classes.mjs",
+      "note": "legacy: written only by dev and test builds that offered encryption to new profiles (withdrawn 2026-12-06); nothing reads or writes it now; holds no content",
       "format": 1,
       "since": "unreleased"
     }

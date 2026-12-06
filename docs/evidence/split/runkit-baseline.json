@@ -8,7 +8,7 @@
   "SOURCE_DATE_EPOCH": "0",
   "SITE_DIR": ""
  },
- "fileCount": 388,
+ "fileCount": 385,
  "files": {
   "404.html": {
    "bytes": 101,
@@ -107,8 +107,8 @@
    "sha256": "d833557b2369eade9a0bba9a42a81e2fa27889815584e0e65c85c51797dacb73"
   },
   "index.html": {
-   "bytes": 107777,
-   "sha256": "80eaae8cf238451bfa2713b7b79efd52601f430bf4c1bcea688ae2b3369b4f96"
+   "bytes": 108284,
+   "sha256": "d7a09b71d20bb66a811d81971f649b773be6cae9d0d5354a58b207a264e3e1fe"
   },
   "manifest.webmanifest": {
    "bytes": 635,
@@ -207,8 +207,8 @@
    "sha256": "cf73a9d5c460c689ed431f38060062b7b81eed967b7735e58310ce32bbc64f04"
   },
   "releases/0000000000000000000000000000000000000000/chat/chat.css": {
-   "bytes": 21717,
-   "sha256": "5c68c6ebdcae8856e18b735ce354566dac67ec07a7d0410fbdcabe504baf685d"
+   "bytes": 22102,
+   "sha256": "8def0328225c7fe97e44990f13dc932884690075bcb5d6f7ec2d35b0ebc7fc8a"
   },
   "releases/0000000000000000000000000000000000000000/chat/connection/connection-glue.mjs": {
    "bytes": 11198,
@@ -463,8 +463,8 @@
    "sha256": "77b4ebfc3b6e7b68228b4a4385657969640df0fd4fbb27a8e4ed9e79c1f257fe"
   },
   "releases/0000000000000000000000000000000000000000/chat/encounters/selected-report.mjs": {
-   "bytes": 6343,
-   "sha256": "cc22eaf2c0d1af7ccbe91d4327585657c25a52f5cdd43f92f284421fc7c27b55"
+   "bytes": 6444,
+   "sha256": "bf723aa87f33ea5532379f8bf5fb5f1e53c92c617b9a68018125794ee984ac6e"
   },
   "releases/0000000000000000000000000000000000000000/chat/encounters/thread-commit.mjs": {
    "bytes": 42519,
@@ -506,13 +506,9 @@
    "bytes": 17910,
    "sha256": "ba9133973cad14153810fb15a0e401f467a3e4fb7142758e4361aa4284329ddb"
   },
-  "releases/0000000000000000000000000000000000000000/chat/lock/encryption-setup.mjs": {
-   "bytes": 4536,
-   "sha256": "02f457ea684ebcba77240ec30ac1686f5d6e7fed950a9f1c5764ea728d04637c"
-  },
   "releases/0000000000000000000000000000000000000000/chat/lock/lock.mjs": {
-   "bytes": 39568,
-   "sha256": "917ef5efde036a9ed4a43dcfccab9d6e1e3ff7bce3a10af3700cd55fedd55e38"
+   "bytes": 31435,
+   "sha256": "739244498e8b214f53678f7965938b1269e4faca43c11fecc7a71b9d3fddbd94"
   },
   "releases/0000000000000000000000000000000000000000/chat/lock/padlock.mjs": {
    "bytes": 5187,
@@ -727,8 +723,8 @@
    "sha256": "54174b1b0e1848cb5c6c3316ea269b33f76dbe9a9ff529a019a4396da6905094"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell/shell.mjs": {
-   "bytes": 54454,
-   "sha256": "564e40f5cea3687d013aca5301284e99be6c94e9b559c82188affe658722f6c0"
+   "bytes": 54546,
+   "sha256": "c655f888a4a98029a12ac18d86c664af0ec7b501196060419638b443ff1729e5"
   },
   "releases/0000000000000000000000000000000000000000/chat/site/site-links.mjs": {
    "bytes": 5846,
@@ -739,8 +735,8 @@
    "sha256": "ea8f8793e06b1612ec1931161328550e3f20c35a31ac849d9b8c074dd8569f2d"
   },
   "releases/0000000000000000000000000000000000000000/chat/storage/storage-ui.mjs": {
-   "bytes": 8515,
-   "sha256": "a0873a1e660e05db4d67644f36000099edfba8982f60a233d9d905539deeb7a3"
+   "bytes": 8618,
+   "sha256": "12db40e06449f343ba64f3821a21354c92f9b51d6c338f1ccf177794d49fbb3a"
   },
   "releases/0000000000000000000000000000000000000000/chat/stream.mjs": {
    "bytes": 3274,
@@ -822,49 +818,41 @@
    "bytes": 5391,
    "sha256": "f4cfae634a77c605276b3724380f6f101ddf55151366697df9f45639eb8a4315"
   },
-  "releases/0000000000000000000000000000000000000000/chat/vault/first-run-offer.mjs": {
-   "bytes": 5677,
-   "sha256": "fb3b0d21b5d08d1536b6bf2c3e88314f7323b0c3270883639487527bb0f9cb08"
-  },
   "releases/0000000000000000000000000000000000000000/chat/vault/format-guard-ui.mjs": {
    "bytes": 1659,
    "sha256": "4ba0559cc4984a22f81bb7b0f1195c6082ce7b6862fbda47146785c699c6b276"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/key-classes.mjs": {
-   "bytes": 4154,
-   "sha256": "1acb0161f2cd0e23005a1d10940fc39b808899fec021deb52242e0174ce9d79e"
+   "bytes": 4382,
+   "sha256": "0d04e6d1420849bcbbcc2c068dcf1b23c9bf6abc0c33ba8d507bda0dc1edeff0"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/passkey.mjs": {
-   "bytes": 5725,
-   "sha256": "8e74ee3cdc14bd93b0cf5a4dc8540acdb25637375890bb9bce35986626b12470"
-  },
-  "releases/0000000000000000000000000000000000000000/chat/vault/recovery.mjs": {
-   "bytes": 2229,
-   "sha256": "cfb89f8acb34e5333555887aa5384478b7a4a29ff545bae5c947ab019079ea4b"
+   "bytes": 6759,
+   "sha256": "8ce53a07371215f023d73243d69e4d35a2df4213f55e3056eabb4f402a6ff20a"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/single-key-write-scope.mjs": {
    "bytes": 8950,
    "sha256": "7402080e2e6216c84be87a7984098f3d40cd13b0e5d2f5e2c36f457202571173"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/unlock-screen.mjs": {
-   "bytes": 11386,
-   "sha256": "e6257ee4c170b484a11dfd897dae322740163136dfc359831a888438037a7d2e"
+   "bytes": 6937,
+   "sha256": "8842ae9c9d140f338aa60ff85cde6066e5ed7fa9a019bfa0afa5a521cd3f22bf"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/vault-control.mjs": {
-   "bytes": 26063,
-   "sha256": "71a76a2700686988ea504e4701a97f7712bc39c7bb4ef87446ba3e52a60cf992"
+   "bytes": 24066,
+   "sha256": "27087fd183d28e83585ec62ec8aa5287248d69cf9d5ec07745bdc008ded01c89"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/vault-db.mjs": {
    "bytes": 13104,
    "sha256": "5a3aae463976c383cc2767c3a8d63ad390373db61b7deb15ce70fb99ae3ca121"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/vault-store.mjs": {
-   "bytes": 92243,
-   "sha256": "fb946ac20fb17dd1666b453518b43255e36d0433cf397f99c4bafd612f8d1c5b"
+   "bytes": 93817,
+   "sha256": "eddf3793c47814bf0bdcf370483a946358531f1e1a7cfa2588e7acfe3aa11054"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/vault.mjs": {
-   "bytes": 71709,
-   "sha256": "0365a3f8f8aa0a9b176c05b833e506ae51a5c0b1597a7bd9b09729466b8ac267"
+   "bytes": 68968,
+   "sha256": "aa1ba950d5e46ec1c01a32c7d8f175ca1cba140f432d41b629d8948007b6d748"
   },
   "releases/0000000000000000000000000000000000000000/chat/vendor/embedding/VERSIONS.json": {
    "bytes": 742,
@@ -1039,8 +1027,8 @@
    "sha256": "975b032effe48e63cb60dbeae3b78f8a6391f2b4f8bc6dbc237a322b0a4333b7"
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
-   "bytes": 56069,
-   "sha256": "3ba5d190bc5d000f5caf524cd1330f26d99b7de8bd87030b9cd598cbf563223a"
+   "bytes": 55619,
+   "sha256": "2081f740b43bac4fc1b02cf4fa0aebcb0e477e4b4f3e7ae1c83c1cd7f50e32cd"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4920,
@@ -1555,8 +1543,8 @@
    "sha256": "802e46c9e6bf5a295ed08ff9debdd12d3d5c3b6f16d898ffac0ed6a7b40b06f4"
   },
   "sw.js": {
-   "bytes": 36918,
-   "sha256": "af436a948131adf724b7a6f8c8c9896fde78c0b27be12148b35c14ab401f87f9"
+   "bytes": 36673,
+   "sha256": "9dd78c60a95b3dd0349cc43cad7bc660a02a51bd81f6652ac0b7f449b5ee18e3"
   },
   "version.json": {
    "bytes": 170,

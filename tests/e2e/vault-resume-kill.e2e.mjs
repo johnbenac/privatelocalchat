@@ -1,13 +1,10 @@
-// T1075 compatibility proofs for the first-run encryption offer and the recovery wrap (docs/DATA-COMPATIBILITY.md, docs/ENCRYPTION-AT-REST-PLAN.md step 6.2).
-//   node scripts/e2e.mjs vault-offer-compat
-// A (default): ONE browser profile and ONE origin. The CURRENT build makes a vault with a recovery wrap (the offer accepted with a recovery code); an OLDER release (default: the previous
-//   production release a3ff942 and the transition suite's 0b0ef275; PLC_COMPAT_OLD="rev,rev" picks others) opens the same profile: it must unlock with the passphrase, read the chats, write, change the
-//   passphrase, and leave the recovery wrap as it found it; then the CURRENT build must open the same profile again, with the old build's new passphrase and with the recovery code.
-// B (opt-in, PLC_COMPAT_KILL=1): a REAL process kill (SIGKILL of the browser this test started, found by its parent pid and profile folder, never by name) while a turn-on is stalled
+// T1075 crash-safety proofs: a turn-on killed for real (SIGKILL) is finished by the same passphrase (docs/ENCRYPTION-AT-REST-PLAN.md, `unfinishedTurnOn` in chat/vault/vault-store.mjs).
+//   PLC_COMPAT_KILL=1 PLC_COMPAT_SKIP_A=1 node scripts/e2e.mjs vault-resume-kill
+// A REAL process kill (SIGKILL of the browser this test started, found by its parent pid and profile folder, never by name) while a turn-on is stalled
 //   (a) after the vault header is written, (b) with two records written, (c) before the read-back, (d) after the read-back with the unencrypted copy still there. The persistent profile is then
 //   opened again: nothing is lost, the unencrypted copy is untouched until the read-back passed, and the same passphrase finishes (a) to (c). Each point is killed at once ("-now") and after 75 s
-//   ("-late"): the browser writes local storage to disk late (on this box more than 12 s, measured: a write 12 s old was lost, one 20 s old was kept), so a kill at once loses the setup record and the vault marker, which live there
-//   (FINDINGS: the vault header in IndexedDB is durable, the record that lets the same passphrase finish is not). PLC_COMPAT_POINTS=k1-header,... and PLC_COMPAT_DWELLS=0,75000 narrow the run.
+//   ("-late"): the browser writes local storage to disk late (on this box more than 12 s, measured), so a kill at once loses the setup note and the vault marker, which live there
+//   (the vault header in IndexedDB is durable). PLC_COMPAT_POINTS=k1-header,... and PLC_COMPAT_DWELLS=0,75000 narrow the run.
 // Old and new builds are `git archive` builds of real commits (tests/e2e/vault-transition-support.mjs); only throwaway passphrases are used; profiles are made in PLC_E2E_PROFILE_ROOT.
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -23,7 +20,6 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PORT = 18531 + Number(process.env.E2E_PORT_OFFSET || 0), ORIGIN = `http://127.0.0.1:${PORT}`;
-const OLD_REVS = (process.env.PLC_COMPAT_OLD || 'a3ff942,0b0ef27530a25e9d218ecae5460066162b07a6da').split(',').map((s) => s.trim()).filter(Boolean);
 const NEW_REV = process.env.PLC_COMPAT_NEW || 'HEAD';
 const KILL = process.env.PLC_COMPAT_KILL === '1';
 const PASS = 'correct horse', PASS2 = 'battery staple', PASS3 = 'purple tractor';
@@ -76,7 +72,6 @@ const dump = (p) => p.evaluate(async () => {
   }
   return out;
 });
-const offerRecord = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('plc.encryptionOffer.v1') || 'null'));
 const wrapsOf = (d) => d.idb['plc-vault']?.header?.[0]?.wraps || [];
 const settleRemoveDialog = async (p, remove) => {
   const asked = await p.waitForSelector('.app-dialog:has-text("Remove the unencrypted copy")', { timeout: 30000 }).then(() => true, () => false);
@@ -84,117 +79,6 @@ const settleRemoveDialog = async (p, remove) => {
   return asked;
 };
 const closeAll = async (context) => { await Promise.race([context.close().catch(() => {}), sleep(15000)]); };
-
-// ------------------------------------------------------------------------------------------------------------ A
-async function caseA(oldBuild, newBuild, { recovery = true } = {}) {
-  const tag = oldBuild.sha.slice(0, 8) + (recovery ? '' : '-norecovery');
-  const oldReadsTyped = /SEMANTIC_FORMAT/.test(fs.readFileSync(path.join(oldBuild.dir, 'chat/vault/vault.mjs'), 'utf8')); // an older build that predates the typed header (plc-vault/2) refuses any vault the current build makes
-  const profile = newProfileDir('compat-' + tag);
-  note(`A ${tag}: profile ${profile}`);
-  // 1. the current build makes the vault, with a recovery wrap
-  await serve(newBuild.dir);
-  let { context, page: p } = await open(profile, { fresh: true, label: 'new-1' });
-  await p.goto(ORIGIN + '/');
-  await p.waitForSelector('#encryptionOffer', { timeout: 20000 });
-  await p.click('#offerSetup');
-  await p.waitForSelector('.app-dialog:has-text("Encrypt your chats")');
-  const code = (await p.locator('#recoveryCodeBox').innerText()).trim();
-  assert(/^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/.test(code), 'a recovery code is shown');
-  await p.fill('#lockNew1', PASS); await p.fill('#lockNew2', PASS);
-  if (recovery) await p.fill('#recoveryConfirm', code); else await p.check('#recoveryNone');
-  await p.click('.app-dialog button:has-text("Turn on encryption")');
-  await settleRemoveDialog(p, true);
-  await p.waitForFunction(() => /encrypted with your passphrase/.test(document.body.innerText), null, { timeout: 40000 });
-  await ready(p);
-  await send(p, 'remember ' + MARK1);
-  let d = await dump(p);
-  const recWrap1 = wrapsOf(d).filter((w) => w.type === 'recovery');
-  assert(recWrap1.length === (recovery ? 1 : 0), 'the current build wrote the recovery wrap it was asked for: ' + wrapsOf(d).map((w) => w.type));
-  note(`A ${tag}: header.format written by the current build: ${d.idb['plc-vault'].header[0].format}; wrap types ${wrapsOf(d).map((w) => w.type)}`);
-  assert(!text(d).includes(MARK1), 'chat encrypted at rest');
-  const header1 = text(d.idb['plc-vault'].header[0]);
-  await closeAll(context);
-  ok(`A ${tag}: current build made a vault with a recovery wrap (types ${wrapsOf(d).map((w) => w.type)})`);
-
-  // 2. the older release opens the same profile
-  await serve(oldBuild.dir);
-  ({ context, page: p } = await open(profile, { label: 'old-' + tag }));
-  await p.goto(ORIGIN + '/');
-  await p.waitForSelector('#lockScreen', { state: 'visible', timeout: 40000 });
-  assert(await p.locator('#unlockRecoveryLink').count() === 0, 'the old build knows no recovery code');
-  await unlock(p, 'not the passphrase'); await p.waitForTimeout(2500); // the old build says "made by a newer version" once it reads the header, i.e. after a try
-  const refused = /made by a newer version/.test(await p.locator('#lockScreen').innerText());
-  const headerNow = await dump(p);
-  note(`A ${tag}: old build ${oldBuild.sha.slice(0, 8)} lock screen: ${(await p.locator('#lockScreen').innerText()).replace(/\s+/g, ' ')}`);
-  assert(refused === !oldReadsTyped, 'the old build refuses the vault exactly when it predates the typed header (plc-vault/2): refused=' + refused + ' predatesTyped=' + !oldReadsTyped);
-  if (refused) {
-    await unlock(p, PASS); await p.waitForTimeout(2500);
-    assert(await p.locator('#lockScreen').isVisible(), 'the refusing old build stays locked even with the right passphrase');
-    const after = await dump(p);
-    assert(text(after.idb['plc-vault']) === text(headerNow.idb['plc-vault']) && after.local['plc.vault.v1'] === headerNow.local['plc.vault.v1'], 'the refusing old build wrote nothing to the vault');
-    ok(`A ${tag}: the old build refuses the vault as "made by a newer version" and changes nothing (cause: header format ${d.idb['plc-vault'].header[0].format}, same with or without a recovery wrap: ${!recovery ? 'no wrap here' : 'see the -norecovery control'})`);
-    await closeAll(context);
-    await serve(newBuild.dir);
-    ({ context, page: p } = await open(profile, { label: 'new-2-' + tag }));
-    await p.goto(ORIGIN + '/');
-    if (recovery) { await p.waitForSelector('#lockScreen', { state: 'visible', timeout: 40000 }); await p.click('#unlockRecoveryLink'); await p.fill('#unlockRecoveryCode', code); await p.fill('#unlockRecoveryNew1', PASS3); await p.fill('#unlockRecoveryNew2', PASS3); await p.click('#unlockRecoveryGo'); }
-    else await unlock(p, PASS);
-    await afterUnlock(p); await shows(p, MARK1);
-    ok(`A ${tag}: after the old build's refusal the current build still opens the profile (${recovery ? 'recovery code' : 'passphrase'}) with everything`);
-    await closeAll(context);
-    return;
-  }
-  await p.waitForFunction(() => /not right/.test(document.querySelector('#lockScreen [role=alert]')?.textContent || ''), null, { timeout: 15000 }).catch(async (e) => { note(`A ${tag}: lock screen after a wrong passphrase: ` + (await p.locator('#lockScreen').innerText()).replace(/\s+/g, ' ')); throw e; });
-  await p.waitForTimeout(3500);
-  await unlock(p, PASS); await afterUnlock(p); await shows(p, MARK1);
-  ok(`A ${tag}: the old build unlocks with the passphrase (a wrong one is refused) and reads the chat written by the new build`);
-  await send(p, 'old build says ' + MARK2);
-  d = await dump(p);
-  assert(!text(d).includes(MARK2) && d.local['plc.vault.v1'], 'the old build writes encrypted');
-  let rec = wrapsOf(d).filter((w) => w.type === 'recovery');
-  assert(rec.length === 1 && text(rec[0]) === text(recWrap1[0]), 'after an ordinary write the recovery wrap is byte for byte as it was');
-  ok(`A ${tag}: the old build wrote a message; the recovery wrap is untouched`);
-  // the old build rewrites the header when the passphrase is changed
-  let changed = true;
-  try {
-    await openSettings(p, 'security'); await p.click('.set-row:has-text("App lock") button');
-    await p.fill('#lockCurrent', PASS); await p.fill('#lockNewPass', PASS2);
-    await p.click('.app-dialog button:has-text("Change passphrase")');
-    await p.waitForFunction(() => /changed|Passphrase changed/i.test(document.body.innerText), null, { timeout: 40000 });
-  } catch (e) { changed = false; note(`A ${tag}: change passphrase in the old build did not complete: ${e.message.split('\n')[0]}`); }
-  await p.waitForTimeout(1500);
-  d = await dump(p);
-  const types = wrapsOf(d).map((w) => w.type);
-  rec = wrapsOf(d).filter((w) => w.type === 'recovery');
-  note(`A ${tag}: header wrap types after the old build changed the passphrase: ${types} (change completed: ${changed})`);
-  assert(changed, 'the old build changed the passphrase');
-  assert(rec.length === 1 && text(rec[0]) === text(recWrap1[0]), 'after the old build rewrote the header (passphrase change) the recovery wrap is still there, byte for byte');
-  ok(`A ${tag}: the old build changed the passphrase and kept the recovery wrap (${types})`);
-  await closeAll(context);
-
-  // 3. the current build again: the old build's new passphrase, then the recovery code
-  await serve(newBuild.dir);
-  ({ context, page: p } = await open(profile, { label: 'new-2-' + tag }));
-  await p.goto(ORIGIN + '/');
-  await p.waitForSelector('#lockScreen', { state: 'visible', timeout: 40000 });
-  await p.click('#unlockRecoveryLink');
-  await p.fill('#unlockRecoveryCode', code); await p.fill('#unlockRecoveryNew1', PASS3); await p.fill('#unlockRecoveryNew2', PASS3);
-  await p.click('#unlockRecoveryGo');
-  await afterUnlock(p); await shows(p, MARK1); await shows(p, MARK2);
-  ok(`A ${tag}: the current build opens the profile with the recovery code and shows the old build's message too; new passphrase set`);
-  await p.reload(); await unlock(p, PASS3); await afterUnlock(p); await shows(p, MARK2);
-  d = await dump(p);
-  assert(wrapsOf(d).some((w) => w.type === 'recovery'), 'the recovery wrap is still there');
-  ok(`A ${tag}: the recovery-set passphrase opens it; the recovery wrap remains`);
-  // and the old build once more on the profile the new build touched last
-  await closeAll(context);
-  await serve(oldBuild.dir);
-  ({ context, page: p } = await open(profile, { label: 'old-again-' + tag }));
-  await p.goto(ORIGIN + '/');
-  await unlock(p, PASS3); await afterUnlock(p); await shows(p, MARK2);
-  ok(`A ${tag}: the old build opens it again with the passphrase the new build set by recovery`);
-  await closeAll(context);
-}
 
 // ------------------------------------------------------------------------------------------------------------ B
 function descendants(pid) {
@@ -235,12 +119,12 @@ async function caseB(newBuild, point) {
   assert(plain && plain.includes(MARK1), 'a plain chat exists');
   if (point.kind) await p.evaluate(`(${stallScript.toString()})(${JSON.stringify({ kind: point.kind, pass: point.pass })})`);
   await openSettings(p, 'security'); await p.click('.set-row:has-text("App lock") button');
-  await p.check('#lockEncrypt'); await p.fill('#lockNew1', PASS); await p.fill('#lockNew2', PASS); await p.check('#recoveryNone');
+  await p.check('#lockEncrypt'); await p.fill('#lockNew1', PASS); await p.fill('#lockNew2', PASS);
   await p.click('.app-dialog button:has-text("Lock the app")');
   if (point.kind) await p.waitForFunction(() => window.__stalled === true, null, { timeout: 40000 });
   else assert(await settleRemoveDialog(p, false), 'the removal question is on the screen');
   d = await dump(p);
-  const stateAtKill = { header: Boolean(d.idb['plc-vault']?.header?.length), records: d.idb['plc-vault']?.log?.length || 0, marker: Boolean(d.local['plc.vault.v1']), plainThreadsPresent: d.local.chatThreads === plain, setup: Boolean((await offerRecord(p))?.setup) };
+  const stateAtKill = { header: Boolean(d.idb['plc-vault']?.header?.length), records: d.idb['plc-vault']?.log?.length || 0, marker: Boolean(d.local['plc.vault.v1']), plainThreadsPresent: d.local.chatThreads === plain };
   note(`B ${point.id}: state at the moment of the kill ${text(stateAtKill)}`);
   assert(stateAtKill.plainThreadsPresent, 'the unencrypted copy is untouched at the kill');
   await p.evaluate(() => localStorage.setItem('compat.canary.stall', 's'));
@@ -280,7 +164,7 @@ async function caseB(newBuild, point) {
     d = await dump(p);
     assert(d.local.chatThreads === plain && !d.local['plc.vault.v1'], 'the unencrypted copy is exactly as it was and no marker says the vault is on');
     note(`B ${point.id}: after the kill, canary written 7 s before the turn-on: ${await p.evaluate(() => localStorage.getItem('compat.canary.before'))}; canary written at the stall: ${await p.evaluate(() => localStorage.getItem('compat.canary.stall'))}`);
-    note(`B ${point.id}: setup record after the kill: ${text((await offerRecord(p))?.setup || null)}, vault header ${Boolean(d.idb['plc-vault']?.header?.length)}`);
+    note(`B ${point.id}: vault header after the kill ${Boolean(d.idb['plc-vault']?.header?.length)}`);
     await finishAgain(p, plain, point);
   }
   await closeAll(context);
@@ -290,7 +174,7 @@ async function caseB(newBuild, point) {
 async function finishAgain(p, plain, point) {
   let d;
   await openSettings(p, 'security'); await p.click('.set-row:has-text("App lock") button');
-  await p.check('#lockEncrypt'); await p.fill('#lockNew1', 'another passphrase'); await p.fill('#lockNew2', 'another passphrase'); await p.check('#recoveryNone');
+  await p.check('#lockEncrypt'); await p.fill('#lockNew1', 'another passphrase'); await p.fill('#lockNew2', 'another passphrase');
   await p.click('.app-dialog button:has-text("Lock the app")');
   await p.waitForFunction(() => /Type the same passphrase you chose then/.test(document.querySelector('.app-dialog [role=alert]')?.textContent || ''), null, { timeout: 40000 });
   d = await dump(p); assert(d.local.chatThreads === plain && !d.local['plc.vault.v1'], 'another passphrase finishes nothing and changes nothing');
@@ -305,16 +189,8 @@ async function finishAgain(p, plain, point) {
 }
 
 try {
-  const root = process.env.PLC_COMPAT_SKIP_A === '1' ? null : true;
   const newBuild = buildArchive({ repo: ROOT, rev: NEW_REV, workDir: owned.dir, name: 'new', nodeModules: path.join(ROOT, 'node_modules') });
   note(`NEW ${newBuild.sha}`);
-  if (root) for (const rev of OLD_REVS) {
-    const old = buildArchive({ repo: ROOT, rev, workDir: owned.dir, name: 'old-' + rev.slice(0, 8), nodeModules: path.join(ROOT, 'node_modules') });
-    note(`OLD ${old.sha}`);
-    assert(old.sha !== newBuild.sha, 'old and new differ');
-    await caseA(old, newBuild);
-    if (/SEMANTIC_FORMAT/.test(fs.readFileSync(path.join(old.dir, 'chat/vault/vault.mjs'), 'utf8')) === false) await caseA(old, newBuild, { recovery: false }); // control: the refusal is not caused by the recovery wrap
-  }
   if (KILL) {
     const only = (process.env.PLC_COMPAT_POINTS || '').split(',').filter(Boolean);
     const points = [
@@ -331,6 +207,6 @@ try {
   for (const f of findings) console.error('FINDING ' + f);
   if (findings.length) process.exitCode = 1;
   assert(errors.length === 0, 'no page errors: ' + errors.join(' | '));
-  console.log(findings.length ? 'vault-offer-compat e2e: ' + findings.length + ' FINDINGS (see above)' : 'vault-offer-compat e2e: ok');
+  console.log(findings.length ? 'vault-resume-kill e2e: ' + findings.length + ' FINDINGS (see above)' : 'vault-resume-kill e2e: ok');
 } catch (e) { console.error(e); if (errors.length) console.error('page errors:', errors.join(' | ')); process.exitCode = 1; }
 finally { await stopServer(); await api.close(); try { cleanupOwnedChild(owned); } catch (e) { console.error(e.message); } }

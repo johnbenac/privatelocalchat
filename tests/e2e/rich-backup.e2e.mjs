@@ -50,7 +50,7 @@ async function closeSettings(page) {
 async function vaultOn(page) {
   await openSettings(page, 'security');
   await page.locator('.set-row:has-text("App lock") button').click();
-  await page.locator('#lockEncrypt').check(); await page.locator('#recoveryNone').check();
+  await page.locator('#lockEncrypt').check();
   await page.locator('#lockNew1').fill(vaultPassword);
   await page.locator('#lockNew2').fill(vaultPassword);
   await page.getByRole('button', { name: 'Lock the app', exact: true }).click();

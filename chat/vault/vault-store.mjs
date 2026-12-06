@@ -11,7 +11,6 @@ import { KEY_CLASSES, isVaulted } from "./key-classes.mjs";
 import { createVault, VaultError, SEMANTIC_FORMAT, INDEX_KEY } from "./vault.mjs";
 import { createIndexedDbAdapter } from "./vault-db.mjs";
 import { createCompactionScheduler } from "./compaction-scheduler.mjs";
-import { stampProfile } from "./first-run-offer.mjs";
 import { REGISTRY_KEY, parseRegistry, findNewer, stampedRegistry } from "./data-formats.mjs";
 
 export const VAULT_WRITER_LOCK = "plc-vault-writer";
@@ -580,8 +579,6 @@ let booted = null;
  */
 export function bootVault({ adapter, ui, realLocal = safeStorage("localStorage") } = {}) {
   return (booted ||= (async () => {
-    // The very first thing, before the app has saved anything of its own: note whether this profile is new (chat/vault/first-run-offer.mjs). Never throws.
-    await stampProfile({ realLocal, databases: globalThis.indexedDB?.databases ? () => globalThis.indexedDB.databases() : null });
     const result = await bootInner({ adapter, ui, realLocal });
     try { runFormatGuard({ realLocal }); } catch (error) { console.error("format check failed", error); }
     return result;
@@ -855,19 +852,17 @@ const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  * Put everything into a new vault and check it by reading it back with the passphrase. Does NOT delete the plaintext (the person is asked after).
  * -> { session, plaintext, documents }. Throws before changing anything the app uses if the check fails.
  */
-export async function createAndMigrate({ passphrase, adapter, realLocal, realSession, documents = [], iterations, autoMinutes = 0, guard = undefined, recoverySecret = null, resume = false }) {
+export async function createAndMigrate({ passphrase, adapter, realLocal, realSession, documents = [], iterations, autoMinutes = 0, guard = undefined, resume = false }) {
   // `guard` (optional; the action's live lease + inactive-lifecycle check, strict true) is asked where every record is actually written (header, each append) and again before the marker. A stale
   // creator stops there with session-changed; what it had already made durable is not claimed unchanged, and it never clears a vault that may now belong to a replacement.
   const options = guard ? { guard } : undefined, okNow = () => { try { return !guard || guard() === true; } catch { return false; } };
   const vault = createVault({ adapter });
   const plain = readPlaintext(realLocal, realSession);
-  // resume: an earlier turn-on stopped half way (its record says so, chat/vault/first-run-offer.mjs). The vault it made is opened with the SAME passphrase and filled again from the unencrypted
+  // resume: an earlier turn-on stopped half way (a stored header and no marker, `unfinishedTurnOn`). The vault it made is opened with the SAME passphrase and filled again from the unencrypted
   // copy, which was never touched; a different passphrase opens nothing and changes nothing. A resumed vault is never cleared on failure: whatever it holds stays for the next try.
-  let session;
-  if (resume) {
-    session = await vault.unlock(passphrase).catch((error) => { throw error?.code === "bad-passphrase" ? new VaultError("interrupted", "Turning encryption on was interrupted earlier. Type the same passphrase you chose then to finish it. Nothing was changed.") : error; });
-    if (recoverySecret && !(session.header.wraps || []).some((w) => w.type === "recovery")) await session.setRecovery(recoverySecret);
-  } else session = await vault.create(passphrase, { iterations, guard, recoverySecret });
+  const session = resume
+    ? await vault.unlock(passphrase).catch((error) => { throw error?.code === "bad-passphrase" ? new VaultError("interrupted", "Turning encryption on was interrupted earlier. Type the same passphrase you chose then to finish it. Nothing was changed.") : error; })
+    : await vault.create(passphrase, { iterations, guard });
   try {
     const held = (kind, k) => kind === "local" && LEGACY_HOLD.includes(k); // the legacy encounter ledger stays where it is: no copy, no check, not named in the recovered list
     for (const kind of ["local", "session"]) for (const [k, v] of Object.entries(plain[kind])) {
