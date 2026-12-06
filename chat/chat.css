@@ -194,7 +194,7 @@ html.splashing #app { visibility: hidden; animation: lock-reveal 0s 8s forwards;
 .pkg-facts li { margin: 3px 0; overflow-wrap: anywhere; }
 .pkg-note { color: var(--color-text); }
 .pkg-other summary { cursor: pointer; }
-/* Target size (board T844): 32 px with a mouse, 44 px for a finger, like every other control. */
+/* Target size: 32 px with a mouse, 44 px for a finger, like every other control. */
 .pkg-toggle, .pkg-other summary { min-height: 32px; display: inline-flex; align-items: center; }
 .pkg-other summary { display: flex; }
 @media (pointer: coarse) { .pkg-toggle, .pkg-other summary { min-height: 44px; } }
