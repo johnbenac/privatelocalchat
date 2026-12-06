@@ -115,6 +115,7 @@ test('a plain tab cannot begin setup when an earlier tab already committed a vau
   const w = world();
   const prior = await createVault({ adapter: w.adapter }).create('prior', { iterations: FAST });
   prior.lock();
+  w.realLocal.setItem(VAULT_MARKER, JSON.stringify({ createdAt: 1 })); // the earlier tab finished: the vault is on (a header without a marker is an unfinished turn-on, which resumes)
   const previous = await w.adapter.readHeader();
   const b = w.page('B');
   const control = createVaultControl({
