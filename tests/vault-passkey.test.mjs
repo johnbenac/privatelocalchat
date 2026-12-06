@@ -88,3 +88,22 @@ test('messages are plain sentences; support detection needs the browser pieces',
   assert.equal(passkeySupported({}),false);
   assert.equal(passkeySupported({PublicKeyCredential:function(){},navigator:{credentials:{create(){},get(){}}}}),true);
 });
+
+test('passkeyAvailable asks the platform authenticator and fails closed',async()=>{
+  const {passkeyAvailable,PASSKEY_UNAVAILABLE,withDeadline}=await import('../chat/vault/passkey.mjs');
+  const mkG=(check)=>({PublicKeyCredential:check===undefined?{}:{isUserVerifyingPlatformAuthenticatorAvailable:check},navigator:{credentials:{create(){},get(){}}}});
+  assert.equal(await passkeyAvailable(mkG(async()=>true)),true);
+  assert.equal(await passkeyAvailable(mkG(async()=>false)),false);
+  assert.equal(await passkeyAvailable(mkG(async()=>{throw new Error('x');})),false);
+  assert.equal(await passkeyAvailable(mkG(undefined)),false);
+  assert.equal(await passkeyAvailable({}),false);
+  assert.match(PASSKEY_UNAVAILABLE,/^This device cannot unlock with Face ID or Touch ID\. Your passphrase works everywhere\.$/);
+  await assert.rejects(withDeadline(new Promise(()=>{}),20),{code:'timeout'});
+});
+
+test('every failure becomes one plain sentence',()=>{
+  for(const e of [{name:'NotAllowedError'},{name:'AbortError'},{name:'NotSupportedError'},{name:'InvalidStateError'},{name:'SecurityError'},{code:'timeout'},{code:'no-prf'},{code:'bad-key'},{code:'no-passkey'},new Error('raw internal detail'),undefined,{}]){
+    const m=passkeyMessage(e);assert.ok(typeof m==='string'&&m.length>10&&/\.$/.test(m)&&!/raw internal/.test(m),JSON.stringify(e));
+  }
+  assert.equal(passkeyMessage({code:'timeout'}),'The device did not answer. Try again, or use your passphrase.');
+});

@@ -62,7 +62,7 @@ try{
  await authenticator({hasPrf:false});
  await openSettings('security');await page.click('.set-row:has-text("App lock") button');
  await page.waitForSelector('#addPasskey');await page.click('#addPasskey');
- await page.waitForFunction(()=>/cannot use Face ID|cannot make a passkey|cancelled or not recognised/.test(document.querySelector('.app-dialog [role=alert]').textContent),null,{timeout:20000});
+ await page.waitForFunction(()=>/cannot unlock with Face ID|cancelled or not recognised|did not work/.test(document.querySelector('#passkeyStatus').textContent),null,{timeout:20000});
  ok('a device without PRF is refused with a clear message');
  assert(h.errors.length===0,'no page errors: '+h.errors.join(' | '));
  console.log('vault-passkey e2e: ok');

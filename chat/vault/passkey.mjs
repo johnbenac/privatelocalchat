@@ -11,16 +11,32 @@ const RP_NAME = "Private Local Chat";
 
 export const passkeySupported = (g = globalThis) => Boolean(g.PublicKeyCredential && g.navigator?.credentials?.create && g.navigator?.credentials?.get);
 
-/** What to tell the person for each way this can fail. */
+export const PASSKEY_UNAVAILABLE = "This device cannot unlock with Face ID or Touch ID. Your passphrase works everywhere.";
+
+/** True only when the browser can make a passkey on this device's own hardware (asks the browser; any failure to ask means no). */
+export async function passkeyAvailable(g = globalThis) {
+  if (!passkeySupported(g)) return false;
+  try { const check = g.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable; return typeof check === "function" ? Boolean(await check.call(g.PublicKeyCredential)) : false; } catch { return false; }
+}
+
+/** A browser prompt that never answers must not leave the person with nothing: after `ms` it fails with `code: "timeout"`. */
+export function withDeadline(promise, ms = 90000) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error("No answer from the device."), { code: "timeout" })), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+/** What to tell the person for each way this can fail. Always one plain sentence. */
 export function passkeyMessage(error) {
   const name = error?.name || "", code = error?.code || "";
-  if (code === "no-prf" || name === "NotSupportedError") return "This browser or device cannot use Face ID or Touch ID to unlock this app. Use your passphrase.";
+  if (code === "timeout") return "The device did not answer. Try again, or use your passphrase.";
+  if (code === "no-prf" || name === "NotSupportedError") return PASSKEY_UNAVAILABLE;
   if (name === "NotAllowedError" || name === "AbortError") return "That was cancelled or not recognised. Try again, or type your passphrase.";
   if (name === "InvalidStateError") return "This device already has a passkey for this app.";
   if (name === "SecurityError") return "The browser would not use a passkey on this address.";
   if (code === "bad-key") return "That passkey did not unlock the vault. Type your passphrase.";
   if (code === "no-passkey") return "No passkey is set up on this device. Type your passphrase.";
-  return error?.message || "Face ID or Touch ID did not work. Type your passphrase.";
+  return "Face ID or Touch ID did not work. Type your passphrase.";
 }
 
 const bytes = (value) => (value instanceof Uint8Array ? value : new Uint8Array(value));

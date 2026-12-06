@@ -1613,7 +1613,7 @@
           }
         },
         toast: (text, duration, action) => showToast(text, duration, action), // the shell's messages (a voice busy, a model error in Settings) had no toast before
-        lock: { reminderOn: () => lock.reminderOn(), setReminder: on => lock.setReminder(on) },
+        lock: { get enabled() { return lock.enabled; }, reminderOn: () => lock.reminderOn(), setReminder: on => lock.setReminder(on) },
         threads: () => threads, folders: () => convoList.folders(), currentThreadId: () => currentThreadId, currentThread: () => getThread(currentThreadId) || null,
         newThread: opts => newThread(opts || {}), createThread: opts => createThread(opts || {}), selectThread: id => selectThread(id), persistThreads: (ids, what) => persistThreads(ids, what), renderThreadList: () => renderThreadList(), toggleThreadMenu: (id, anchor) => toggleThreadMenu(id, anchor), moduleBase, loadRoberta,
         createProject: () => createFolder(), openPreparedInteraction: preparedUi.open,

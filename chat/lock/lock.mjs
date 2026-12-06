@@ -233,18 +233,20 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
     // Face ID / Touch ID
     (async () => {
       const pk = await import('../vault/passkey.mjs').catch(() => null);
-      if (!pk || !pk.passkeySupported()) { faceCard.append(rowOf('Not available here', 'This browser cannot unlock with Face ID, Touch ID or a screen lock. The passphrase always works.', document.createTextNode(''))); return; }
+      if (!pk || !await pk.passkeyAvailable()) { const why = el('p', 'set-note', pk ? pk.PASSKEY_UNAVAILABLE : 'This device cannot unlock with Face ID or Touch ID. Your passphrase works everywhere.'); why.id = 'passkeyUnavailable'; why.setAttribute('role', 'status'); faceCard.append(why); return; }
       const render = () => {
         faceCard.textContent = '';
         const list = vault.passkeys;
         const add = button(list.length ? 'Add another' : 'Turn on', 'addPasskey');
         add.setAttribute('aria-label', list.length ? 'Add another device' : 'Turn on Face ID / Touch ID');
+        const status = el('p', 'set-note', ''); status.id = 'passkeyStatus'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
         add.addEventListener('click', async () => {
-          add.setAttribute('aria-busy', 'true'); msg.textContent = '';
-          try { await vault.addPasskey(pk.createPasskeyWrap); showToast('You can now unlock with Face ID or Touch ID.'); render(); }
-          catch (error) { add.removeAttribute('aria-busy'); msg.textContent = pk.passkeyMessage(error); }
+          add.setAttribute('aria-busy', 'true'); msg.textContent = ''; status.textContent = 'Waiting for your device…';
+          try { await pk.withDeadline(vault.addPasskey(pk.createPasskeyWrap)); showToast('You can now unlock with Face ID or Touch ID.'); render(); }
+          catch (error) { add.removeAttribute('aria-busy'); status.textContent = pk.passkeyMessage(error); msg.textContent = ''; }
         });
         faceCard.append(rowOf(list.length ? 'On for this address' : 'Face ID, Touch ID or screen lock', list.length ? 'You can unlock without typing.' : 'Unlock by looking at the phone or using the screen lock, instead of typing.', add));
+        faceCard.append(status);
         for (const w of list) {
           const rm = button('Remove'); rm.addEventListener('click', async () => { await vault.removePasskey(w.id); render(); });
           faceCard.append(rowOf(w.label || 'Passkey', 'Added ' + new Date(w.createdAt || Date.now()).toLocaleDateString(), rm));
