@@ -250,8 +250,10 @@ async function caseB(newBuild, point) {
   const tree = [pid, ...descendants(pid)]; // the browser this test started and every helper below it
   note(`B ${point.id}: SIGKILL browser pid ${pid} (${tree.length} processes of this profile)`);
   for (const t of [pid, ...tree.filter((x) => x !== pid)]) { try { process.kill(t, 'SIGKILL'); } catch { /* already gone */ } }
-  await sleep(1500);
-  const left = tree.filter((x) => { try { process.kill(x, 0); return true; } catch { return false; } });
+  // gone = no such process, or a zombie (dead, waiting to be reaped); a loaded machine can take a few seconds
+  const alive = (x) => { try { const st = fs.readFileSync(`/proc/${x}/stat`, 'utf8'); return st.slice(st.lastIndexOf(')') + 2, st.lastIndexOf(')') + 3) !== 'Z'; } catch { return false; } };
+  let left = tree;
+  for (let i = 0; i < 20 && left.length; i++) { await sleep(500); left = tree.filter(alive); }
   assert(!left.length, 'every process of the killed browser is gone: ' + left);
   await closeAll(context);
   // relaunch the same profile
