@@ -294,7 +294,9 @@ async function finishAgain(p, plain, point) {
   d = await dump(p); assert(d.local.chatThreads === plain && !d.local['plc.vault.v1'], 'another passphrase finishes nothing and changes nothing');
   await p.fill('#lockNew1', PASS); await p.fill('#lockNew2', PASS);
   await p.click('.app-dialog button:has-text("Lock the app")');
-  assert(await settleRemoveDialog(p, true), 'after the read-back the removal question comes');
+  const asked = await settleRemoveDialog(p, true);
+  if (!asked) note(`B ${point.id}: no removal question; dialog says: ${(await p.locator('.app-dialog').allInnerTexts().catch(() => ['(none)'])).join(' / ').replace(/\s+/g, ' ').slice(0, 400)}`);
+  assert(asked, 'after the read-back the removal question comes');
   await p.waitForFunction(() => !localStorage.getItem('chatThreads'), null, { timeout: 40000 });
   await p.reload(); await unlock(p, PASS); await afterUnlock(p); await shows(p, MARK1);
   ok(`B ${point.id}: real kill (${point.label}): app restarts plain, nothing lost, another passphrase refused, same passphrase finishes, data opens after`);
