@@ -491,6 +491,7 @@ function buildSettings({ app, shell, registry, moved }) {
       siteLinks().site ? row("Share this app", null, btn("Share", () => app.openShare())) : null,
       siteLinks().has("privacy") ? row("Privacy", null, h("a", { class: "set-btn", href: siteLinks().href("privacy"), target: "_blank", rel: "noopener" }, "Read")) : null,
       row("Report a problem", "A GitHub account is needed. Leave out keys and private chats.", h("a", { class: "set-btn", href: "https://github.com/johnbenac/privatelocalchat/issues/new/choose", target: "_blank", rel: "noopener" }, "Open")),
+      row("Licence, notices and model credits", "AGPL-3.0-only. The notices name the software inside the app and the credit and licence of every model it can download.", h("span", { class: "set-links" }, h("a", { class: "set-btn", href: "/LICENSE", target: "_blank", rel: "noopener" }, "Licence"), " ", h("a", { class: "set-btn", href: "/THIRD-PARTY-NOTICES.md", target: "_blank", rel: "noopener" }, "Notices"))),
       row("Source code", null, h("a", { class: "set-btn", href: "https://github.com/johnbenac/privatelocalchat", target: "_blank", rel: "noopener" }, "View"))));
     const foot = moved.footer; foot.classList.add("set-foot");
     w.append(foot); return w;

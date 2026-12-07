@@ -12,7 +12,7 @@ Private Local Chat is released under the **GNU Affero General Public License, ve
 | fflate 0.8.3 | Reads the voice file archive | MIT | https://github.com/101arrowz/fflate |
 | pdf.js (`chat/vendor/pdfjs/`, Mozilla Foundation) | Reading PDF attachments | Apache-2.0 (notice at the top of the file) | https://github.com/mozilla/pdf.js |
 | QRCode.js (`chat/vendor/qrcode.js`) | Share and transfer QR codes | MIT, Copyright (c) 2012 davidshimjs. The file is byte-identical to upstream `qrcode.min.js` (19,927 bytes, SHA-256 starting `c541ef06`); the licence text is `chat/vendor/qrcode.js.LICENSE` | https://github.com/davidshimjs/qrcodejs |
-| authored-profiles 1.1.0 (`vendor/authored-profiles/`, Cosmogenitor; pinned in `vendor.lock.json`) | Opening a character package and checking its bytes before its presentation is shown (the app loads the ten files of its neutral entry; the folder also holds the package's tests and fixtures, which are not shipped) | AGPL-3.0-only (`vendor/authored-profiles/LICENSE`, the same licence as this program); the fixtures under `tests/fixtures/presentation/` are CC0-1.0 images with AGPL-3.0-only text | the registry package `cosmogenitor/authored-profiles` 1.1.0 |
+| authored-profiles 1.2.0 (`vendor/authored-profiles/`, Cosmogenitor; pinned in `vendor.lock.json`) | Opening a character package and checking its bytes before its presentation is shown (the app loads the ten files of its neutral entry; the folder also holds the package's tests and fixtures, which are not shipped) | AGPL-3.0-only (`vendor/authored-profiles/LICENSE`, the same licence as this program); the fixtures under `tests/fixtures/presentation/` are CC0-1.0 images with AGPL-3.0-only text | the registry package `cosmogenitor/authored-profiles` 1.2.0 |
 | noble-hashes (`runtime/providers/vendor/noble-hashes/`) | SHA-256 checks of downloaded files | MIT | https://github.com/paulmillr/noble-hashes |
 | wllama and the llama.cpp engine inside it (`runtime/providers/vendor/wllama/`) | Running GGUF models | MIT | https://github.com/ngxson/wllama |
 | WebLLM, transformers.js and the other runtimes listed in `docs/RUNTIMES.md` and `docs/EMBEDDINGS.md` | On-device language models and search | Apache-2.0 / MIT, see those documents | see those documents |
@@ -21,11 +21,20 @@ The complete corresponding source of every GPL-covered part is this repository, 
 
 ## Models (downloaded files, not part of the program)
 
-| Model | Used for | Licence | Hosted at |
-|---|---|---|---|
-| Kitten TTS nano 0.8 (int8), KittenML | Optional natural read-aloud voice | Apache-2.0 (model card) | `models/Kitten-TTS-Nano-0.8-int8/` on the project asset host, with its licence text beside the files |
-| Kokoro-82M v1.0 (q8 ONNX), hexgrad / onnx-community | Optional, more natural read-aloud voice on devices that can run it | Apache-2.0 (model card). The model card names training audio under CC BY 3.0 (Koniwa) and CC BY 4.0 (SIWIS), plus synthetic audio; the data notice is stored with the licence text | `models/Kokoro-82M-v1.0-ONNX-q8/` on the project asset host, with its licence text beside the files |
-| Qwen3.5, LFM2.5, Granite 4.0 | On-device chat | Apache-2.0, LFM Open License v1.0 | see `docs/RUNTIMES.md` and the licence text stored beside each model |
+Credits, licences and sources of the models the app can download, as recorded by the project that serves the files. Each model is published with a generated notice that names its pinned revision and holds the address of its licence text, and the licence text is stored beside the model files. "Unchanged" means the publisher's own file is republished as it is; "converted" means converted or quantised with no other change.
+
+| Model | Credit | Licence | Source | Change |
+|---|---|---|---|---|
+| Qwen3.5-9B, q4f16_1 and q4f32_1 (MLC), the default chat model | mlc-ai (repack); base model Qwen / Alibaba Cloud | Apache-2.0 (the repack states no licence; the base model's is applied) | https://huggingface.co/mlc-ai/Qwen3.5-9B-q4f16_1-MLC, https://huggingface.co/mlc-ai/Qwen3.5-9B-q4f32_1-MLC | unchanged |
+| Qwen3.5-2B, Q4_0 | Qwen / Alibaba Cloud | Apache-2.0 | https://huggingface.co/Qwen/Qwen3.5-2B | converted to Q4_0 GGUF |
+| Granite 4.0 H 1B, Q4_K_M | IBM | Apache-2.0 | https://huggingface.co/ibm-granite/granite-4.0-h-1b | converted to Q4_K_M GGUF |
+| Granite 4.0 H 350M, Q4_K_M | IBM | Apache-2.0 | https://huggingface.co/ibm-granite/granite-4.0-h-350m-GGUF | unchanged |
+| SmolLM2-135M-Instruct, Q4_K_M | Hugging Face (HuggingFaceTB); GGUF by bartowski | Apache-2.0 | https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF | unchanged |
+| Kitten TTS Nano 0.8, int8 (optional read-aloud voice) | KittenML | Apache-2.0 | https://huggingface.co/KittenML/kitten-tts-nano-0.8-int8 | unchanged |
+| Whisper tiny.en, ONNX Q8 (optional dictation) | onnx-community (ONNX conversion); original model OpenAI Whisper | Apache-2.0 (card); MIT notice for the original OpenAI Whisper | https://huggingface.co/onnx-community/whisper-tiny.en | unchanged |
+| Kokoro-82M v1.0 (q8 ONNX), optional more natural read-aloud voice | hexgrad (model); onnx-community (ONNX files) | Apache-2.0 (model cards). The training audio includes CC BY material: see the voice-model section below | https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX | see the licence text stored beside the files |
+| LFM2.5-2.6B, Q3_K_M (Liquid) | LiquidAI | LFM Open License v1.0 (free for use below the licence's revenue threshold) | https://huggingface.co/LiquidAI/LFM2.5-2.6B | quantised to Q3_K_M |
+| mdbr-leaf-ir, int8 ONNX (search by meaning) | MongoDB | Apache-2.0 | https://huggingface.co/MongoDB/mdbr-leaf-ir | unchanged |
 
 Model files are separate works. Their licences, not the GPL, apply to them.
 

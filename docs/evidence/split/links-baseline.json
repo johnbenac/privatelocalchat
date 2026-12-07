@@ -73,6 +73,16 @@
     "target": "_blank"
    },
    {
+    "text": "Licence",
+    "href": "/LICENSE",
+    "target": "_blank"
+   },
+   {
+    "text": "Notices",
+    "href": "/THIRD-PARTY-NOTICES.md",
+    "target": "_blank"
+   },
+   {
     "text": "View",
     "href": "https://github.com/johnbenac/privatelocalchat",
     "target": "_blank"

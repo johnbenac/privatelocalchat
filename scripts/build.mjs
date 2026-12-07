@@ -11,6 +11,8 @@ import {resolveTarget} from './targets.mjs';
 import {HEADER_RULES, IDENTITY_RETURN_FILE, IDENTITY_RETURN_HEADERS, IDENTITY_RETURN_PATH, toPagesHeaders} from './headers.mjs';
 import {buildIdentityAssets} from './identity-assets.mjs';
 const LICENCE_FILES=['LICENSE','THIRD-PARTY-NOTICES.md'];
+// The public release record (docs/RELEASE-RECORD.md): a statement about the released commit, published at the root of the site target only; a downloaded copy is not our site and does not carry it.
+const RELEASE_RECORD='release-record.json';
 // Where the source of a build is offered: the project's repository on the programme forge (the per-release archive URL is used by a release; the repository root is valid for every commit).
 const SOURCE_URL='https://forge.aiofourown.com/programme/privatelocalchat';
 const root=process.cwd(), out=path.resolve(root,process.env.BUILD_OUT_DIR||'dist'); // BUILD_OUT_DIR is for tests that must not touch dist/
@@ -170,6 +172,7 @@ const rootLastmod=process.env.SOURCE_DATE_EPOCH?buildTime().toISOString().slice(
 const publicSite=siteDir?await buildPublicSite({siteDir,outDir:out,releasePath,config:siteConfig,rootLastmod,origin:siteJson.site?siteJson.site.url.replace(/\/$/,''):null}):{urls:[],pages:[]}; // the app target has no pages
 // The licence documents are published at /LICENSE and /THIRD-PARTY-NOTICES.md (AGPL text and source offer; see docs/PUBLIC-SITE.md).
 for(const file of LICENCE_FILES)await cp(file,path.join(out,file));
+if(targetInfo.target==='site')await cp(RELEASE_RECORD,path.join(out,RELEASE_RECORD));
 // The attribution block (docs/DELIVERY.md): every build says where it came from, in the shared format of the delivery tooling (tools/delivery-tooling, vendored, read-only): NOTICE.md and attribution.json at the
 // root, and the same record as a paragraph in the neutral About and Help pages. It comes from the build's own data (the version, the full commit); no setting renames the app or removes it.
 {
@@ -219,7 +222,7 @@ async function walk(dir){
  for(const ent of await readdir(dir,{withFileTypes:true})){
   const p=path.join(dir,ent.name);
   if(ent.isDirectory()){await walk(p);continue;}
-  if(dir===out&&(NOT_SHELL_ROOT_FILES.includes(ent.name)||LICENCE_FILES.includes(ent.name)))continue;
+  if(dir===out&&(NOT_SHELL_ROOT_FILES.includes(ent.name)||LICENCE_FILES.includes(ent.name)||ent.name===RELEASE_RECORD))continue;
   const url='/'+path.relative(out,p).split(path.sep).join('/');
   if(url===IDENTITY_RETURN_FILE||/\/chat\/vendor\/(voice|embedding\/ort)\//.test(url))continue;
   shell.push(url);

@@ -12,7 +12,7 @@ const {collectLinks,BASELINE,SEEDED_THREADS}=await import('../links/surfaces.mjs
 const ok=n=>console.log('PASS '+n);
 
 const baseline=JSON.parse(readFileSync(BASELINE,'utf8')).surfaces;
-const isOurs=l=>!/^https:\/\/github\.com\//.test(l.href||'');
+const isOurs=l=>!/^https:\/\/github\.com\//.test(l.href||'')&&!/^\/(LICENSE|THIRD-PARTY-NOTICES\.md)$/.test(l.href||'');   // the licence and notices are files of the app itself, not pages of the site
 const without=(surfaces,keep)=>Object.fromEntries(Object.entries(surfaces).map(([k,v])=>[k,v.filter(keep)]));
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const show=surfaces=>Object.entries(surfaces).map(([k,v])=>k+': '+v.map(l=>l.text+'->'+l.href).join(' | ')).join('\n');
@@ -50,7 +50,7 @@ try{
     await page.evaluate(()=>window.plcShell.openSettings('about'));await page.waitForSelector('#settingsPage',{state:'visible'});
     const about=await page.locator('#settingsPage').innerText();
     assert(!/^Privacy\b/m.test(about),'Settings, About has no Privacy row: '+about.slice(0,400));
-    assert(/Help & about/.test(about)&&/Source code/.test(about)&&/Report a problem/.test(about),'and keeps the rows that do not depend on our pages');
+    assert(/Help & about/.test(about)&&/Source code/.test(about)&&/Licence, notices and model credits/.test(about)&&/Report a problem/.test(about),'and keeps the rows that do not depend on our pages');
     await page.evaluate(()=>window.plcShell.openSettings('models'));await page.waitForTimeout(300);
     assert(!/Trouble\?/.test(await page.locator('#settingsPage').innerText()),'the model page has no "Trouble?" line');
     await page.click('button[aria-label="Close settings"]');

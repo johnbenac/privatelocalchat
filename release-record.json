@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "product": {
+    "id": "private-local-chat",
+    "name": "Private Local Chat",
+    "site_url": "https://privatelocal.chat/",
+    "repository_url": "https://github.com/johnbenac/privatelocalchat"
+  },
+  "release": {
+    "version": "2.0.0",
+    "released_at": "2026-12-07T01:43:37Z",
+    "commit": "74e5c34716f5da737ac6a4cdf92a6294ab52cd06",
+    "reported_at_url": "https://privatelocal.chat/version.json"
+  },
+  "licence": {
+    "spdx": "AGPL-3.0-only",
+    "text_url": "https://privatelocal.chat/LICENSE"
+  },
+  "source": {
+    "archive_url": "https://github.com/johnbenac/privatelocalchat/archive/74e5c34716f5da737ac6a4cdf92a6294ab52cd06.tar.gz",
+    "file_name": "74e5c34716f5da737ac6a4cdf92a6294ab52cd06.tar.gz",
+    "sha256": "524d685eac1d684fb807d63ba55c9781cb72e4350ecdbae588dfef354b6925ae",
+    "bytes": 36175188
+  },
+  "notices": {
+    "page_url": "https://privatelocal.chat/about/",
+    "notice_file_url": "https://privatelocal.chat/NOTICE.md",
+    "components_url": "https://privatelocal.chat/THIRD-PARTY-NOTICES.md"
+  },
+  "packages": [],
+  "models": [
+    {
+      "name": "Qwen3.5-9B, q4f16_1 (MLC)",
+      "revision": "c7c5d3f5a81e37b8facbb72970940a1b131314a8",
+      "origin": "https://huggingface.co/mlc-ai/Qwen3.5-9B-q4f16_1-MLC",
+      "publisher_credit": "mlc-ai (repack); base model Qwen / Alibaba Cloud",
+      "licence_name": "Apache-2.0",
+      "licence_spdx": "Apache-2.0",
+      "route": "cdn",
+      "route_host": "cdn.aiofourown.com",
+      "notice_url": "https://cdn.aiofourown.com/aiofourown/notices/Qwen3.5-9B-q4f16_1-MLC/c7c5d3f5a81e37b8facbb72970940a1b131314a8/NOTICE.txt",
+      "notice_sha256": "fbcb8df4bea0835ca6bfe652a19275428270234833529f4bb3cb78b38b496e3a"
+    },
+    {
+      "name": "Qwen3.5-9B, q4f32_1 (MLC)",
+      "revision": "f8f042bfb68cb88573af4c8e0ef9b1a26bef4ad0",
+      "origin": "https://huggingface.co/mlc-ai/Qwen3.5-9B-q4f32_1-MLC",
+      "publisher_credit": "mlc-ai (repack); base model Qwen / Alibaba Cloud",
+      "licence_name": "Apache-2.0",
+      "licence_spdx": "Apache-2.0",
+      "route": "cdn",
+      "route_host": "cdn.aiofourown.com",
+      "notice_url": "https://cdn.aiofourown.com/aiofourown/notices/Qwen3.5-9B-q4f32_1-MLC/f8f042bfb68cb88573af4c8e0ef9b1a26bef4ad0/NOTICE.txt",
+      "notice_sha256": "0b41d587990e011f7179a8efc64b7078e21f30bbec16060a4507db2e96c0132a"
+    },
+    {
+      "name": "Qwen3.5-2B, Q4_0",
+      "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+      "origin": "https://huggingface.co/Qwen/Qwen3.5-2B",
+      "publisher_credit": "Qwen / Alibaba Cloud",
+      "licence_name": "Apache-2.0",
+      "licence_spdx": "Apache-2.0",
+      "route": "cdn",
+      "route_host": "cdn.aiofourown.com",
+      "notice_url": "https://cdn.aiofourown.com/aiofourown/notices/Qwen3.5-2B/15852e8c16360a2fea060d615a32b45270f8a8fc/NOTICE.txt",
+      "notice_sha256": "b37318822f8386092c1ee1d3d546c4990cc8ff9460ff0247d0b9025d65bbd8da",
+      "derived": {
+        "kind": "converted",
+        "upstream_name": "Qwen/Qwen3.5-2B",
+        "changes": "Converted and quantised to Q4_0 GGUF, text only, with llama.cpp build dd4623a74. No other change."
+      }
+    },
+    {
+      "name": "Granite 4.0 H 1B, Q4_K_M",
+      "revision": "d18cca4c121edb87d022116d281ce212c9136f57",
+      "origin": "https://huggingface.co/ibm-granite/granite-4.0-h-1b",
+      "publisher_credit": "IBM",
+      "licence_name": "Apache-2.0",
+      "licence_spdx": "Apache-2.0",
+      "route": "cdn",
+      "route_host": "cdn.aiofourown.com",
+      "notice_url": "https://cdn.aiofourown.com/aiofourown/notices/Granite-4.0-H-1B-Q4_K_M/d18cca4c121edb87d022116d281ce212c9136f57/NOTICE.txt",
+      "notice_sha256": "46498cb752df60fca45ccd2bdf037f1101693492c795e56b995381fc6c230d70",
+      "derived": {
+        "kind": "converted",
+        "upstream_name": "ibm-granite/granite-4.0-h-1b",
+        "changes": "Converted and quantised to Q4_K_M GGUF, text only. No other change."
+      }
+    },
+    {
+      "name": "Granite 4.0 H 350M, Q4_K_M",
+      "revision": "a864f823cce6e6048b5752e2816fe7a23987d790",
+      "origin": "https://huggingface.co/ibm-granite/granite-4.0-h-350m-GGUF",
+      "publisher_credit": "IBM",
+      "licence_name": "Apache-2.0",
+      "licence_spdx": "Apache-2.0",
+      "route": "cdn",
+      "route_host": "cdn.aiofourown.com",
+      "notice_url": "https://cdn.aiofourown.com/aiofourown/notices/Granite-4.0-H-350M-Q4_K_M/a864f823cce6e6048b5752e2816fe7a23987d790/NOTICE.txt",
+      "notice_sha256": "9a3d9a4e15803359efdfcc4d39d6a5ef4a71153fc56c58244c89cd577daba2e6"
+    },
+    {
+      "name": "SmolLM2-135M-Instruct, Q4_K_M",
+      "revision": "09816acd5d99df7be770d85ea30822623dab342c",
+      "origin": "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF",
+      "publisher_credit": "Hugging Face (HuggingFaceTB); GGUF by bartowski",
+      "licence_name": "Apache-2.0",
+      "licence_spdx": "Apache-2.0",
+      "route": "cdn",
+      "route_host": "cdn.aiofourown.com",
+      "notice_url": "https://cdn.aiofourown.com/aiofourown/notices/SmolLM2-135M-Instruct-Q4_K_M/09816acd5d99df7be770d85ea30822623dab342c/NOTICE.txt",
+      "notice_sha256": "87b789a8a2332b8600f231ecfbd85ad77a92692880e0ebdee6c026ff5f843eeb"
+    },
+    {
+      "name": "Kitten TTS Nano 0.8, int8",
+      "revision": "84781d74e29ee25217551556398b42f80593a813",
+      "origin": "https://huggingface.co/KittenML/kitten-tts-nano-0.8-int8",
+      "publisher_credit": "KittenML",
+      "licence_name": "Apache-2.0",
+      "licence_spdx": "Apache-2.0",
+      "route": "cdn",
+      "route_host": "cdn.aiofourown.com",
+      "notice_url": "https://cdn.aiofourown.com/aiofourown/notices/Kitten-TTS-Nano-0.8-int8/84781d74e29ee25217551556398b42f80593a813/NOTICE.txt",
+      "notice_sha256": "d835371f28c5b6742f2685b93c25b9cc254d6d0313069cb73e9922e82e43a54d"
+    },
+    {
+      "name": "Whisper tiny.en, ONNX Q8",
+      "revision": "794207fec2761281fe63a23a94b7e9f53a4efbc1",
+      "origin": "https://huggingface.co/onnx-community/whisper-tiny.en",
+      "publisher_credit": "onnx-community (ONNX conversion); original model OpenAI Whisper",
+      "licence_name": "Apache-2.0 (card); MIT notice for the original OpenAI Whisper",
+      "licence_spdx": "Apache-2.0 AND MIT",
+      "route": "cdn",
+      "route_host": "cdn.aiofourown.com",
+      "notice_url": "https://cdn.aiofourown.com/aiofourown/notices/Whisper-tiny.en-ONNX-q8/794207fec2761281fe63a23a94b7e9f53a4efbc1/NOTICE.txt",
+      "notice_sha256": "48603684dd565d9ba7a926c89ba0c6f4901b13d4303d94f9f38fdca9f3c40b48"
+    }
+  ]
+}
