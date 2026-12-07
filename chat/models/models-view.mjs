@@ -38,7 +38,7 @@ export function toggleAction(vm) {
 export const ACTION_LABEL = { download: "Download", cancel: "Cancel", load: "Load", unload: "Unload", retry: "Try again", use: "Use", wait: "", "in-use": "In use" };
 
 // short descriptions of the on-device chat models (what the old model dropdown said after the dash)
-export const TIER_NOTES = Object.freeze({ default: "", light: "smaller download", lfm: "Liquid, strong writing", granite: "IBM, small download", mini: "IBM, tiny: for phones with little room", nano: "tiny: the smallest download" });
+export const TIER_NOTES = Object.freeze({ default: "", light: "smaller download", granite: "IBM, small download", mini: "IBM, tiny: for phones with little room", nano: "tiny: the smallest download" });
 
 /** Chat-model rows from the model host's state (window.localModels.state). `notes`: tier -> short description. */
 export function languageRows(lmState, { mode = "local", notes = TIER_NOTES, hide = [] } = {}) {
@@ -58,6 +58,25 @@ export function languageRows(lmState, { mode = "local", notes = TIER_NOTES, hide
       sizeBytes: item.info?.downloadBytes ?? null, memoryBytes: item.info?.memory?.steadyBytes ?? null, bytesOnDevice: present, installed, partial: present > 0 && !installed,
       inUse: mode === "local" && isSel, state: failed ? "failed" : state, progress, error: failed ? (lmState.lastError.message || String(lmState.lastError)) : null };
   });
+}
+
+/**
+ * Models this version no longer offers (the host's `withheld`) that still have files on this device: shown only so the files can be removed. They are never offered,
+ * downloaded, loaded or chosen. `[]` when nothing of them is on the device.
+ */
+export function withheldRows(lmState) {
+  return Object.entries(lmState?.withheld || {}).map(([tier, item]) => {
+    const present = item.install?.bytesPresent || 0;
+    return { id: tier, kind: "language", withheld: true, label: item.info?.label || item.info?.modelId || tier, modelId: item.info?.modelId, note: "not available in this version",
+      sizeBytes: null, memoryBytes: null, bytesOnDevice: present, installed: false, partial: false, inUse: false, state: present > 0 ? "downloaded" : "none", progress: null, error: null };
+  }).filter((r) => r.bytesOnDevice > 0);
+}
+
+/** The plain sentence for a saved choice that names a model this version no longer offers (null when there is none). The starting model stands in; nothing switches to a provider. */
+export function withheldChoiceNote(lmState) {
+  const c = lmState?.withheldChoice; if (!c) return null;
+  const now = lmState.tiers?.[lmState.selection?.tier]?.info?.label;
+  return c.label + " is not available in this version. Your choice is kept." + (now ? " " + now + " is used for now: choose another model below." : " Choose another model below.");
 }
 
 /** Voice rows from the voice picker's snapshot (chat/voice/voice-choice.mjs). The system voice is a "system" row, not a model. */

@@ -55,6 +55,7 @@ and two runtime files of the search model. Read-only; nothing was published. The
 * **Counts.** 308 was right on 2026-11-17; `af_alloy.bin` made it 309 on 2026-11-20. The baseline names 311 addresses: 309 downloads and the 2 app-served libraries
   (`tests/models-manifest.test.mjs` asserts 309 downloads). An earlier "310" in these docs was wrong. The manifest's `models[]` entry for Kokoro still described the
   first folder (12 files, 96,542,690 bytes) while `files[]`, `voice-models.json` and the app use the `-alloy1` folder (13 files, 97,064,930 bytes): corrected.
+* **After the lfm tier was withheld (2026-12-07).** The app no longer requests the 6 LFM2.5 files: the baseline names 305 addresses, 303 downloads and the 2 app-served libraries. The files stay on the CDN, untouched, and their pins stay in `runtime/providers/catalog-data.mjs` and `ops/cloudflare/`; the counts above describe the audit of 2026-11-30.
 * **The other direction (objects with no pin).** The bucket cannot be listed anonymously. The CDN's own index, `/catalog.json`, lists 13 published versions and
   346 files; infra's `cdn_verify.py` reports 0 problems on them. Of the 342 under `models/`, PLC pins 315; the rest are the publisher's own `LICENSE`, `NOTICE`
   and `manifest.json` files beside each model (16), and the Pocket TTS family (`models/Pocket-TTS-ONNX-English/`, 11 files, owned by Cosmogenitor, not a PLC pin).

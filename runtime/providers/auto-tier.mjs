@@ -5,8 +5,8 @@ const MOBILE = /iPhone|iPad|iPod|Android/;
 export const isMobileDevice = (userAgent = "", maxTouchPoints = 0) => MOBILE.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
 
 const IOS = /iPhone|iPad|iPod/;
-// models run by the wllama engine (the same runtime and processor fallback); LFM2.5 and Granite are chosen by the person, never picked for them
-const WLLAMA = new Set(["light", "lfm", "granite", "mini", "nano"]);
+// models run by the wllama engine (the same runtime and processor fallback); Granite is chosen by the person, never picked for them
+const WLLAMA = new Set(["light", "granite", "mini", "nano"]);
 // the tiny models: a few hundred megabytes in memory, so they can run on the processor where the larger ones cannot (iPhone and iPad, phones with little memory)
 const TINY = new Set(["mini", "nano"]);
 
@@ -60,7 +60,7 @@ export function pickTier({ env, installed = {}, selection = {}, userAgent = "", 
     // a model the person chose (or already has) keeps its place on the processor when that model can run there
     const chosen = WLLAMA.has(selection.tier) && cpuOk(selection.tier) && (selection.chosenBy === "human" || installed[selection.tier]) ? selection.tier : null;
     if (chosen) return { tier: chosen, backend: "cpu", reason: "chosen-cpu" };
-    const have = ["light", "lfm", "granite", "mini", "nano"].filter((t) => installed[t] && cpuOk(t));
+    const have = ["light", "granite", "mini", "nano"].filter((t) => installed[t] && cpuOk(t));
     if (have.length) return { tier: have[0], backend: "cpu", reason: "installed-cpu" };
     // where the browser's file storage cannot be opened the model lives in memory, and the 223 MB one froze an iPhone 11 Pro: the 105 MB one is the default there
     if (env?.opfs === false && cpuOk("nano")) return { tier: "nano", backend: "cpu", reason: "no-opfs-tiny" };
@@ -71,13 +71,13 @@ export function pickTier({ env, installed = {}, selection = {}, userAgent = "", 
     return { tier: null, reason: "no-gpu" };
   }
   const f16 = Boolean(gpu.shaderF16);
-  const supports = { light: f16, lfm: f16, granite: f16, mini: f16, nano: f16, default: true }; // the larger model has a build that works without 16-bit shaders
+  const supports = { light: f16, granite: f16, mini: f16, nano: f16, default: true }; // the larger model has a build that works without 16-bit shaders
   const roomForLarge = !mobile && (env.deviceMemoryGB == null || env.deviceMemoryGB >= 8);
   const ok = (t) => supports[t] && (t !== "default" || roomForLarge || installed.default || selection.chosenBy === "human");
   const withBackend = (t, reason) => (WLLAMA.has(t) && !supports[t] ? { tier: t, backend: "cpu", reason } : { tier: t, reason });
   const runs = (t) => ok(t) || (WLLAMA.has(t) && cpuOk(t));
   if (selection.chosenBy === "human" && selection.tier && runs(selection.tier)) return withBackend(selection.tier, "chosen");
-  const have = ["light", "lfm", "granite", "mini", "nano", "default"].filter((t) => installed[t] && runs(t));
+  const have = ["light", "granite", "mini", "nano", "default"].filter((t) => installed[t] && runs(t));
   if (have.length) { const t = have.includes(selection.tier) ? selection.tier : have[0]; return withBackend(t, "installed"); }
   if (roomForLarge && supports.default) return { tier: "default", reason: "desktop" };
   // a phone with about 4 GB (an iPhone 11 Pro, whatever its iOS) starts with the tiny model: the 2B one is 1.2 GB and the browser ends a page that holds that much there

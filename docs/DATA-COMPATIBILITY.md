@@ -89,6 +89,10 @@ A store this build keeps (a user or setting key in `key-classes.mjs`) is unknown
 
 The Release workflow starts after a production deploy. Before it tags anything it waits for the **Data upgrade** workflow (`.github/workflows/data-upgrade.yml`, which runs the two browser suites on every push to `main` and `dev` and every pull request) to pass for the same commit. A failure or a missing run means no release.
 
+## A saved choice of a model that is no longer offered
+
+`plc.models.v1` keeps its format. When it names a model this version withholds (`lfm`, LFM2.5-2.6B, since 2.x), the app reads it, never rewrites or removes it, says "not available in this version" (Settings > Models) and uses the starting model for now, never a provider. The choice is replaced only when the person chooses another model. Files of that model already on the device are listed under Settings > Models and Storage and backups, each with Remove. `tests/withheld-choice.test.mjs` holds it; the data snapshots that name `lfm` must still load unchanged (`data-upgrade.e2e.mjs`).
+
 ## Commands
 
 ```sh

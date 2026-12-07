@@ -1,6 +1,6 @@
 // The SHIPPED catalogue as manifests, built at run time from the catalogue data the package already carries (catalog-tiers.mjs). This is the only manifest module that imports that data, so a
 // consumer with its own catalogue (runtime.mjs) never loads it: shipped.mjs is the entry that does. No second copy of the pins is shipped.
-import { TIERS, VARIANT_INFO, WEBLLM_VARIANTS, W, L, LFM, GRANITE, MINI, NANO, LICENCE_TEXTS } from "./catalog-tiers.mjs";
+import { TIERS, WITHHELD_TIERS, VARIANT_INFO, WEBLLM_VARIANTS, W, L, LFM, GRANITE, MINI, NANO, LICENCE_TEXTS } from "./catalog-tiers.mjs";
 import { manifestFromDescriptor, rightsForLicence, mediaOf, slug } from "./manifest-view.mjs";
 
 function roleOf(name, engine) {
@@ -40,8 +40,8 @@ function manifestOf({ tierKey, info, id, revision, files, engine, runtime, needs
   return { tierKey, ...m };
 }
 
-/** All manifests of the shipped catalogue, keyed by manifest id: the default model's two builds and the five wllama models. */
-export function shippedManifests({ closureHash = null, descriptorFormat = null, wllamaRuntime = null } = {}) {
+/** All manifests of the shipped catalogue, keyed by manifest id: the default model's two builds and the four offered wllama models (the withheld one only on request). */
+export function shippedManifests({ closureHash = null, descriptorFormat = null, wllamaRuntime = null, withheld = false } = {}) {
   const out = [];
   for (const v of WEBLLM_VARIANTS) {
     const D = W[v]; const info = { ...TIERS.default, memory: VARIANT_INFO[v].memory };
@@ -50,9 +50,9 @@ export function shippedManifests({ closureHash = null, descriptorFormat = null, 
       needs: { webgpu: true, shaderF16: v === "q4f16_1", opfs: false, threadsBasis: "WebGPU engine: no threads" } }, closureHash, descriptorFormat));
     out.at(-1).variant = v;
   }
-  const wl = { light: L, lfm: LFM, granite: GRANITE, mini: MINI, nano: NANO };
+  const wl = { light: L, granite: GRANITE, mini: MINI, nano: NANO, ...(withheld ? { lfm: LFM } : {}) };   // lfm is withheld: only with `withheld: true`, never part of what is offered
   for (const [key, D] of Object.entries(wl)) {
-    const info = TIERS[key];
+    const info = TIERS[key] ?? WITHHELD_TIERS[key];
     out.push(manifestOf({ tierKey: key, info, id: "resource:model/" + slug(info.modelId), revision: D.sourceRevision,
       files: D.files, engine: "wllama", runtime: { engine: "wllama", version: info.runtime.version },
       needs: { webgpu: false, shaderF16: false, opfs: !info.tiny, threadsBasis: "single-thread compat build (the load config names runtime class compat)" } }, closureHash, descriptorFormat, wllamaRuntime));

@@ -59,10 +59,9 @@ Entries come from a registry (`chat/shell/registry.mjs`): adding a rail item, Ex
 |---|---|---|---|
 | Qwen3.5-2B (Q4_0) | 1.20 GB | GPU with shader-f16, or the processor | The starting model on phones and small devices. |
 | Qwen3.5-9B (WebLLM) | about 5.6 GB | GPU only | Chosen automatically on capable desktops. |
-| LFM2.5-2.6B (Q3_K_M, Liquid) | 1.37 GB | GPU with shader-f16, or the processor | Chosen by the person. 8,192-token window. LFM Open License v1.0. |
 | Granite 4.0 H 1B (Q4_K_M, IBM) | 0.90 GB | GPU with shader-f16, or the processor | Chosen by the person. Smallest download. 8,192-token window. Apache-2.0. |
 
-LFM2.5 and Granite are never picked for someone: the app starts with Qwen3.5. Pick them from the model menu next to the message box (or Settings > Models). Each is a catalogue tier (`runtime/providers/catalog.mjs`): files pinned by SHA-256, resumable download with stall recovery, deep verify and repair, and its own sampling settings.
+Granite is never picked for someone: the app starts with Qwen3.5. (LFM2.5-2.6B is withheld from this version: it is not offered, a saved choice of it is kept and shown as "not available in this version", and files already downloaded can be removed in Settings > Models and Storage; see `WITHHELD_TIERS` in `runtime/providers/catalog-tiers.mjs`.) Pick it from the model menu next to the message box (or Settings > Models). Each is a catalogue tier (`runtime/providers/catalog.mjs`): files pinned by SHA-256, resumable download with stall recovery, deep verify and repair, and its own sampling settings.
 
 **Storage and unloading.** Switching models starts a fresh engine, so the previous model's memory is returned at once; the downloaded files stay. Settings > Models lists every model with its size on this device, with **Unload** (free memory, keep the download) and **Remove** (delete the files) per model and a total, and Storage & backups has the same Remove buttons. `window.localModels.inspectAll()` and `removeTier(tier)` do the same from code.
 

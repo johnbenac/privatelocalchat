@@ -1,15 +1,16 @@
 import './helpers/install-app-config.mjs'; // the model sources the build writes into the page (docs/APP-CONFIG.md)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TIERS, TIER_ORDER, tierFiles, loadConfigFor, isWllamaTier, isTinyTier, resolveSources, OFFICIAL_SOURCES } from "../runtime/providers/catalog.mjs";
+import { TIERS, TIER_ORDER, isWithheldTier, tierFiles, loadConfigFor, isWllamaTier, isTinyTier, resolveSources, OFFICIAL_SOURCES } from "../runtime/providers/catalog.mjs";
 import { pickTier } from "../runtime/providers/auto-tier.mjs";
 import manifest from "../ops/cloudflare/gguf-models.json" with { type: "json" };
 
 const CDN = "https://cdn.aiofourown.com/models/";
 
-test("LFM2.5 and Granite are catalogued tiers served only from the project CDN", () => {
-  assert.deepEqual(TIER_ORDER, ["default", "light", "lfm", "granite", "mini", "nano"]);
-  for (const t of ["lfm", "granite"]) {
+test("Granite is a catalogued tier served only from the project CDN; LFM2.5 is withheld, not offered", () => {
+  assert.deepEqual(TIER_ORDER, ["default", "light", "granite", "mini", "nano"]);
+  assert.ok(!isWllamaTier("lfm") && !("lfm" in TIERS) && isWithheldTier("lfm"));
+  for (const t of ["granite"]) {
     assert.ok(isWllamaTier(t));
     const files = tierFiles(t);
     assert.ok(files.length >= 6);
@@ -24,7 +25,7 @@ test("LFM2.5 and Granite are catalogued tiers served only from the project CDN",
 });
 
 test("the repository manifest and the catalogue agree on every file", () => {
-  for (const [key, tier] of [["lfm25_2_6b_q3", "lfm"], ["granite40_h_1b_q4km", "granite"], ["smollm2_135m_q4km", "nano"], ["granite40_h_350m_q4km", "mini"]]) {
+  for (const [key, tier] of [["granite40_h_1b_q4km", "granite"], ["smollm2_135m_q4km", "nano"], ["granite40_h_350m_q4km", "mini"]]) {
     const m = manifest[key], files = tierFiles(tier);
     assert.equal(m.files.length, files.length);
     m.files.forEach((f, i) => { assert.equal(files[i].path, f.path); assert.equal(files[i].sha256, f.sha256); assert.equal(files[i].bytes, f.bytes); });
@@ -33,20 +34,20 @@ test("the repository manifest and the catalogue agree on every file", () => {
 });
 
 test("a tier base can be overridden explicitly and the label says so", () => {
-  const r = resolveSources({ wllamaTierBase: { lfm: "https://example.test/lfm" } });
-  assert.equal(r.sources.wllamaTierBase.lfm, "https://example.test/lfm/");
-  assert.equal(r.sources.wllamaTierBase.granite, OFFICIAL_SOURCES.wllamaTierBase.granite);
+  const r = resolveSources({ wllamaTierBase: { granite: "https://example.test/granite" } });
+  assert.equal(r.sources.wllamaTierBase.granite, "https://example.test/granite/");
+  assert.equal(r.sources.wllamaTierBase.nano, OFFICIAL_SOURCES.wllamaTierBase.nano);
   assert.equal(r.overridden, true);
 });
 
 const gpu = { webgpu: { available: true, shaderF16: true }, wasm: { available: true, simd: true }, deviceMemoryGB: 16 };
 test("a model the person chose is honoured, on the GPU and on the processor; nothing picks it for them", () => {
-  assert.equal(pickTier({ env: gpu, selection: { tier: "lfm", chosenBy: "human" } }).tier, "lfm");
+  assert.notEqual(pickTier({ env: gpu, selection: { tier: "lfm", chosenBy: "human" } }).tier, "lfm", "a saved choice of the withheld model is not honoured");
   assert.equal(pickTier({ env: gpu, selection: { tier: "granite", chosenBy: "human" } }).tier, "granite");
   assert.equal(pickTier({ env: gpu, installed: { granite: true }, selection: { tier: "light", chosenBy: "default" } }).tier, "granite");
   const cpu = { webgpu: { available: false }, wasm: { available: true, simd: true }, deviceMemoryGB: 16 };
-  const c = pickTier({ env: cpu, selection: { tier: "lfm", chosenBy: "human" } });
-  assert.deepEqual([c.tier, c.backend], ["lfm", "cpu"]);
+  const c = pickTier({ env: cpu, selection: { tier: "granite", chosenBy: "human" } });
+  assert.deepEqual([c.tier, c.backend], ["granite", "cpu"]);
   assert.equal(pickTier({ env: gpu, selection: { tier: "light", chosenBy: "default" } }).tier, "default");
   assert.equal(pickTier({ env: { ...gpu, deviceMemoryGB: 4 }, selection: { tier: "light", chosenBy: "default" } }).tier, "light");
 });
@@ -78,5 +79,5 @@ test("the tiny models are catalogued, small, Apache-2.0, single files on the pro
     assert.ok(cfg.context.n_ctx <= 4096);
   }
   assert.ok(TIERS.nano.downloadBytes < TIERS.mini.downloadBytes && TIERS.mini.downloadBytes < TIERS.granite.downloadBytes);
-  for (const big of ["default", "light", "lfm", "granite"]) assert.ok(!isTinyTier(big));
+  for (const big of ["default", "light", "granite"]) assert.ok(!isTinyTier(big));
 });

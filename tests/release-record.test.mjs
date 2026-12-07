@@ -48,11 +48,16 @@ test('every model has a credit, a licence, a pinned revision and a notice with i
     const id=m.name+'|'+m.revision;assert.ok(!seen.has(id),'once only: '+id);seen.add(id);
   }
   const {CATALOG_DATA}=await import('../runtime/providers/catalog-data.mjs');
+  const {LFM}=await import('../runtime/providers/catalog-tiers.mjs');
   const pinned=Object.values(CATALOG_DATA).flatMap(d=>d.dir?[d.dir.split('/')[1]]:[]);
   assert.ok(pinned.length>=4);
-  // Models whose generated notice is not published yet are not in the record (it has no entry without a notice and its digest); they are credited in THIRD-PARTY-NOTICES.md. Remove a pin here when its notice exists and it is listed.
-  const NO_NOTICE_YET=['f4a289c8a200a5ca71005ba7abc2dad33058a450'];
-  for(const rev of pinned.filter(r=>!NO_NOTICE_YET.includes(r)))assert.ok(rec.models.some(m=>m.revision===rev),'the catalogue pin '+rev+' is in the record');
+  // The record lists exactly what the app OFFERS. A withheld model (lfm: still pinned in the catalogue data, not offered) is not in it; every other catalogue pin is.
+  const WITHHELD=[LFM.sourceRevision];
+  for(const rev of pinned.filter(r=>!WITHHELD.includes(r)))assert.ok(rec.models.some(m=>m.revision===rev),'the catalogue pin '+rev+' is in the record');
+  for(const rev of WITHHELD)assert.ok(!rec.models.some(m=>m.revision===rev),'a withheld model is not in the record: '+rev);
+  assert.ok(!/LFM|Liquid/i.test(JSON.stringify(rec.models)));
+  // the voices and the search model are offered too (their pins are outside the tier catalogue)
+  assert.deepEqual(rec.models.map(m=>m.name).sort(),['Granite 4.0 H 1B, Q4_K_M','Granite 4.0 H 350M, Q4_K_M','Kitten TTS Nano 0.8, int8','Kokoro-82M v1.0, ONNX q8','Qwen3.5-2B, Q4_0','Qwen3.5-9B, q4f16_1 (MLC)','Qwen3.5-9B, q4f32_1 (MLC)','SmolLM2-135M-Instruct, Q4_K_M','Whisper tiny.en, ONNX Q8','mdbr-leaf-ir, int8 ONNX'].sort());
 });
 
 test('the record names no board card and no project of origin',()=>{

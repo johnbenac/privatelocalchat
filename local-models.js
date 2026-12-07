@@ -328,7 +328,7 @@ function renderReadiness(s,supported,ready) {
 }
 // The wllama models run on the graphics card, or on the processor when there is no usable card (slower); the tiny ones can on iPhone and iPad too. The WebLLM model needs the card.
 const cpuOk=(tier)=>Boolean(env)&&cpuBackendSupport({env,userAgent:navigator.userAgent,maxTouchPoints:navigator.maxTouchPoints||0,tier}).ok;
-const isWllama=t=>isPrivateTier(t)||t==='light'||t==='lfm'||t==='granite'||t==='mini'||t==='nano';
+const isWllama=t=>isPrivateTier(t)||t==='light'||t==='granite'||t==='mini'||t==='nano';
 const isSupported=s=>{const tier=s.selection.tier;return isPrivateTier(tier)?cpuOk('light'):isWllama(tier)?gpuRunsLight(env)||cpuOk(tier):!!env?.webgpu.available;};
 const onCpu=s=>isPrivateTier(s.selection.tier)||isWllama(s.selection.tier)&&!gpuRunsLight(env)&&cpuOk(s.selection.tier);
 // The model memory manager (runtime/memory-manager.mjs) is created by the page; with "One model at a time" on, using the chat model first unloads the others.
@@ -350,7 +350,7 @@ function applyMode() {
 }
 async function action(fn) {try {await fn();} catch(e) {showError(e);} }
 // What this app passes to the shared preparer (model-runtime prepare-device): its own storage key (classified in chat/vault/key-classes.mjs), the six text tiers it may download, and its lock name.
-const DOWNLOAD_INTENT_KEY='plc.downloadIntent.v1',DOWNLOAD_TIERS=['light','default','lfm','granite','mini','nano'];
+const DOWNLOAD_INTENT_KEY='plc.downloadIntent.v1',DOWNLOAD_TIERS=['light','default','granite','mini','nano'];
 downloadRecovery=createDownloadRecovery({host,storage:localStorage,intentKey:DOWNLOAD_INTENT_KEY,tiers:DOWNLOAD_TIERS,lockName:'plc:model-download:v1',
  sourceBinding:()=>readPersonalSources(appLocal)[0]?.id??null,
  beforeInstall:()=>{
@@ -503,7 +503,9 @@ window.localModels={
   reloadApp(){$('reloadApp').click();},
   async freeMemory(){if(activeGeneration)throw new Error('Wait for the reply to finish, or press Stop.');userFreed=true;await host.unload();await host.inspect();},
   /** Check the downloaded files of every model (storage screen, so each can be removed). Tiers are checked one after another. */
-  async inspectAll(){await initFinished;for(const tier of Object.keys(host.getState().tiers)){try{await host.inspect(tier);}catch{/* recorded in the state */}}return host.getState();},
+  async inspectAll(){await initFinished;for(const tier of [...Object.keys(host.getState().tiers),...Object.keys(host.getState().withheld||{})]){try{await host.inspect(tier);}catch{/* recorded in the state */}}return host.getState();},
+  /** Check the files of the models this version no longer offers (so Settings can show a copy still on the device, to remove it). Once per page; a busy manager is tried again by the next call. */
+  async inspectWithheld(){await initFinished;for(const tier of Object.keys(host.getState().withheld||{})){try{await host.inspect(tier);}catch{/* recorded in the state */}}return host.getState();},
   /** Delete one model's downloaded files (the person confirmed in the page). Unloads it first when it is the loaded one. */
   async removeTier(tier){await initFinished;downloadRecovery.cancel();for(let i=0;i<1200&&host.getState().busy;i++)await new Promise(r=>setTimeout(r,100));/* the engine refuses to delete files while any model is in memory, so memory is freed first (the next message loads it again) */if(host.getState().load.state!=='unloaded'){userFreed=true;await host.unload();}await host.remove(tier,{confirmed:true});return host.getState();},
   async refreshStorage(){await host.refreshStorage();return state?.storage;},

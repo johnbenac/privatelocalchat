@@ -17,9 +17,9 @@ export const LFM = CATALOG_DATA.wllamaLfm25_2_6b;
 export const GRANITE = CATALOG_DATA.wllamaGranite40h1b;
 export const MINI = CATALOG_DATA.wllamaGranite40h350m;
 export const NANO = CATALOG_DATA.wllamaSmolLM2_135m;
-export const WLLAMA_DATA = Object.freeze({ light: L, lfm: LFM, granite: GRANITE, mini: MINI, nano: NANO });
+export const WLLAMA_DATA = Object.freeze({ light: L, lfm: LFM, granite: GRANITE, mini: MINI, nano: NANO }); // lfm: withheld, see WITHHELD_TIERS
 /** Tiers served by the wllama engine (llama.cpp in WebAssembly): they share the runtime, the OPFS cache and the processor fallback. */
-export const WLLAMA_TIERS = Object.freeze(["light", "lfm", "granite", "mini", "nano"]);
+export const WLLAMA_TIERS = Object.freeze(["light", "granite", "mini", "nano"]);
 /** The tiny models (a few hundred megabytes in memory at most): small enough for a phone with little free storage, and for iPhone and iPad on the processor. */
 export const TINY_TIERS = Object.freeze(["mini", "nano"]);
 export const isTinyTier = (t) => TINY_TIERS.includes(t);
@@ -62,20 +62,6 @@ export const TIERS = Object.freeze({
     memory: { steadyBytes: 2.3e9, peakBytes: 2.8e9, note: "about 2.3 GB resident (measured)" },
     speed: { decodeTokPerSec: "about 30", bodyStepSeconds: "about 4.4", chatTurnFirstTokenSeconds: "about 1.7", loadSecondsWarm: 5 },
     strengths: "Small and quick to load. Cautions: it is NOT grammar constrained (the reply is checked after it is written and a bad one fails the attempt), it picked an offer in every one of 10 'nothing fits' trials, and its prose is weaker.",
-    cacheKind: "OPFS (wllama cache directory)"
-  }),
-  lfm: Object.freeze({
-    tier: "lfm", label: "LFM2.5-2.6B (Liquid)", engine: "wllama", adapter: "wllama",
-    modelId: "lfm2.5-2.6b-q3_k_m", family: "LFM2.5", paramsB: 2.6, quantization: "Q3_K_M",
-    license: "LFM Open License v1.0", licenseNote: "LiquidAI/LFM2.5-2.6B, free for use below the licence's revenue threshold; quantised by the owner's pinned toolchain. The licence text is served beside the files.",
-    runtime: { name: "wllama", version: "3.5.1 retained-v1q-chat-stable-slim-20260901", license: "owner build of llama.cpp (MIT) via wllama (MIT)" },
-    contextWindowTokens: 8192, maxOutputTokens: 1024,
-    structured: { "json-schema": "validated" },
-    downloadBytes: LFM.totalBytes,
-    memory: { steadyBytes: 2.2e9, peakBytes: 2.9e9, note: "estimate from the file size plus context; see docs/CHAT-FEATURES.md for what was measured" },
-    sampling: { temperature: 0.3, topP: 0.9, topK: 40, repetitionPenalty: 1.05 },
-    speed: { decodeTokPerSec: "about 1.3 on a processor with no GPU (measured 2026-11-02, single thread); GPU not measured", bodyStepSeconds: "not yet measured", chatTurnFirstTokenSeconds: "about 15 for the first turn on a processor", loadSecondsWarm: 7 },
-    strengths: "A stronger writer and reasoner than the 2B Qwen at a similar size, with a hybrid design that keeps memory low for long chats. Q3 quantisation trades a little accuracy for size.",
     cacheKind: "OPFS (wllama cache directory)"
   }),
   granite: Object.freeze({
@@ -122,7 +108,31 @@ export const TIERS = Object.freeze({
   })
 });
 
-export const TIER_ORDER = Object.freeze(["default", "light", "lfm", "granite", "mini", "nano"]);
+export const TIER_ORDER = Object.freeze(["default", "light", "granite", "mini", "nano"]);
+
+/**
+ * WITHHELD tiers: models this version no longer OFFERS (not in TIERS, TIER_ORDER, the pickers or the device policy) but whose pins and info are kept, so a person's saved choice
+ * can be named ("not available in this version"), their downloaded files can still be inspected and removed, and the model can be offered again by moving its entry back to TIERS
+ * and TIER_ORDER. Nothing here is ever downloaded, loaded or chosen. lfm (LFM2.5-2.6B, Q3_K_M): withheld because the licence's terms and revenue threshold have not been reviewed.
+ */
+export const WITHHELD_TIERS = Object.freeze({
+  lfm: Object.freeze({
+    withheld: true,
+    tier: "lfm", label: "LFM2.5-2.6B (Liquid)", engine: "wllama", adapter: "wllama",
+    modelId: "lfm2.5-2.6b-q3_k_m", family: "LFM2.5", paramsB: 2.6, quantization: "Q3_K_M",
+    license: "LFM Open License v1.0", licenseNote: "LiquidAI/LFM2.5-2.6B, free for use below the licence's revenue threshold; quantised by the owner's pinned toolchain. The licence text is served beside the files.",
+    runtime: { name: "wllama", version: "3.5.1 retained-v1q-chat-stable-slim-20260901", license: "owner build of llama.cpp (MIT) via wllama (MIT)" },
+    contextWindowTokens: 8192, maxOutputTokens: 1024,
+    structured: { "json-schema": "validated" },
+    downloadBytes: LFM.totalBytes,
+    memory: { steadyBytes: 2.2e9, peakBytes: 2.9e9, note: "estimate from the file size plus context; see docs/CHAT-FEATURES.md for what was measured" },
+    sampling: { temperature: 0.3, topP: 0.9, topK: 40, repetitionPenalty: 1.05 },
+    speed: { decodeTokPerSec: "about 1.3 on a processor with no GPU (measured 2026-11-02, single thread); GPU not measured", bodyStepSeconds: "not yet measured", chatTurnFirstTokenSeconds: "about 15 for the first turn on a processor", loadSecondsWarm: 7 },
+    strengths: "A stronger writer and reasoner than the 2B Qwen at a similar size, with a hybrid design that keeps memory low for long chats. Q3 quantisation trades a little accuracy for size.",
+    cacheKind: "OPFS (wllama cache directory)"
+  })
+});
+export const isWithheldTier = (t) => Object.hasOwn(WITHHELD_TIERS, t);
 
 /** The build of the default model for a GPU: f16 where shader-f16 exists, else f32. Capability decides (DEC 57). null: no WebGPU. */
 export function chooseWebllmVariant(env) {
@@ -141,7 +151,7 @@ export function tierFiles(tier, sources, variant = DEFAULT_VARIANT) {
     files.push({ path: V.lib.path, bytes: V.lib.bytes, sha256: V.lib.sha256, url: sources.webllmLibBase[variant] + V.lib.path, scope: "webllm/wasm" });
     return files;
   }
-  if (isWllamaTier(tier)) {
+  if (isWllamaTier(tier) || isWithheldTier(tier)) {
     const base = tier === "light" ? sources.wllamaModelBase : sources.wllamaTierBase[tier];
     return WLLAMA_DATA[tier].files.map((f) => ({ path: f.path, bytes: f.bytes, sha256: f.sha256, url: base + f.path, scope: "opfs" }));
   }

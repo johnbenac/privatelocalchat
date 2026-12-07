@@ -6,7 +6,7 @@ import { appConfig } from "./app-config.mjs";
 import * as pure from "./catalog-tiers.mjs";
 import { W, L, LFM, GRANITE, MINI, NANO, WEBLLM_VARIANTS, DEFAULT_VARIANT } from "./catalog-tiers.mjs";
 
-export { TIERS, TIER_ORDER, VARIANT_INFO, DEFAULT_VARIANT, WEBLLM_VARIANTS, WLLAMA_TIERS, TINY_TIERS, isTinyTier, isWllamaTier, chooseWebllmVariant } from "./catalog-tiers.mjs";
+export { TIERS, WITHHELD_TIERS, isWithheldTier, TIER_ORDER, VARIANT_INFO, DEFAULT_VARIANT, WEBLLM_VARIANTS, WLLAMA_TIERS, TINY_TIERS, isTinyTier, isWllamaTier, chooseWebllmVariant } from "./catalog-tiers.mjs";
 
 const CONFIG = appConfig();
 // the origin of an address ("" for a path on this host), without naming any host
@@ -58,7 +58,7 @@ export function loadConfigFor(tier, { sources = OFFICIAL_SOURCES, runtimeDir = n
 /** The original catalogue as the object createModelHost takes (the same shape catalog-core.mjs makes from manifests), read from the page's configuration. */
 export function legacyCatalog() {
   return Object.freeze({
-    id: "legacy", tiers: pure.TIERS, order: pure.TIER_ORDER, defaultTier: "light", variantInfo: pure.VARIANT_INFO, defaultVariant: pure.DEFAULT_VARIANT,
+    id: "legacy", tiers: pure.TIERS, withheld: pure.WITHHELD_TIERS, order: pure.TIER_ORDER, defaultTier: "light", variantInfo: pure.VARIANT_INFO, defaultVariant: pure.DEFAULT_VARIANT,
     ladder: Object.freeze([{ tier: "default", variant: "q4f16_1" }, { tier: "default", variant: "q4f32_1" }, { tier: "light" }, { id: "smaller-than-2b", notCatalogued: true }]),
     settingsKey: "plc.models.v1", ladderStartTier: "light",
     texts: { defaultReason: "The smaller Qwen3.5-2B model is the starting choice. Select the quality model if this device supports it.", reasonFor: (tier, at) => { const when = at ? ` on ${new Date(at).toLocaleString()}` : ""; if (tier === "light") return `Light tier, chosen by you${when}. It uses less memory than the quality model.`; if (tier === "default") return `Quality tier, chosen by you${when}.`; return null; } },

@@ -21,8 +21,8 @@ export function createStorageUi(host) {
     const btn = (label, fn, cls = 'secondary') => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', fn); return b; };
     if (stateNow) {
       const mv = await import(host.moduleBase() + 'chat/models/models-view.mjs');
-      mv.languageRows(stateNow, { mode: lm.mode }).forEach(vm => {
-        const tier = vm.id, item = stateNow.tiers[tier], present = vm.bytesOnDevice || 0;
+      [...mv.languageRows(stateNow, { mode: lm.mode }), ...mv.withheldRows(stateNow)].forEach(vm => {
+        const tier = vm.id, item = stateNow.tiers[tier] || stateNow.withheld[tier], present = vm.bytesOnDevice || 0;
         row('Chat model: ' + (item.info.modelId || tier), mv.stateLine(vm), vm.state === 'loaded' ? 'In memory now' : '',
           present > 0 ? btn('Remove files', async () => { if (!await confirmDialog('Remove ' + (item.info.label || item.info.modelId) + '?', 'This deletes the downloaded model files (' + humanSize(present) + ') from this device. Your conversations are kept, and you can download it again later.', 'Remove files', { danger: true })) return; try { await lm.removeTier(tier); showToast('Removed. ' + humanSize(present) + ' freed.'); } catch (e) { showToast(e.message); } openStorageRefresh(); }) : null);
       });

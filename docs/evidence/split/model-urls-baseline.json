@@ -1387,40 +1387,6 @@
     }
    ]
   },
-  "lfm": {
-   "-": [
-    {
-     "url": "https://cdn.aiofourown.com/models/LFM2.5-2.6B-Q3_K_M/f4a289c8a200a5ca71005ba7abc2dad33058a450/lfm2.5-2.6b-q3-k-m-dd4623a74-split.gguf-00001-of-00006.gguf",
-     "bytes": 262781600,
-     "sha256": "488a959f5bd9fb3bc8d58d3da6adc6a16e2c5163c1d6d16114153f6db9a3ecfe"
-    },
-    {
-     "url": "https://cdn.aiofourown.com/models/LFM2.5-2.6B-Q3_K_M/f4a289c8a200a5ca71005ba7abc2dad33058a450/lfm2.5-2.6b-q3-k-m-dd4623a74-split.gguf-00002-of-00006.gguf",
-     "bytes": 251228768,
-     "sha256": "6616bddb49507826b54f1824fff68e4e511fd3b1b0d843d782361309803b8b05"
-    },
-    {
-     "url": "https://cdn.aiofourown.com/models/LFM2.5-2.6B-Q3_K_M/f4a289c8a200a5ca71005ba7abc2dad33058a450/lfm2.5-2.6b-q3-k-m-dd4623a74-split.gguf-00003-of-00006.gguf",
-     "bytes": 244003488,
-     "sha256": "1522f0c25bdeff98af95126950450c4aecbfb3bc618372b7b69ef66cf50fc6cb"
-    },
-    {
-     "url": "https://cdn.aiofourown.com/models/LFM2.5-2.6B-Q3_K_M/f4a289c8a200a5ca71005ba7abc2dad33058a450/lfm2.5-2.6b-q3-k-m-dd4623a74-split.gguf-00004-of-00006.gguf",
-     "bytes": 251187072,
-     "sha256": "78da32222dcd9612fad563655262f4282807a80e701b5ac567a4c33396159d71"
-    },
-    {
-     "url": "https://cdn.aiofourown.com/models/LFM2.5-2.6B-Q3_K_M/f4a289c8a200a5ca71005ba7abc2dad33058a450/lfm2.5-2.6b-q3-k-m-dd4623a74-split.gguf-00005-of-00006.gguf",
-     "bytes": 249206304,
-     "sha256": "96c64033c89c160d7c184bfc150dfcc42e46a51cce46fb090c4a3263fd0eff7d"
-    },
-    {
-     "url": "https://cdn.aiofourown.com/models/LFM2.5-2.6B-Q3_K_M/f4a289c8a200a5ca71005ba7abc2dad33058a450/lfm2.5-2.6b-q3-k-m-dd4623a74-split.gguf-00006-of-00006.gguf",
-     "bytes": 108438880,
-     "sha256": "fefbf7f5b1dbea7d6b13c506730c14ec6ecb97f7720e3d43398b089c37307606"
-    }
-   ]
-  },
   "granite": {
    "-": [
     {

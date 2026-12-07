@@ -287,7 +287,7 @@ node fetch-models.mjs --tier nano,mini --root /srv/plc --use-local
 It does nothing unless you name a tier or `--all`. Without one it says so and lists the tiers:
 
 ```
-Refused: Nothing to fetch: name a tier with --tier (default, light, lfm, granite, mini, nano) or use --all. A full copy is about 14 GB.
+Refused: Nothing to fetch: name a tier with --tier (default, light, granite, mini, nano) or use --all. A full copy is about 13 GB.
 ```
 
 The list of files comes from `models.json` in the release: every file with its size and SHA-256, the same pins the app checks. The sizes below are read from it (`--dry-run` shows them for what you name):
@@ -296,12 +296,11 @@ The list of files comes from `models.json` in the release: every file with its s
 | --- | --- | --- |
 | `default` | 262 | 10.1 GB |
 | `light` | 13 | 1.2 GB |
-| `lfm` | 6 | 1.4 GB |
 | `granite` | 12 | 0.9 GB |
 | `mini` | 1 | 0.2 GB |
 | `nano` | 1 | 0.1 GB |
 
-The voices are two more sets (`--voices`, about 0.1 GB together), and `--all` takes every tier and every voice: about 14 GB. `--tier` takes several names separated by commas.
+The voices are two more sets (`--voices`, about 0.1 GB together), and `--all` takes every tier and every voice: about 13 GB. `--tier` takes several names separated by commas.
 
 Before it downloads it prints the number of files and bytes and checks that the disk has room (with a margin). It downloads three files at a time to `<file>.part`, continues a stopped download from where it stopped, checks size and SHA-256, and renames a file into place only when it is right. A file already there that is right is skipped (`--deep` checks its hash too); one that is wrong is replaced. It never deletes a file it does not know. A server that sends other bytes is refused. Run the same command again after any failure.
 

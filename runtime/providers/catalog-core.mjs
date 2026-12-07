@@ -21,11 +21,13 @@ const originOf = (u) => /^https?:\/\/[^/]+/i.exec(String(u))?.[0] ?? "this host"
  *   loadOptions {buildId, nBatch?, nUbatch?}  data the wllama load config needs (an entry may carry its own `loadOptions`)
  *   resolveSources(overrides)                 the consumer's own: how an override of the sources is read, labelled and checked (default: root and libBase only; unknown keys are refused)
  */
-export function createCatalog({ id = "catalog", entries, order = Object.keys(entries), defaultTier = order[0], texts = {}, sources = null, chooseVariant = null, ladder = [], extraContext = {}, loadOptions = {}, resolveSources: ownResolveSources = null, settingsKey = null, ladderStartTier = null } = {}) {
+export function createCatalog({ id = "catalog", entries, order = Object.keys(entries), defaultTier = order[0], texts = {}, sources = null, chooseVariant = null, ladder = [], extraContext = {}, withheld = [], loadOptions = {}, resolveSources: ownResolveSources = null, settingsKey = null, ladderStartTier = null } = {}) {
   if (!entries || typeof entries !== "object") throw new TypeError("createCatalog needs entries");
   for (const k of order) if (!entries[k]) throw new RangeError(`order names ${k}, which has no entry`);
   if (!order.includes(defaultTier)) throw new RangeError(`the default tier ${defaultTier} is not in the order`);
+  for (const k of withheld) { if (!entries[k]) throw new RangeError(`withheld names ${k}, which has no entry`); if (order.includes(k)) throw new RangeError(`${k} is both offered and withheld`); }
   const tiers = Object.freeze(Object.fromEntries(order.map((k) => [k, entries[k].info])));
+  const withheldInfo = Object.freeze(Object.fromEntries(withheld.map((k) => [k, entries[k].info])));
   const variantInfo = {}; let defaultVariant = null;
   for (const k of order) { const e = entries[k]; if (e.variants) { for (const [vk, v] of Object.entries(e.variants)) variantInfo[vk] = v.variantInfo; defaultVariant ??= e.defaultVariant ?? Object.keys(e.variants)[0]; } }
   const manifestOf = (tier, variant) => {
@@ -43,7 +45,7 @@ export function createCatalog({ id = "catalog", entries, order = Object.keys(ent
     return m.view.files.filter((f) => f.role !== "licence").map((f) => { const a = byName.get(f.name); const base = f.role === "runtime" ? slash(typeof srcs.libBase === "object" && srcs.libBase !== null ? srcs.libBase[variant ?? entries[tier].defaultVariant] : srcs.libBase) : placeOf(entries[tier], srcs, tier, variant); return { path: f.name, bytes: a.bytes, sha256: a.sha256, url: base + f.name, scope: f.scope }; });
   };
   const api = {
-    id, tiers, order: Object.freeze([...order]), defaultTier, ...(settingsKey ? { settingsKey } : {}), ...(ladderStartTier ? { ladderStartTier } : {}), variantInfo: Object.freeze(variantInfo), defaultVariant, ladder: Object.freeze([...ladder]),
+    id, tiers, withheld: withheldInfo, order: Object.freeze([...order]), defaultTier, ...(settingsKey ? { settingsKey } : {}), ...(ladderStartTier ? { ladderStartTier } : {}), variantInfo: Object.freeze(variantInfo), defaultVariant, ladder: Object.freeze([...ladder]),
     texts: { defaultReason: texts.defaultReason ?? DEFAULT_REASON, reasonFor: texts.reasonFor ?? null, notice: texts.notice ?? null },
     chooseVariant: (env) => (chooseVariant ? chooseVariant(env) : null),
     /** The info of a tier once a build is chosen (the model id, quantization, size and memory of that build), as the default tier's info gets rewritten when the GPU is probed. */

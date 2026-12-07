@@ -10,7 +10,7 @@ This page is the short version. `RUN-IT.md` (in the source repository's `docs/`)
 - **Headers a host must send:** `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` on every response (the page must be cross-origin isolated so on-device models can use threads), and `Cache-Control: no-cache` on `/sw.js`, `/build-info.js` and `/version.json` (so a copy learns about a newer build). The build writes them to `app/_headers`; `node headers.mjs nginx` or `node headers.mjs caddy` prints them for those servers.
 - **Browser features:** a secure context (`https://`, or `http://localhost` on the same computer), service workers, WebAssembly; WebGPU for the largest model. A phone served over plain `http://` on your network loads the page but not the on-device features.
 - **Node.js or other tools:** Node.js 20 or newer to run `serve.mjs` and the operator tools; Node.js 22 to build from source. Nothing else. No database, no account, no service.
-- **Disk, memory and bandwidth:** the app itself is about 85 MB. Models are downloaded by each person's browser (from 0.1 GB for the smallest to about 10 GB for the default) unless you host them yourself; a full set is about 14 GB.
+- **Disk, memory and bandwidth:** the app itself is about 85 MB. Models are downloaded by each person's browser (from 0.1 GB for the smallest to about 10 GB for the default) unless you host them yourself; a full set is about 13 GB.
 
 ## Unpack it, or build it
 

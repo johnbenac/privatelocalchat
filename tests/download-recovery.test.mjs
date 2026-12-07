@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createDownloadRecovery as create} from '../runtime/providers/prepare-device.mjs';
 const KEY='plc.downloadIntent.v1';
 // What local-models.js passes to the shared recovery: this app's key, its six text tiers and its lock name (the storage and the lock are each test's own).
-const createDownloadRecovery=o=>create({intentKey:KEY,tiers:['light','default','lfm','granite','mini','nano'],lockName:'plc:model-download:v1',...o});
+const createDownloadRecovery=o=>create({intentKey:KEY,tiers:['light','default','granite','mini','nano'],lockName:'plc:model-download:v1',...o});
 const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 function fixture(storage=new Map(), sourceBinding=()=>null){
  const jobs=[],states=[];let complete=false,failures=0,installs=0,loads=0,cancels=0,connected=true;

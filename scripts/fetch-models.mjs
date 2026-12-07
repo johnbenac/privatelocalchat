@@ -61,7 +61,7 @@ const HELP = `Usage: node fetch-models.mjs (--tier a,b,... | --all) [--voices] [
          [--dry-run] [--deep] [--use-local]
 
   --tier a,b   fetch these tiers (see models.json for their names)
-  --all        every tier, all voices and the embedding files (a full copy is about 14 GB)
+  --all        every tier, all voices and the embedding files (a full copy is about 13 GB)
   --voices     add all voices;  --embedding  add the embedding files
   --from BASE  where to fetch from: an https address ending in /  (http only for this computer)
   --dir DIR    where the files go (default ./models);  --root R  means R/models
@@ -205,7 +205,7 @@ async function main(argv) {
   if (o.help) { console.log(HELP); return 0; }
   const manifest = await loadManifest(o.manifest ? path.resolve(o.manifest) : path.join(HERE, 'models.json'));
   const known = Object.keys(manifest.tiers);
-  if (!o.all && !o.tiers.length) refuse('Nothing to fetch: name a tier with --tier (' + known.join(', ') + ') or use --all. A full copy is about 14 GB.');
+  if (!o.all && !o.tiers.length) refuse('Nothing to fetch: name a tier with --tier (' + known.join(', ') + ') or use --all. A full copy is about 13 GB.');
   for (const t of o.tiers) if (!Object.hasOwn(manifest.tiers, t)) refuse('Unknown tier "' + t + '". The tiers are: ' + known.join(', ') + '.');
   if (o.useLocal && !o.root) refuse('--use-local needs --root <operator root>, the folder that holds config/.');
 

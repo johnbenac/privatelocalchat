@@ -9,7 +9,7 @@ import { siteLinks } from "../site/site-links.mjs";
 import { appConfig } from "../../runtime/providers/app-config.mjs";
 import { personalSource } from "../models/personal-sources.mjs";
 import { sourceLabelAndHost } from "../models/source-notice.mjs";
-import { languageRows, voiceRows, otherRows, stateLine, toggleAction, ACTION_LABEL, sizeText } from "../models/models-view.mjs";
+import { languageRows, withheldRows, withheldChoiceNote, voiceRows, otherRows, stateLine, toggleAction, ACTION_LABEL, sizeText } from "../models/models-view.mjs";
 
 export const UPDATED_BY_HOST_LINE = "This copy is updated by whoever hosts it.";
 
@@ -73,14 +73,21 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
     if (vm.bytesOnDevice > 0 && vm.state !== "downloading") controls.push(btn("Remove", async () => { if (!await ask("Remove " + vm.label + "?", "It is deleted from this device. Your chats are kept, and you can download it again later.", "Remove")) return; try { await L.removeTier(vm.id); await L.inspectAll(); } catch (e) { app.toast?.(e.message); } paintLanguage(); }, "danger"));
     return controls;
   }
+  let withheldChecked = false;
   function paintLanguage() {
     const L = lm();
     segLocal.setAttribute("aria-pressed", String(L?.mode === "local")); segApi.setAttribute("aria-pressed", String(L?.mode === "api"));
     installed.textContent = "";
     if (!L || !L.state) { installed.append(h("div", { class: "set-row" }, h("div", { class: "set-text" }, h("div", { class: "set-desc", text: "Checking this device…" })))); return; }
     const rows = languageRows(L.state, { mode: L.mode, hide: L.qualityAvailable === false ? ["default"] : [] });
+    if (!withheldChecked && L.inspectWithheld && !L.state.busy) { withheldChecked = true; L.inspectWithheld().catch(() => {}); }
+    const gone = withheldChoiceNote(L.state);
+    if (gone) installed.append(h("div", { class: "set-note", role: "status", id: "withheldChoiceNote", text: gone }));
     for (const vm of rows) installed.append(rowEl(vm, { controls: languageActions(vm, L) }));
-    const total = rows.reduce((n, r) => n + (r.bytesOnDevice || 0), 0);
+    // a model this version no longer offers, still on this device: only to remove its files
+    const left = withheldRows(L.state);
+    for (const vm of left) installed.append(rowEl(vm, { controls: [btn("Remove", async () => { if (!await ask("Remove " + vm.label + "?", "It is deleted from this device. Your chats are kept. This model is not available in this version, so it cannot be downloaded again here.", "Remove")) return; try { await L.removeTier(vm.id); await L.inspectAll(); } catch (e) { app.toast?.(e.message); } }, "danger")] }));
+    const total = [...rows, ...left].reduce((n, r) => n + (r.bytesOnDevice || 0), 0);
     installed.append(h("div", { class: "set-row" }, h("div", { class: "set-text" }, h("div", { class: "set-label", text: "Total on this device" }), h("div", { class: "set-desc", text: total < 1e5 ? "Nothing downloaded" : sizeText(total) })), h("div", { class: "set-control" })));
     const v = L.view;
     langDetails.textContent = L.mode === "local" ? v.details : "";

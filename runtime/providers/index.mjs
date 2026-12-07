@@ -14,7 +14,7 @@
 //   to the contract's ProviderError fields (class, message, detail) and carries `advice` for the human.
 export { createProvider, openPort } from "./client.mjs";
 export { createModelHost } from "./model-host.mjs";
-export { TIERS, TIER_ORDER, OFFICIAL_SOURCES, resolveSources, tierFiles, loadConfigFor } from "./catalog.mjs";
+export { TIERS, WITHHELD_TIERS, isWithheldTier, TIER_ORDER, OFFICIAL_SOURCES, resolveSources, tierFiles, loadConfigFor } from "./catalog.mjs";
 export { classifyEngineError, hostDiedError, toProviderErrorFields, parseOverflow, estimateTokens, ERROR_CLASSES } from "./errors.mjs";
 export { compareInventory, planInstall, createRateTracker } from "./verify.mjs";
 export { judgeStructured, extractJson, validateSchema } from "./structured.mjs";

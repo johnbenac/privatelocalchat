@@ -46,7 +46,7 @@ The page head (canonical, Open Graph and social-card addresses, structured data)
 ## Tests
 
 - `tests/app-config.test.mjs`: the module, the build's checks, the operator override.
-- `tests/model-urls.test.mjs`: with the shipped configuration the app requests exactly the 311 addresses in the baseline (309 downloads from the model source and the 2 app-served WebLLM libraries), each with its pin; every address is under the configured root; an operator source changes only the root.
+- `tests/model-urls.test.mjs`: with the shipped configuration the app requests exactly the 305 addresses in the baseline (303 downloads from the model source and the 2 app-served WebLLM libraries; the 6 files of the withheld lfm tier are no longer requested), each with its pin; every address is under the configured root; an operator source changes only the root.
 - `tests/site-identity.test.mjs`: the `site` block, the assistant's sentences, the share panel, and the page head with and without it.
 - `tests/e2e/model-sources.e2e.mjs`: four builds in a real browser: our site, a copy that is not our site (notice first, once; declining downloads nothing), an operator's source (only it is asked; wrong bytes are refused).
 - `tests/e2e/site-identity.e2e.mjs`: the three Share entry points and the share dialog with and without a site identity.

@@ -33,10 +33,11 @@ Credits, licences and sources of the models the app can download, as recorded by
 | Kitten TTS Nano 0.8, int8 (optional read-aloud voice) | KittenML | Apache-2.0 | https://huggingface.co/KittenML/kitten-tts-nano-0.8-int8 | unchanged |
 | Whisper tiny.en, ONNX Q8 (optional dictation) | onnx-community (ONNX conversion); original model OpenAI Whisper | Apache-2.0 (card); MIT notice for the original OpenAI Whisper | https://huggingface.co/onnx-community/whisper-tiny.en | unchanged |
 | Kokoro-82M v1.0 (q8 ONNX), optional more natural read-aloud voice | hexgrad (model); onnx-community (ONNX files) | Apache-2.0 (model cards). The training audio includes CC BY material: see the voice-model section below | https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX | see the licence text stored beside the files |
-| LFM2.5-2.6B, Q3_K_M (Liquid) | LiquidAI | LFM Open License v1.0 (free for use below the licence's revenue threshold) | https://huggingface.co/LiquidAI/LFM2.5-2.6B | quantised to Q3_K_M |
 | mdbr-leaf-ir, int8 ONNX (search by meaning) | MongoDB | Apache-2.0 | https://huggingface.co/MongoDB/mdbr-leaf-ir | unchanged |
 
 Model files are separate works. Their licences, not the GPL, apply to them.
+
+Not offered in this version (credit kept in case it returns): LFM2.5-2.6B, Q3_K_M, by LiquidAI (https://huggingface.co/LiquidAI/LFM2.5-2.6B), under the LFM Open License v1.0, quantised to Q3_K_M. This version does not download, load or list it; a copy a person already downloaded can be removed in Settings > Models.
 
 ## Data and dictionary licences (eSpeak NG)
 

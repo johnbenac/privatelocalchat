@@ -8,8 +8,8 @@
   },
   "release": {
     "version": "2.0.0",
-    "released_at": "2026-12-07T01:43:37Z",
-    "commit": "74e5c34716f5da737ac6a4cdf92a6294ab52cd06",
+    "released_at": "2026-12-07T18:24:16Z",
+    "commit": "3273e30e118ea494743ce62710d21ceada1feec3",
     "reported_at_url": "https://privatelocal.chat/version.json"
   },
   "licence": {
@@ -17,10 +17,10 @@
     "text_url": "https://privatelocal.chat/LICENSE"
   },
   "source": {
-    "archive_url": "https://github.com/johnbenac/privatelocalchat/archive/74e5c34716f5da737ac6a4cdf92a6294ab52cd06.tar.gz",
-    "file_name": "74e5c34716f5da737ac6a4cdf92a6294ab52cd06.tar.gz",
-    "sha256": "524d685eac1d684fb807d63ba55c9781cb72e4350ecdbae588dfef354b6925ae",
-    "bytes": 36175188
+    "archive_url": "https://github.com/johnbenac/privatelocalchat/archive/3273e30e118ea494743ce62710d21ceada1feec3.tar.gz",
+    "file_name": "3273e30e118ea494743ce62710d21ceada1feec3.tar.gz",
+    "sha256": "11bac0480096228b60518378fae82e9711b5808649afd2b4b75ae421de1ba535",
+    "bytes": 36181550
   },
   "notices": {
     "page_url": "https://privatelocal.chat/about/",
@@ -134,6 +134,35 @@
       "route_host": "cdn.aiofourown.com",
       "notice_url": "https://cdn.aiofourown.com/aiofourown/notices/Whisper-tiny.en-ONNX-q8/794207fec2761281fe63a23a94b7e9f53a4efbc1/NOTICE.txt",
       "notice_sha256": "48603684dd565d9ba7a926c89ba0c6f4901b13d4303d94f9f38fdca9f3c40b48"
+    },
+    {
+      "name": "Kokoro-82M v1.0, ONNX q8",
+      "revision": "1939ad2a8e416c0acfeecc08a694d14ef25f2231-alloy1",
+      "origin": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
+      "publisher_credit": "hexgrad (model); onnx-community (ONNX conversion)",
+      "licence_name": "Apache-2.0",
+      "licence_spdx": "Apache-2.0",
+      "route": "cdn",
+      "route_host": "cdn.aiofourown.com",
+      "notice_url": "https://cdn.aiofourown.com/aiofourown/notices/Kokoro-82M-v1.0-ONNX-q8/1939ad2a8e416c0acfeecc08a694d14ef25f2231-alloy1/NOTICE.txt",
+      "notice_sha256": "acbca571e2ef035dc274d90ed5bb89aae5975289b17223636f5c7eb14e98fcb8",
+      "derived": {
+        "kind": "fine-tuned",
+        "upstream_name": "onnx-community/Kokoro-82M-v1.0-ONNX",
+        "changes": "The af_alloy voice file from the same upstream file set was added; the other files are unchanged."
+      }
+    },
+    {
+      "name": "mdbr-leaf-ir, int8 ONNX",
+      "revision": "79cbff1e617b319a",
+      "origin": "https://huggingface.co/MongoDB/mdbr-leaf-ir",
+      "publisher_credit": "MongoDB",
+      "licence_name": "Apache-2.0",
+      "licence_spdx": "Apache-2.0",
+      "route": "cdn",
+      "route_host": "cdn.aiofourown.com",
+      "notice_url": "https://cdn.aiofourown.com/aiofourown/notices/memory/79cbff1e617b319a/NOTICE.txt",
+      "notice_sha256": "224bdc3bd5b97a83eacea0b6e0f7211ad3e5125c1a219b3f88136832d1f62457"
     }
   ]
 }

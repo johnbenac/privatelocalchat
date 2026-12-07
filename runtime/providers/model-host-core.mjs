@@ -54,6 +54,7 @@ export function createModelHost({
 } = {}) {
   if (settings === undefined) throw new TypeError("createModelHost needs a settings store: pass the application's (getItem/setItem) or null for none");
   if (!catalog || typeof catalog !== "object" || !catalog.tiers || !Array.isArray(catalog.order)) throw new TypeError("createModelHost needs a catalog: createCatalog(...) or defaultCatalog(...) from the package, or use model-host.mjs for the original catalogue");
+  const WITHHELD = catalog.withheld ?? {};   // tiers this version no longer offers: named in a saved choice, and their downloaded files can be inspected and removed, nothing else
   const TIER_ORDER = catalog.order, VARIANT_INFO = catalog.variantInfo ?? {}, DEFAULT_VARIANT = catalog.defaultVariant ?? null;
   const DEFAULT_REASON = catalog.texts?.defaultReason ?? "The first model in the list is the starting choice.";
   const chooseWebllmVariant = (env) => catalog.chooseVariant(env), resolveSources = (o) => catalog.resolveSources(o), tierFiles = (t, s, v) => catalog.tierFiles(t, s, v);
@@ -78,6 +79,8 @@ export function createModelHost({
     variant: { chosen: DEFAULT_VARIANT, why: "default build until the GPU is probed" },
     backend: { light: "gpu", why: "graphics card until the device is probed" },
     tiers: Object.fromEntries(TIER_ORDER.map((t) => [t, { info: tiers[t], install: { state: "unknown", checkedAt: null } }])),
+    withheld: Object.fromEntries(Object.entries(WITHHELD).map(([t, info]) => [t, { info, install: { state: "unknown", checkedAt: null } }])),   // not offered: only files on the device are shown, to be removed
+    withheldChoice: null,
     transfer: null,
     load: { state: "unloaded", tier: null, loadAttempt: 0, progress: null, lastError: null, loadedAt: null, loadMs: null, info: null },
     host: { state: "none", restarts: 0, liveness: "unknown", startedAt: null, workerGeneration: 0 },
@@ -133,6 +136,12 @@ export function createModelHost({
     if (raw === null) return;
     try {
       const v = JSON.parse(raw);
+      if (Object.hasOwn(WITHHELD, v.tier) && v.chosenBy === "human") {
+        // a model this version no longer offers: the saved choice stays in storage untouched (a version that offers it again finds it), the starting choice is used meanwhile, never an API
+        notice("settings", `${WITHHELD[v.tier].label || v.tier} is not available in this version. Your saved choice is kept; the starting model is used until you choose another.`, "choice-withheld");
+        state.withheldChoice = { tier: v.tier, label: WITHHELD[v.tier].label || v.tier };
+        return;
+      }
       if (!TIER_ORDER.includes(v.tier)) throw new Error(`unknown tier ${JSON.stringify(v.tier)}`);
       if (v.chosenBy !== "human") throw new Error("only a tier chosen by the human may be stored");
       state.selection = { tier: v.tier, chosenBy: "human", at: v.at ?? null, reason: reasonFor(v.tier, v.at ?? null) };
@@ -255,14 +264,17 @@ export function createModelHost({
   function sourceArgs() { return listedSources.length ? { sourceList: listedSources, fallback, refusedSources: posted.refused } : {}; }
   // with a source list each file also says where it sits under a source's base (`rel`), so a mirror, a folder or an archive can be asked for it
   function storageArgs(tier, extra = {}) { const files = filesOf(tier); return { files: extra.sourceList && catalog.relFor ? files.map((f) => ({ ...f, rel: catalog.relFor(tier, f, variant), bundleRel: catalog.bundleRelFor?.(tier, f, variant) ?? null })) : files, runtimeDir, ...extra }; }
-  function engineOf(tier) { return tiers[tier].engine; }
+  function engineOf(tier) { return (tiers[tier] ?? WITHHELD[tier]).engine; }
+  /** The install slot of a tier: an offered one, or a withheld one (its files only). */
+  function slotOf(tier) { const s = state.tiers[tier] ?? state.withheld[tier]; if (!s) throw new RangeError(`unknown tier ${tier}`); return s; }
+  function refuseWithheld(tier) { if (Object.hasOwn(WITHHELD, tier)) throw Object.assign(new Error(`${WITHHELD[tier].label || tier} is not available in this version`), { class: "unsupported", code: "tier-withheld", reason: "withheld", advice: "This model is not available in this version. Choose another one in Settings > Models. Files already on the device can be removed there." }); }
   const summarize = (r) => ({ state: r.state, ok: r.ok, files: r.files, okFiles: r.okFiles, missing: r.missing?.length ?? 0, bad: (r.bad || []).slice(0, 12), bytesPresent: r.bytesPresent, bytesTotal: r.bytesTotal, deep: r.deep ?? false, ms: r.ms ?? null, where: r.where ?? null, checkedAt: now() });
 
   async function runTransfer(kind, tier, fn) {
     if (state.busy) throw Object.assign(new Error(`cannot ${kind}: the manager is busy with ${state.busy}`), { class: "provider-unavailable", code: "manager-busy" });
     state.busy = kind;
     transferController = new AbortController();
-    state.transfer = { kind, tier, phase: kind, bytesDone: 0, bytesTotal: tiers[tier].downloadBytes, bytesKept: 0, bytesPerSecond: null, etaSeconds: null, filesDone: 0, filesTotal: 0, active: [], startedAt: now() };
+    state.transfer = { kind, tier, phase: kind, bytesDone: 0, bytesTotal: slotOf(tier).info.downloadBytes, bytesKept: 0, bytesPerSecond: null, etaSeconds: null, filesDone: 0, filesTotal: 0, active: [], startedAt: now() };
     emit();
     try {
       const c = await ensureHost();
@@ -277,11 +289,11 @@ export function createModelHost({
       if (kind === "install" || kind === "repair") {
         try {
           const c = client;
-          if (c && state.host.state === "running" && !c.fault()) state.tiers[tier].install = summarize(await c.storage(engineOf(tier), "inspect", storageArgs(tier), {}));
+          if (c && state.host.state === "running" && !c.fault()) slotOf(tier).install = summarize(await c.storage(engineOf(tier), "inspect", storageArgs(tier), {}));
         } catch { /* the stale state stays, with lastCheckError below */ }
       }
       if (err?.class === "aborted" || err?.name === "AbortError") { notice("transfer", `${kind} cancelled; completed files are kept.`); throw err; }
-      state.tiers[tier].install = { ...state.tiers[tier].install, lastCheckError: err?.message };
+      slotOf(tier).install = { ...slotOf(tier).install, lastCheckError: err?.message };
       recordError(kind, err);
       throw err;
     } finally {
@@ -363,13 +375,14 @@ export function createModelHost({
     async inspect(tier = state.selection.tier) {
       const r = await runTransfer("inspect", tier, async (c, signal, onProgress) => {
         const res = await c.storage(engineOf(tier), "inspect", storageArgs(tier), { signal, onProgress });
-        state.tiers[tier].install = summarize(res); return res;
+        slotOf(tier).install = summarize(res); return res;
       });
       return r;
     },
 
     /** Download everything missing or bad (complete files are kept: that is resume). Checks size and SHA-256 of every file. */
     async install(tier = state.selection.tier) {
+      refuseWithheld(tier);
       assertOffered(tier);
       const sources = sourceArgs();
       return runTransfer("install", tier, async (c, signal, onProgress) => {
@@ -381,6 +394,7 @@ export function createModelHost({
 
     /** Re-check the files. deep:true also hashes every file against the pinned SHA-256 (slow). */
     async verify({ deep = false, tier = state.selection.tier } = {}) {
+      refuseWithheld(tier);
       return runTransfer(deep ? "verify-deep" : "verify", tier, async (c, signal, onProgress) => {
         const res = await c.storage(engineOf(tier), "verify", storageArgs(tier, { deep }), { signal, onProgress });
         state.tiers[tier].install = summarize(res);
@@ -390,6 +404,7 @@ export function createModelHost({
 
     /** Delete exactly the bad or partial files and download them again. */
     async repair(tier = state.selection.tier) {
+      refuseWithheld(tier);
       assertOffered(tier);
       if (state.load.state === "ready" && state.load.tier === tier) await api.unload();
       const sources = sourceArgs();
@@ -408,7 +423,7 @@ export function createModelHost({
       return runTransfer("remove", tier, async (c, signal) => {
         const res = await c.storage(engineOf(tier), "remove", storageArgs(tier), { signal });
         const after = await c.storage(engineOf(tier), "inspect", storageArgs(tier), { signal });
-        state.tiers[tier].install = summarize(after);
+        slotOf(tier).install = summarize(after);
         return res;
       });
     },
@@ -435,6 +450,7 @@ export function createModelHost({
 
     /** A load attempt. Never downloads. Rejects with the typed error and records it in state.load.lastError. */
     async load(tier = state.selection.tier, { variant: wanted = null } = {}) {
+      refuseWithheld(tier);
       assertOffered(tier);
       if (wanted !== null && wanted !== variant) api.applyVariant(wanted, "asked for by the load call");
       if (state.busy) throw Object.assign(new Error(`cannot load while ${state.busy}`), { class: "provider-unavailable", code: "manager-busy" });

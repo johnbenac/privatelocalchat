@@ -10,7 +10,7 @@ The build copies it to `/release-record.json` for the **site** target only (`scr
 
 - `release.commit` is the DEPLOYED commit and `release.version` is the version `/version.json` reports (the build's own version, not the release tag). The record is a file in the repository, so it can only name a commit that already exists: it names the one released before the commit that carries it, and each release needs a new record with it (new commit, time, source archive hash).
 - `source.archive_url` is GitHub's archive of that commit. Its digest was taken from two downloads that agreed; GitHub generates the bytes, so check again before relying on it for a much later date.
-- `models` lists a model only when its generated notice is published (`cdn.aiofourown.com/aiofourown/notices/<family>/<revision>/NOTICE.txt`): the entry needs the notice address and its SHA-256. The credits of the others are in `THIRD-PARTY-NOTICES.md` until their notices exist.
+- `models` lists a model only when its generated notice is published (`cdn.aiofourown.com/aiofourown/notices/<family>/<revision>/NOTICE.txt`): the entry needs the notice address and its SHA-256. Every model the app offers has an entry; a model the app no longer offers (a withheld tier such as `lfm`) has none, and its credit is moved out of the notices table into a "not offered" note in `THIRD-PARTY-NOTICES.md`.
 
 ## Making a new record
 
