@@ -8,8 +8,8 @@
   },
   "release": {
     "version": "2.0.0",
-    "released_at": "2026-12-08T02:11:35Z",
-    "commit": "9e15ac1831b582469f9a10c0a2d61b3449b3ae90",
+    "released_at": "2026-12-08T05:57:28Z",
+    "commit": "7f76d9ddf54376a58fbf31221ccabdd424d1a1f2",
     "reported_at_url": "https://privatelocal.chat/version.json"
   },
   "licence": {
@@ -17,10 +17,10 @@
     "text_url": "https://privatelocal.chat/LICENSE"
   },
   "source": {
-    "archive_url": "https://github.com/johnbenac/privatelocalchat/archive/9e15ac1831b582469f9a10c0a2d61b3449b3ae90.tar.gz",
-    "file_name": "9e15ac1831b582469f9a10c0a2d61b3449b3ae90.tar.gz",
-    "sha256": "9279680511d70f7b1dcf873c01da5affb013999a50b962ad6fe498ddaa7bd659",
-    "bytes": 36188058
+    "archive_url": "https://github.com/johnbenac/privatelocalchat/archive/7f76d9ddf54376a58fbf31221ccabdd424d1a1f2.tar.gz",
+    "file_name": "7f76d9ddf54376a58fbf31221ccabdd424d1a1f2.tar.gz",
+    "sha256": "735cc722a650955a98022aa4fe85b8629be11108b2a50a6ff1c66de59290f8e2",
+    "bytes": 36187560
   },
   "notices": {
     "page_url": "https://privatelocal.chat/about/",
