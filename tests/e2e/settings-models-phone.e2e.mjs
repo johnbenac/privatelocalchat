@@ -35,20 +35,23 @@ const {page}=h;
 const report={};const failures=[];const check=(c,m)=>{if(!c)failures.push(m);};
 try{
  await page.waitForFunction(()=>window.__plcBooted===true&&Boolean(window.plcShell),null,{timeout:20000});
- for(const theme of ['light','dark']){
+ for(const width of [393,320]){
+  await page.setViewportSize({width,height:695});
+  for(const theme of ['light','dark']){
   await page.evaluate(t=>document.documentElement.setAttribute('data-theme',t),theme);
   for(const section of ['models','general']){
    await page.evaluate(s=>window.plcShell.openSettings(s),section);
    await page.waitForTimeout(500);
    const m=await page.evaluate(MEASURE);
-   report[theme+'/'+section]=m;
    assert(m.open,'settings are open ('+theme+'/'+section+')');
-   const tag=theme+'/'+section;
+   const tag=width+'/'+theme+'/'+section;
+   report[tag]=m;
    const small=m.controls.filter(c=>{const w=c.inLabel?c.lw:c.w,hh=c.inLabel?c.lh:c.h;return w<23.5||hh<23.5;});
    check(small.length===0,tag+': controls under 24 px: '+JSON.stringify(small));
    const low=m.texts.filter(t=>!t.dis&&!t.grad&&t.ratio<t.need);
    check(low.length===0,tag+': texts under their contrast: '+JSON.stringify(low));
    check(m.overflow.length===0&&m.pageScrollW<=m.pageClientW+1,tag+': nothing runs off the side: '+JSON.stringify(m.overflow));
+  }
   }
  }
  assert(failures.length===0,failures.join('\n'));

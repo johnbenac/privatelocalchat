@@ -313,6 +313,9 @@ body.shell .composer-bar .shell-voicepick { margin-left: 0 !important; }
 .set-models input[type="checkbox"] { width: 24px; height: 24px; margin: 0; flex: none; accent-color: var(--plc-accent, #2563eb); }
 .set-models label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 .set-models select { min-width: 11.5rem; max-width: 100%; }
+/* Plain buttons, text fields and selects on this page (the model source form, the private and owner model fields) keep a 24 px target and never run wider than their row, even at 320 px. */
+.set-models :is(button, select, input:not([type="checkbox"], [type="radio"], [type="range"])) { min-height: 24px; max-width: 100%; box-sizing: border-box; }
+.set-models select { height: 28px; }   /* a native select ignores min-height in Safari */
 .set-models .set-btn.danger { color: var(--plc-danger, #b42318); }
 .set-models #advancedModels pre { max-height: 14rem; overflow: auto; font-size: .75rem; }
 .set-models .set-note[data-error="true"] { color: var(--plc-danger, #b42318); }
