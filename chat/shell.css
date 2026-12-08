@@ -303,12 +303,16 @@ body.shell .composer-bar .shell-voicepick { margin-left: 0 !important; }
 .set-models .set-sub { margin: 1.2rem 0 .4rem; }
 .set-seg { display: inline-flex; gap: 0; border: 1px solid var(--color-border, #c9d2de); border-radius: 10px; overflow: hidden; }
 .set-seg .set-btn { border: 0; border-radius: 0; min-height: 40px; }
-.set-seg .set-btn[aria-pressed="true"] { background: var(--plc-accent, #2563eb); color: #fff; }
+.set-seg .set-btn[aria-pressed="true"] { background: var(--plc-accent, #2563eb); color: var(--plc-on-accent, #fff); }
 .set-inuse { margin-left: .5rem; padding: 1px 8px; border-radius: 999px; font-size: .75rem; background: var(--plc-success-tint, rgba(34,160,90,.15)); color: var(--plc-success, #1a7f45); vertical-align: middle; }
 .model-row progress { display: block; width: 100%; margin-top: 6px; }
 .model-row .set-control { flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .set-models .set-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: .5rem 0; }
-.set-models .set-btn.primary { background: var(--plc-accent, #2563eb); color: #fff; border-color: transparent; }
+.set-models .set-btn.primary { background: var(--plc-accent, #2563eb); color: var(--plc-on-accent, #fff); border-color: transparent; }
+/* Target size on Settings > Models (measured on an iPhone): a checkbox is 24 px square and its label row is at least 24 px; a select is never a sliver. */
+.set-models input[type="checkbox"] { width: 24px; height: 24px; margin: 0; flex: none; accent-color: var(--plc-accent, #2563eb); }
+.set-models label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.set-models select { min-width: 11.5rem; max-width: 100%; }
 .set-models .set-btn.danger { color: var(--plc-danger, #b42318); }
 .set-models #advancedModels pre { max-height: 14rem; overflow: auto; font-size: .75rem; }
 .set-models .set-note[data-error="true"] { color: var(--plc-danger, #b42318); }
