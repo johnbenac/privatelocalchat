@@ -585,6 +585,8 @@ async function settleStartingModel() {
   if(!tiers.some(t=>installed[t]&&supported(t)&&!exclude.includes(t))){
     served=await probeServedTiers({tiers:[s.selection.tier,...tiers],tierFiles:t=>modelCatalog.tierFiles(t,sources),origin:location.origin});
   }
+  s=host.getState(); // the person may have chosen while the checks ran: a late answer never overrides that
+  if(s.selection.chosenBy==='human'||s.withheldChoice)return;
   const pick=chooseStartingTier({selection:s.selection,installed,served,supported,exclude});
   if(!pick)return;
   computingStart=true;
@@ -594,6 +596,7 @@ try {
   env=await gatherEnv();
   host.subscribe(render);
   await host.init({autoLoad:false});
-  try{await settleStartingModel();}catch(e){console.warn('Could not settle the starting model',e?.name);}
   maybeAutoLoad();
+  // Off the boot path: the checks can wait on a slow or held request, and the app must not wait for them.
+  settleStartingModel().catch(e=>console.warn('Could not settle the starting model',e?.name)).then(()=>maybeAutoLoad());
 } catch(e){showError(e);} finally {downloadRecovery.resume();initDone();}

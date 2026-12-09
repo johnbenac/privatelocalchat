@@ -52,6 +52,13 @@ test('an unreachable host means not served, never an error',async()=>{
   assert.deepEqual(r,{nano:false});
 });
 
+test('a fetcher that never answers (and ignores its signal) is not served, within the timeout',async()=>{
+  const t0=Date.now();
+  const r=await probeServedTiers({tiers:['nano'],tierFiles:t=>files[t],origin:O,fetcher:()=>new Promise(()=>{}),timeoutMs:150});
+  assert.deepEqual(r,{nano:false});
+  assert.ok(Date.now()-t0<2000,'gave up in time');
+});
+
 test('applying the pick through the real host writes nothing the person did not choose',async()=>{
   const m=new Map();const written=[];
   const settings={getItem:k=>m.get(k)??null,setItem:(k,v)=>{written.push(k);m.set(k,v);}};

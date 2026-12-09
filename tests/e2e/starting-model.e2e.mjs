@@ -18,19 +18,22 @@ writeFileSync(own,JSON.stringify({modelSources:[{id:'here',label:'This computer'
 process.env.APP_CONFIG_OVERRIDE=own;
 process.env.SITE_DIR='tests/fixtures/site';
 
-async function variant(name,{serve,storage={}},port,run){
+async function variant(name,{serve,storage={},hold=0},port,run){
   const h=await launch({port,storage,init:()=>localStorage.setItem('plc.inferenceMode.v1','local')});
   const asked=[];
   try{
-    await h.page.route(url=>new URL(url).pathname.startsWith('/models/'),route=>{
+    await h.page.route(url=>new URL(url).pathname.startsWith('/models/'),async route=>{
       const u=route.request().url();asked.push(route.request().method()+' '+u);
+      if(hold)await new Promise(r=>setTimeout(r,hold));
       if(serve&&u.includes(NANO_DIR))return route.fulfill({status:200,body:''}); // a HEAD answer without a length: present
       return route.fulfill({status:404,body:''});
     });
     await h.page.goto(h.origin+'/');
+    const t0=Date.now();
     await h.page.waitForFunction(()=>window.__plcBooted===true&&Boolean(window.plcShell)&&window.localModels?.state,null,{timeout:30000}).catch(async e=>{console.log(await h.page.evaluate(()=>JSON.stringify({b:window.__plcBooted,s:Boolean(window.plcShell),l:typeof window.localModels,st:Boolean(window.localModels?.state)})),h.errors);throw e;});
-    await h.page.waitForTimeout(1500); // the start-up check and the probe finish
-    await run(h.page,asked);
+    h.bootMs=Date.now()-t0;
+    await h.page.waitForTimeout(hold?hold+3500:1500); // the start-up check and the probe finish
+    await run(h.page,asked,h);
     ok(name);
   }finally{await h.close();}
 }
@@ -63,5 +66,17 @@ try{
     assert(s.tier==='light'&&s.chosenBy==='default'&&s.saved===null,'unchanged: '+JSON.stringify(s));
     const st=await page.evaluate(()=>window.localModels.state.tiers.light.install.ok);
     assert(st!==true,'still not downloaded');
+  });
+  await variant('requests held for 8 s: the app boots at once, no failure banner, and the late answer is applied',{serve:true,hold:8000},18593,async(page,asked,h)=>{
+    console.log('bootMs',h.bootMs);assert(h.bootMs<4000,'booted within the guard: '+h.bootMs);
+    const banner=await page.evaluate(()=>/did not start properly/.test(document.body.innerText));
+    assert(!banner,'no boot-failure banner');
+    await page.waitForTimeout(5000);
+    assert(!(await page.evaluate(()=>/did not start properly/.test(document.body.innerText))),'no banner after the guard');
+    await page.evaluate(()=>{const t=document.querySelector('textarea,#userInput,[contenteditable=true]');t.focus();});
+    await page.keyboard.type('hello');
+    const s=await sel(page);
+    assert(s.saved===null,'nothing saved: '+s.saved);
+    assert(s.tier==='light'||s.tier==='nano','starting model or the present one: '+s.tier);
   });
 }catch(e){console.error(e);process.exit(1);}

@@ -23,7 +23,14 @@ export function chooseStartingTier({ selection, installed = {}, served = {}, sup
   return usable.find((t) => installed[t]) ?? usable.find((t) => served[t]) ?? null;
 }
 
-const PROBE_MS = 5000;
+const PROBE_MS = 2500;
+
+/** The promise's answer, or a rejection after `ms`, even when the fetcher ignores its abort signal. */
+function withinTime(promise, ms) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timed out")), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
 
 /**
  * Which tiers does this copy's own host serve? Only a source on the page's own origin is asked (an appliance or a self-hosted copy): a source elsewhere is never
@@ -42,7 +49,7 @@ export async function probeServedTiers({ tiers, tierFiles, origin, fetcher = fet
       const picks = [...new Set([files[0], largest])];
       const urls = picks.map((f) => new URL(f.url, origin));
       if (urls.some((u) => u.origin !== origin)) return;
-      const answers = await Promise.all(urls.map((u) => fetcher(u.href, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) })));
+      const answers = await Promise.all(urls.map((u) => withinTime(fetcher(u.href, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) }), timeoutMs)));
       result[tier] = answers.every((r, i) => {
         if (!r.ok) return false;
         const length = r.headers.get("content-length");
