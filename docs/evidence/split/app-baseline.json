@@ -8,7 +8,7 @@
   "SOURCE_DATE_EPOCH": "0",
   "SITE_DIR": ""
  },
- "fileCount": 383,
+ "fileCount": 384,
  "files": {
   "404.html": {
    "bytes": 101,
@@ -582,6 +582,10 @@
    "bytes": 3175,
    "sha256": "41f660e428d0b6e5867923b0ab854ec6bc0531d983a851aa48cd88fe330137c5"
   },
+  "releases/0000000000000000000000000000000000000000/chat/models/starting-model.mjs": {
+   "bytes": 3518,
+   "sha256": "37c43f7ddcf157e41f72f73b7fa23db368d6c8776efe417e03ac678469e191d6"
+  },
   "releases/0000000000000000000000000000000000000000/chat/page.css": {
    "bytes": 22072,
    "sha256": "6b0db4c08920e2843bc4d28032960bbe3cfcb37ede355571446cfc88e99038a4"
@@ -1015,12 +1019,12 @@
    "sha256": "833817fc82390c96e9b64d2175f64c331410b204e44c0203ccdec98c043fd8bf"
   },
   "releases/0000000000000000000000000000000000000000/local-models.js": {
-   "bytes": 38153,
-   "sha256": "f21154dcc583450e4edd2a9174687854eaba167e731ead9acad9ceb5a5606d39"
+   "bytes": 40599,
+   "sha256": "c0a0c1c5483d5fedf597e497ad9b6900b68f79cd04df83cb6a439dd224a1a310"
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
-   "bytes": 55619,
-   "sha256": "e58c9e514fa763b18635248692fcfa8bdcebb82a04a83d79b8c6ee8ae0278318"
+   "bytes": 55771,
+   "sha256": "55794d82c4825c0805d9052c765dcf692cefbb0f19c5c0e40dc888b5eb45aa3c"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4920,
@@ -1535,8 +1539,8 @@
    "sha256": "802e46c9e6bf5a295ed08ff9debdd12d3d5c3b6f16d898ffac0ed6a7b40b06f4"
   },
   "sw.js": {
-   "bytes": 36620,
-   "sha256": "0655a7df617bdb56543f8f1aa8b0a42b66bfac62ef7e4104a9414a29681a4297"
+   "bytes": 36704,
+   "sha256": "88c589a39a709f7c91f667450e374055ab1e25ac06c049ef6c84db15739cab84"
   },
   "version.json": {
    "bytes": 170,

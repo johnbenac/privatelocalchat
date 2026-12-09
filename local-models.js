@@ -17,6 +17,7 @@ import {probeModelSource} from './chat/models/source-probe.mjs';
 import {sourcePosture} from './chat/models/source-posture.mjs';
 import {ensureSourceNotice} from './chat/models/source-notice.mjs';
 import {createPromptCachePolicy} from './chat/models/prompt-cache.mjs';
+import {chooseStartingTier,probeServedTiers} from './chat/models/starting-model.mjs';
 
 // If the person has an encrypted vault, nothing below may read a saved setting until it is unlocked (the page's own script waits for the same answer).
 await bootVault();
@@ -69,7 +70,11 @@ try {
 }
 const privateTier = privateManifest ? modelCatalog.order.at(-1) : null;
 const isPrivateTier = tier => privateTier !== null && tier === privateTier;
-const host = createModelHost({catalog:modelCatalog, settings:appLocal, posture, fallback:false,
+// The starting model may be computed from what is present (settleStartingModel below). That is not the person's choice, so while it is applied nothing is written to the choice's key.
+let computingStart = false, computedStart = null;
+const modelSettings = {getItem:key=>appLocal.getItem(key), removeItem:key=>appLocal.removeItem(key),
+ setItem:(key,value)=>{if(computingStart&&key===modelCatalog.settingsKey)return;return appLocal.setItem(key,value);}};
+const host = createModelHost({catalog:modelCatalog, settings:modelSettings, posture, fallback:false,
  workerUrl:new URL('./runtime/transcription/plc-model-host.worker.mjs',import.meta.url).href, credentials:({endpoint})=>sourceCredential(endpoint)});
 let localTranscription;
 async function transcription() {
@@ -492,7 +497,10 @@ window.localModels={
   get selectedTier(){return state?.selection.tier;},
   get qualityAvailable(){return qualityAvailable;},
   setMode(m){if(!['local','api'].includes(m)||m===mode)return;mode=m;applyMode();},
-  selectTier(tier){return action(()=>host.selectTier(tier,{confirmed:true}));},
+  selectTier(tier){return action(async()=>{
+    // choosing the model that was only the computed starting point is still a choice: the host sees no change, so it is saved here
+    if(computedStart===tier&&host.getState().selection.tier===tier){computedStart=null;appLocal.setItem(modelCatalog.settingsKey,JSON.stringify({tier,chosenBy:'human',at:Date.now()}));return;}
+    computedStart=null;await host.selectTier(tier,{confirmed:true});});},
   download(){return action(()=>{const {tier}=host.getState().selection;if(isPrivateTier(tier))throw new Error('Use local model files to install this private model.');return downloadRecovery.start(tier);});},
   load(){return action(async()=>{const lease=await memoryLease();try{return await host.load();}finally{lease.release();}});},
   restartEngine(){return action(async()=>{await host.restartHost();await host.inspect();});},
@@ -561,9 +569,31 @@ if('serviceWorker' in navigator) {
     checkOffline();
   }).catch(e=>{offlineApp={checked:true,supported:false,controlled:false,current:false,bulkSaved:0,bulkExpected:0,reason:String(e&&e.message||e).slice(0,160)};window.dispatchEvent(new Event('offline-status'));$('offlineStatus').textContent='This browser window cannot keep the app for offline use ('+offlineApp.reason+').';showError(new Error('Offline app setup failed: '+e.message));});
 } else {offlineApp={checked:true,supported:false,controlled:false,current:false,bulkSaved:0,bulkExpected:0,reason:'no service worker'};window.dispatchEvent(new Event('offline-status'));$('offlineStatus').textContent='This browser window cannot keep the app for offline use (no service worker).';}
+// The starting model is the one that is present when the person has chosen none and the catalogue's starting model is not there (chat/models/starting-model.mjs).
+// Only this device's saved files and this copy's own host are looked at; a connected provider is never involved and nothing is downloaded.
+async function settleStartingModel() {
+  let s=host.getState();
+  if(s.selection.chosenBy==='human'||s.withheldChoice||s.tiers[s.selection.tier]?.install.ok===true)return;
+  const tiers=Object.keys(s.tiers).filter(t=>!isPrivateTier(t)&&t!==s.selection.tier);
+  for(const t of tiers){try{await host.inspect(t);}catch{/* recorded in the state */}}
+  s=host.getState();
+  const installed=Object.fromEntries(Object.keys(s.tiers).map(t=>[t,s.tiers[t].install.ok===true]));
+  const sources=modelCatalog.resolveSources().sources;
+  const supported=t=>isWllama(t)?gpuRunsLight(env)||cpuOk(t):!!env?.webgpu.available;
+  const exclude=privateTier?[privateTier]:[];
+  let served={};
+  if(!tiers.some(t=>installed[t]&&supported(t)&&!exclude.includes(t))){
+    served=await probeServedTiers({tiers:[s.selection.tier,...tiers],tierFiles:t=>modelCatalog.tierFiles(t,sources),origin:location.origin});
+  }
+  const pick=chooseStartingTier({selection:s.selection,installed,served,supported,exclude});
+  if(!pick)return;
+  computingStart=true;
+  try{await host.selectTier(pick,{confirmed:true});computedStart=pick;}finally{computingStart=false;}
+}
 try {
   env=await gatherEnv();
   host.subscribe(render);
   await host.init({autoLoad:false});
+  try{await settleStartingModel();}catch(e){console.warn('Could not settle the starting model',e?.name);}
   maybeAutoLoad();
 } catch(e){showError(e);} finally {downloadRecovery.resume();initDone();}

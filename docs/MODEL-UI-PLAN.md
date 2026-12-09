@@ -163,3 +163,7 @@ Technical approach: first put a controller facade in front of `local-models.js` 
 8. Docs: `CLAUDE.md` architecture bullet, `docs/CHAT-FEATURES.md`, help text, `docs/TECHNICAL-DEBT.md`.
 
 Risks: the e2e suites depend on legacy ids (step 5 touches many); `local-models.js` couples state and DOM (the facade must come first); accessibility of the toggle rows (each row is a `menuitemcheckbox` with a clear state label, not colour alone); small phones (the two pills and the overflow menus must keep fitting at 390 px).
+
+## 11. The starting model follows what is present (2026-12-09)
+
+With no saved choice the pill shows the catalogue's starting model (Qwen3.5-2B). When that model's files are not on this device and another model is (saved in the browser, or served by this copy's own host, as on an offline appliance that ships only SmolLM2-135M), `settleStartingModel` in `local-models.js` selects that model for this session (`chat/models/starting-model.mjs`). It is computed on every start and never written: the host's settings write is skipped while it is applied, so `plc.models.v1` still holds only what the person chose; choosing the shown model saves it as a choice. A saved choice, a withheld choice and the private model are never replaced; no provider is ever picked. Tests: `tests/starting-model.test.mjs`, `tests/e2e/starting-model.e2e.mjs`.
