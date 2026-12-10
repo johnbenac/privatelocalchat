@@ -195,7 +195,7 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
     const name = h("input", { required: true, maxlength: 80 });
     const address = h("input", { required: true, type: "url", maxlength: 2000 });
     const auth = h("input", { type: "checkbox" });
-    const add = h("button", { type: "submit", text: "Add source" });
+    const add = h("button", { type: "submit", class: "set-btn", text: "Add source" });
     const form = h("form", {},
       h("label", {}, "Source name", name),
       h("label", {}, "Source address", address),
