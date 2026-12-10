@@ -316,7 +316,7 @@
         "THIRD-PARTY-NOTICES.md": "281a2d993c63be3434ba69054053780c00c5064076675d1c05d7341138ca94aa",
         "adapters/mock.mjs": "d5caf41b2eddec011d01e4711f0f5bd38171279f02317c5205ddc5be27ed7b62",
         "adapters/webgpu.mjs": "1bef792ac631b65f7e28d2c151db7f6dea77b0e9d4b0f85141e995827da415c3",
-        "adapters/webllm.mjs": "9ce7e0451d79e9a7451e1a1282d7bce3cc9bb2b57112632b607066ea2cc21384",
+        "adapters/webllm.mjs": "340173cb3b790e88ece2d17c8528ebe2908b993fa9f708dd6271d719b8b4d0d3",
         "adapters/wllama.mjs": "6ca0364c7f07120c75b8ee49921fa436e1c74abe953e5f6d5962d02cb83889ae",
         "app-config.mjs": "71f41d87b848fe582ca5a4156520cd176d1b5633acab5b45e0854dd9a0a41ca3",
         "auto-tier.mjs": "005ca965a0c8e88b35dce1931aad6ba48f3dd11b52b14de20c62af5919d78fb5",
@@ -328,7 +328,7 @@
         "catalog-data.mjs": "24acb0c679c64bd4b211167bdbb03947eacdc918ca9b4cb68f95e5d4fad54692",
         "catalog-default.mjs": "8ad654d35b170531ac5cd2656c91c1484ebf8cae0c2120c85ee6aad824f62843",
         "catalog-tiers.mjs": "fd23f2cb1fea665a302bf42331adb982cb8edb8049d66c7dd4591e15d920658a",
-        "catalog.mjs": "046e4269af471a9ccf485da3c28219bdea7746ad29014ad87230e08d4ddc58ee",
+        "catalog.mjs": "9021d1e8c713a8e4171345d8f3b7a808ce88e9fcf025b118c70a95877e35474b",
         "client.mjs": "06cace61167608bc7255efc10fad39cb7d533a56af8d1bce140278b4abeaf7c1",
         "device-policy.mjs": "4a4c97a915ffd4ba3175cd4f686a309d0a6b4b19e4b4ff92ebaf5277c81110f1",
         "download-retry.mjs": "ffe90f1bc3c4c9acb96dfeb884de80f4abb4cac55b4e7aefdb99ba2f2956e6e5",
@@ -352,7 +352,7 @@
         "load-marker.mjs": "5508d7989cc7476d7b94dab9504321d7191a0269a424519ec08c9e29cf6f7a5c",
         "manifest-shipped.mjs": "019a61d3ceb5d0dbe6e0cbf3526dfd31f1d5589eea8e4974cd8f0586c0b3f951",
         "manifest-view.mjs": "b0f72a150ffc152c8c20367761680a2e58bc2af2130ba92072e86c8ddc2e1657",
-        "model-host-core.mjs": "aa079f2af026a600ae8b97107ffdde82b4e5b72f5b0af75b3ee1e4d4d473f898",
+        "model-host-core.mjs": "45febc054d1d2068af3430c66f04f5c8de749460ed104a81ca06f250a57b16f1",
         "model-host.mjs": "d1e3e48d7adee2011808fdf65ee66e9a46d5a977d6f0da9b984640d1bdd38257",
         "model-selection.mjs": "9af207bb0d22fb718eb17e024cd6d3f42ed4e217b6f2401ac6b54b1504210a7f",
         "native-shutdown.mjs": "8c8f14207e79e01833d7be5ef152cb25dcc1e18c31f8457fe06aecc834080f10",
@@ -401,13 +401,13 @@
       "name": "model-runtime",
       "owner": "plc",
       "package": {
-        "file": "model-runtime-1.14.0.tar.gz",
-        "sha256": "c6fbdf990cf04b6e34fc4821dbcc7fd1d0e2d46205d82ccfd35098cc304421a8",
+        "file": "model-runtime-1.14.1.tar.gz",
+        "sha256": "09bd41de6c6d2b1cca88154022da11599cb1c79cf3b3da26d3cda0a60dd899d0",
         "type": "generic"
       },
       "path": "runtime/providers",
-      "tree_sha256": "93ffb6506ccc7a82def40e81886b51fdf6ab3a1f41840733aaa42b9b24a18d20",
-      "version": "1.14.0"
+      "tree_sha256": "2114a60edae990981da7ddf3e1f4182e1317e45b5306034f416c089f812fa7a3",
+      "version": "1.14.1"
     },
     {
       "files": {

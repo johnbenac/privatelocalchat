@@ -72,6 +72,9 @@ export function legacyCatalog() {
       return base && base.startsWith(ROOT) && file.url === base + file.path
         ? base.slice(ROOT.length) + file.path : null;
     },
-    runsOnProcessor: pure.isWllamaTier, resolveSources, tierFiles, loadConfigFor
+    runsOnProcessor: pure.isWllamaTier, resolveSources, tierFiles, loadConfigFor,
+    isAppServed(file) {
+      return file.scope === "webllm/wasm" && file.url === webllmLibDir + file.path;
+    },
   });
 }

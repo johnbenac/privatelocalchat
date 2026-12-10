@@ -12,7 +12,7 @@
 import { createThinkFilter } from "../think.mjs";
 import { compareInventory, planInstall, createRateTracker, hex } from "../verify.mjs";
 import {retryDownload} from '../download-retry.mjs';
-import { candidatesFor, fetchVerified } from "../sources-core.mjs";
+import { candidatesFor, fetchVerified, usesNetwork } from "../sources-core.mjs";
 
 const WEBLLM_URL = new URL("../vendor/webllm/web-llm-0.2.86.js", import.meta.url).href;
 const SCOPES = ["webllm/model", "webllm/config", "webllm/wasm"];
@@ -98,7 +98,11 @@ async function downloadFromSources(f, ctx, { signal, onBytes, verifyHash }) {
 }
 
 async function downloadOne(f, { signal, onBytes, verifyHash, ctx = null }) {
-  if (ctx) return downloadFromSources(f, ctx, { signal, onBytes, verifyHash });
+  // The installed application supplies its own engine. Model mirrors serve weights.
+  // An offline folder or archive still needs to provide the full closure.
+  const selectedSources = ctx?.fallback ? ctx.sourceList : ctx?.sourceList.slice(0, 1);
+  const appSuppliesEngine = f.appServed && selectedSources?.every(usesNetwork);
+  if (ctx && !appSuppliesEngine) return downloadFromSources(f, ctx, { signal, onBytes, verifyHash });
   const res = await fetch(f.url, { signal, credentials: "omit", cache: "no-store" });
   if (!res.ok || !res.body) throw Object.assign(new Error(`HTTP ${res.status} for ${f.url}`), { name: "DownloadError", code: "download-failed" });
   const reader = res.body.getReader(); const chunks = []; let n = 0;

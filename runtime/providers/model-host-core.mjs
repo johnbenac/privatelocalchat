@@ -263,7 +263,18 @@ export function createModelHost({
   /** What a storage job needs to use the list: data only (functions stay on the page). */
   function sourceArgs() { return listedSources.length ? { sourceList: listedSources, fallback, refusedSources: posted.refused } : {}; }
   // with a source list each file also says where it sits under a source's base (`rel`), so a mirror, a folder or an archive can be asked for it
-  function storageArgs(tier, extra = {}) { const files = filesOf(tier); return { files: extra.sourceList && catalog.relFor ? files.map((f) => ({ ...f, rel: catalog.relFor(tier, f, variant), bundleRel: catalog.bundleRelFor?.(tier, f, variant) ?? null })) : files, runtimeDir, ...extra }; }
+  function storageArgs(tier, extra = {}) {
+    let files = filesOf(tier);
+    if (extra.sourceList && catalog.relFor) {
+      files = files.map((file) => ({
+        ...file,
+        rel: catalog.relFor(tier, file, variant),
+        bundleRel: catalog.bundleRelFor?.(tier, file, variant) ?? null,
+        ...(catalog.isAppServed?.(file) ? { appServed: true } : {}),
+      }));
+    }
+    return { files, runtimeDir, ...extra };
+  }
   function engineOf(tier) { return (tiers[tier] ?? WITHHELD[tier]).engine; }
   /** The install slot of a tier: an offered one, or a withheld one (its files only). */
   function slotOf(tier) { const s = state.tiers[tier] ?? state.withheld[tier]; if (!s) throw new RangeError(`unknown tier ${tier}`); return s; }
