@@ -150,6 +150,7 @@ export function openManagedRoomStore(filename, scope) {
           const agentState = agentId && (agentResult.get(room, 'agent:' + agentId, existing.id) ? 'recorded' : 'unconfirmed');
           return { id: existing.id, replay: true, ...(agentState && { agentState }) };
         }
+        if (operation.checkReply) return null;
         const { label } = member.get(room, identity.participantId);
         const audience = [[identity.participantId, identity.epoch]];
         for (const person of active) {
@@ -168,7 +169,7 @@ export function openManagedRoomStore(filename, scope) {
         return { id, replay: false };
       });
     },
-    reply(identity, cause, agent, text, ending) {
+    reply(identity, cause, agent, text, ending, hostReceipt) {
       return transaction(() => {
         if (!admitted(identity)) return false;
         const parent = byId.get(room, cause);
@@ -181,7 +182,7 @@ export function openManagedRoomStore(filename, scope) {
           kind: 'agent', cause: saved.event, individualId: agent.individualId });
         if (!event) return false;
         insert.run(room, id, 'agent:' + agent.id, 0, cause, null,
-          JSON.stringify({ kind: 'agent', author: agent.id, label: agent.label, text, event, ...(ending && { ending }) }), parent.audience);
+          JSON.stringify({ kind: 'agent', author: agent.id, label: agent.label, text, event, ...(ending && { ending }), ...(hostReceipt && { hostReceipt }) }), parent.audience);
         return true;
       });
     },
@@ -210,7 +211,8 @@ async function readRequest(request) {
 
 function validPost(body) {
   const { original, text, attachment, recipients } = body;
-  return validId(original) && validString(text, 2000) &&
+  return (body.checkReply === undefined || body.checkReply === true) &&
+    validId(original) && validString(text, 2000) &&
     (recipients === undefined || (Array.isArray(recipients) && recipients.length <= 20 &&
       new Set(recipients).size === recipients.length && recipients.every(id => validString(id, 200)))) &&
     (attachment === undefined || (validString(attachment?.name, 100) &&
@@ -262,7 +264,6 @@ export function createManagedRoomRelay({ origin, scope, authorize, repository, a
     if (runningAgents >= 8) return 'unconfirmed';
     runningAgents++;
     let reason = 'unconfirmed';
-    let silent = false;
     try {
       const queue = createConversationQueue({
         async beforeDispatch({ signal }) {
@@ -281,16 +282,23 @@ export function createManagedRoomRelay({ origin, scope, authorize, repository, a
             return { status: 'uncertain' };
           }
           if (!await recheck() || fullSignal.aborted) return { status: 'uncertain' };
-          if (answer?.state === 'silent') { silent = true; return { status: 'uncertain' }; }
+          if (answer?.canRecord?.() === false) {
+            reason = 'window-unknown';
+            return { status: 'uncertain' };
+          }
+          if (['silent', 'pending', 'expired', 'window-refused', 'window-unknown'].includes(answer?.state)) {
+            reason = answer.state;
+            return { status: 'uncertain' };
+          }
           const text = typeof answer === 'string' ? answer : answer?.text;
           const ending = typeof answer === 'object' && answer?.status && answer.status !== 'completed' && validString(answer.mark, 300) ? answer.mark : undefined;   // a plain sentence about the connection, shown under her delivered words
-          return validString(text, 4000) && repository.reply(identity, result.id, agent, text, ending)
+          return validString(text, 4000) && repository.reply(identity, result.id, agent, text, ending, answer?.hostReceipt)
             ? { status: 'completed' } : { status: 'uncertain' };
         },
       });
       if (!queue.start({ threadId: scope.encounter, participants: [agent.id] }).ok) return 'unconfirmed';
       const { outcomes } = await queue.settled();
-      return outcomes[0]?.status === 'completed' ? 'recorded' : silent ? 'silent' : reason;
+      return outcomes[0]?.status === 'completed' ? 'recorded' : reason;
     } finally {
       runningAgents--;
     }

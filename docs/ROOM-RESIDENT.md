@@ -78,3 +78,35 @@ node scripts/room-report-export.mjs --room-db <room.sqlite> --individual <reside
 * A line with no known speaker, no label, no text, a repeated id or an unknown audience member is refused (`unattributed`, with the line number); nothing is guessed.
 * The result is sealed for transfer exactly like any selected report (the T821 file exchange or the experience mailbox); sealing needs the pair grant and key, which are not held here.
 * Tests: `tests/room-report-export.test.mjs`. Sonalon-reader check and evidence: `/cosmoshot/store/privatelocalchat/qualification/t462-room-report/RESULT.md`.
+
+## Bounded late reply in a managed room (T2660)
+
+For the disposable own-host HTTP lane, configure the managed receiver's resident agent with
+`createResidentAgent(config, { continuousHost: ownHostContinuity(hostPid) })`. Both functions
+come from `scripts/room-resident/resident.mjs`. On Linux, `hostPid` is the PID of the
+dedicated process actually listening at the configured loopback address. The operator must
+start and pin that process and endpoint together. Do not put a relay, proxy, process replacement
+or in-process listener restart behind that address. Managed rooms without this option and
+the direct private-room endpoint retain their existing behavior.
+
+The 60-second default, 75-second configurable maximum and 80-second managed dispatch limit
+still apply to the first wait. If delivery is confirmed but no reply is observed, **Check reply**
+queries the same original for up to 900 seconds from when this adapter observed delivery.
+It sends a scoped status query, never a second resident message. The room verifies its original
+post and current grant before checking, and again before recording. A matching late reply carries
+the original host message ID/digest, delivery states, attributed speaker, original reply ID and
+occurrence digest in the room's `hostReceipt`, next to the exact words. The room records it once
+under the original audience. Capture the room read receipt as well as the selected-report output
+when verifying the end-to-end join.
+
+The window is process-local. Each adapter keeps up to 256 pending originals. If they are all
+still within the window, a new unresolved reply is shown as unknown. It expires without asserting what the resident
+did elsewhere. Losing the adapter, the pinned listener, or continuity proof ends the check as
+unknown. A scoped refusal or revocation cannot authorize a room write. No restart-safe or hosted
+relay guarantee is implied.
+
+Controlled replay: `PLC_TEST_SCRATCH=/var/lib/cosmoshot node --test tests/room-resident-late.test.mjs`
+with Node 22. The test advances a controlled clock to 802 seconds, uses actual loopback HTTP with
+scripted contract records, and checks 20 distinct causes through two SQLite connections and four
+competing checks per cause. It also covers expiry, denied authority and loss of host continuity.
+The independent real-provider witness is T2658.

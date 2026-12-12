@@ -18,10 +18,13 @@ export async function startFakeHost({ origin, port = 0, encounterOf = null } = {
   const host = { mode: 'ok', stateCount: 5, log: [], received: [], known: new Map(), replies: new Map(), unaskedReplies: [], held: new Set(), sockets: new Set(), server: null, port: 0 };
   let blackholedMessage = null;
   const cors = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Max-Age': '60', 'Cross-Origin-Resource-Policy': 'cross-origin', Vary: 'Origin' };
-  const reply = (r, causes) => ({ kind: 'reply', id: 'reply-' + r.occId, encounter: r.encounter || 'enc:fake', causes, speaker: { individualId: 'individual:fake-1' }, occ: { source: 'host:fake', id: r.occId, digest: 'sha256:' + '0'.repeat(64) },
+  const reply = (r, causes) => ({ kind: 'reply', id: 'reply-' + r.occId, encounter: r.encounter || 'enc:fake', causes, speaker: { individualId: r.speaker ?? 'individual:fake-1' }, occ: { source: 'host:fake', id: r.occId, digest: r.digest ?? 'sha256:' + '0'.repeat(64) },
     audience: { kind: 'encounter' }, expression: 'said', delivered: r.text, units: r.units || [{ text: r.text }], status: r.status || 'completed' });
   function handler(req, res) {
-    host.sockets.add(req.socket); req.socket.on('close', () => host.sockets.delete(req.socket));
+    if (!host.sockets.has(req.socket)) {
+      host.sockets.add(req.socket);
+      req.socket.once('close', () => host.sockets.delete(req.socket));
+    }
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
     if (req.method !== 'POST' || !req.url.endsWith('/message-handoff')) { res.writeHead(404, cors); return res.end(); }
     let body = '';
@@ -55,7 +58,7 @@ export async function startFakeHost({ origin, port = 0, encounterOf = null } = {
   Object.defineProperty(host, 'url', { get: () => `http://127.0.0.1:${host.port}/message-handoff` });
   Object.defineProperty(host, 'address', { get: () => `http://127.0.0.1:${host.port}` });
   host.setMode = (m) => { host.mode = m; blackholedMessage = null; if (m !== 'silent') { for (const r of host.held) { try { r.destroy(); } catch { /* gone */ } } host.held.clear(); } };
-  host.say = (messageId, text, { occId = 'occ-' + Math.random().toString(16).slice(2, 10), status = 'completed', units = null } = {}) => { const list = host.replies.get(messageId) || []; list.push({ text, occId, status, units }); host.replies.set(messageId, list); return occId; };
+  host.say = (messageId, text, { occId = 'occ-' + Math.random().toString(16).slice(2, 10), status = 'completed', units = null, speaker, digest } = {}) => { const list = host.replies.get(messageId) || []; list.push({ text, occId, status, units, speaker, digest }); host.replies.set(messageId, list); return occId; };
   host.unasked = (text, { occId = 'unasked-' + Math.random().toString(16).slice(2, 10) } = {}) => { host.unaskedReplies.push({ text, occId }); return occId; };
   host.stop = () => new Promise((resolve) => { const s = host.server; host.server = null; for (const sock of host.sockets) sock.destroy(); s.close(() => resolve()); });
   host.start = () => listen();

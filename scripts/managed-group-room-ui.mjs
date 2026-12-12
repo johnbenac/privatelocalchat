@@ -2,6 +2,10 @@ import { consumeManagedGuestInvitation, joinManagedGuest } from './managed-guest
 
 const AGENT_WORDS = {
   unconfirmed: 'Posted. Agent reply is unconfirmed.',
+  pending: 'Posted. Delivered to the agent. No reply has been observed yet.',
+  expired: 'Posted. No reply was observed before the check window ended.',
+  'window-refused': 'Posted. The host refused this reply check.',
+  'window-unknown': 'Posted. The reply outcome could not be confirmed within this host session.',
   silent: 'Posted. The agent did not reply.',
   unavailable: 'Posted. The agent is not running, so no reply is coming. Check the reply later.',
   unreachable: 'Posted. The agent could not be reached. Check the reply to ask what became of it.',
@@ -144,7 +148,7 @@ export async function mountManagedGroupRoom(root, profile, browser = root.ownerD
   let pending;
   checkReply.addEventListener('click', () => {
     if (!checkable || send.disabled) return;
-    pending = checkable;   // the same original id: the room replays it and asks the agent about that one message
+    pending = { ...checkable, checkReply: true };   // a check must find this original and never create a post
     form.noValidate = true;   // the draft was cleared when it was posted; the saved post is what is asked about
     form.requestSubmit();
     form.noValidate = false;
@@ -184,11 +188,12 @@ export async function mountManagedGroupRoom(root, profile, browser = root.ownerD
         status.textContent = 'Posting is unconfirmed. Retry to check the same message.';
         return;
       }
-      const unresolved = pending && result.agentState && result.agentState !== 'recorded' && result.agentState !== 'silent';
-      checkable = unresolved ? pending : undefined;
+      const unresolved = pending && result.agentState && !['recorded', 'silent', 'expired', 'window-refused', 'window-unknown'].includes(result.agentState);
+      if (unresolved) checkable = pending;
+      else if (pending.agentId) checkable = undefined;
       checkReply.hidden = !checkable;
+      if (!pending.checkReply) form.reset();
       pending = undefined;
-      form.reset();
       status.textContent = AGENT_WORDS[result.agentState] ?? 'Posted.';
     } catch {
       status.textContent = 'The message attachment could not be read.';

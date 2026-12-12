@@ -8,14 +8,32 @@
 // attributed to her. What it never does: answer in her place, retry by sending a new id, or show a reply from anyone but the configured resident.
 //
 //   parseResidentConfig(value, { env }) -> { ok, config } | { ok:false, problem }
-//   createResidentAgent(config, { transport?, fetch?, WebSocket?, env?, now? }) -> { id, label, individualId, recoverable: true, reply({ text, cause, signal, recovery }), close() }
+//   createResidentAgent(config, { transport?, fetch?, WebSocket?, env?, continuousHost?, now? }) -> { id, label, individualId, recoverable: true, reply({ text, cause, signal, recovery }), close() }
 //   reply() resolves the delivered reply { text, status, occ } or { state: 'silent' }, or throws an error whose `.state` is one of
 //   unavailable | unreachable | refused | unconfirmed (no reply was posted; the outcome of the message is said as it is, never guessed)
 import { createHash } from 'node:crypto';
-import { createChannelClient } from '../../chat/channel/client.mjs';
+import { readFileSync } from 'node:fs';
+import { createChannelClient, STATES } from '../../chat/channel/client.mjs';
 import { createHttpTransport } from '../../chat/channel/http-transport.mjs';
 import { createRelayTransport, relayUrl } from '../../chat/channel/relay-transport.mjs';
+import { digestOf } from '../../chat/encounters/records.mjs';
 import { replyMarkOf } from '../../chat/mind/mind-model.mjs';
+
+const LATE_WINDOW_MS = 900_000;
+const MAX_PENDING = 256;
+
+/** The operator must launch the direct loopback listener in this process, without a proxy. */
+export function ownHostContinuity(pid) {
+  if (!Number.isSafeInteger(pid) || pid < 1) throw new TypeError('Expected the own-host listener PID');
+  function incarnation() {
+    const stat = readFileSync('/proc/' + pid + '/stat', 'utf8');
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return fields[0] === 'Z' || !fields[19] ? null : fields[19];
+  }
+  const original = incarnation();
+  if (original === null) throw new Error('Own-host listener is not live');
+  return () => { try { return incarnation() === original; } catch { return false; } };
+}
 
 const ID = /^[A-Za-z0-9_-]{8,80}$/;
 const text = (v, max = 200) => typeof v === 'string' && v.trim().length > 0 && v.length <= max && !/[\u0000-\u001f]/.test(v);
@@ -57,12 +75,21 @@ export function messageIdFor(cause, encounter) {
 
 const fail = (state, message) => Object.assign(new Error(message), { state });
 
-export function createResidentAgent(config, { transport, fetch: fetchImpl = globalThis.fetch, WebSocket: WS = globalThis.WebSocket, env = process.env, timers } = {}) {
+export function createResidentAgent(config, { transport, fetch: fetchImpl = globalThis.fetch, WebSocket: WS = globalThis.WebSocket, env = process.env, timers, continuousHost, now = () => performance.now() } = {}) {
   const checked = parseResidentConfig(config);
   if (!checked.ok) throw new TypeError(checked.problem);
   config = checked.config;
+  if (continuousHost !== undefined && (!config.address || typeof continuousHost !== 'function')) {
+    throw new TypeError('Late replies require a process-bound own-host HTTP listener');
+  }
+  function continuous() {
+    try { return continuousHost?.() === true; } catch { return false; }
+  }
+  const pending = new Map();
+  const inflight = new Map();
   const base = transport ?? (config.address
-    ? createHttpTransport({ url: config.address + '/message-handoff', fetch: fetchImpl, pollMs: config.pollMs ?? 1500, doc: null, ...(config.tokenEnv ? { getHeaders: () => (env[config.tokenEnv] ? { Authorization: 'Bearer ' + env[config.tokenEnv] } : {}) } : {}), ...(timers ? { timers } : {}) })
+    ? createHttpTransport({ url: config.address + '/message-handoff',
+      fetch: continuousHost ? (url, options) => fetchImpl(url, { ...options, redirect: 'error' }) : fetchImpl, pollMs: config.pollMs ?? 1500, doc: null, ...(config.tokenEnv ? { getHeaders: () => (env[config.tokenEnv] ? { Authorization: 'Bearer ' + env[config.tokenEnv] } : {}) } : {}), ...(timers ? { timers } : {}) })
     : createRelayTransport({ url: relayUrl({ address: config.relay.address, channel: config.relay.channel }), getToken: () => env[config.relay.tokenEnv] || null, WebSocket: WS, doc: null, ...(timers ? { timers } : {}) }));
   // Every reply frame passes here first: only the configured resident's own words are ever accepted.
   const wrapped = { ...base,
@@ -76,23 +103,71 @@ export function createResidentAgent(config, { transport, fetch: fetchImpl = glob
   const waiters = new Set();
   const hostOf = config.address ? { kind: 'own-computer', address: config.address + '/message-handoff' } : { kind: 'relay', address: config.relay.address };
   const client = createChannelClient({ transport: wrapped, resident: { ...config.resident, host: config.resident.host ?? hostOf }, encounter: config.encounter, participant: config.participant,
-    source: 'plc:room-resident', newId: () => ids.shift(), onReply: (reply) => { for (const cause of reply.causes ?? []) if (!replies.has(cause)) replies.set(cause, reply); for (const w of [...waiters]) w(); } });
-  const inflight = new Map();
+    source: 'plc:room-resident', newId: () => ids.shift(), ...(continuousHost && { now }),
+    onReply(reply) {
+      for (const cause of reply.causes ?? []) if (!replies.has(cause)) replies.set(cause, reply);
+      for (const wake of [...waiters]) wake();
+    },
+  });
 
   function waitFor(id, signal, ms) {
+    if (signal?.aborted) return Promise.resolve('aborted');
+    const set = timers?.set ?? setTimeout;
+    const clear = timers?.clear ?? clearTimeout;
     return new Promise((resolve) => {
       let timer;
-      const done = (value) => { clearTimeout(timer); waiters.delete(check); signal?.removeEventListener('abort', onAbort); resolve(value); };
+      const done = (value) => { clear(timer); waiters.delete(check); signal?.removeEventListener('abort', onAbort); resolve(value); };
       const check = () => { if (replies.has(id)) done('reply'); };
       const onAbort = () => done('aborted');
       waiters.add(check); signal?.addEventListener('abort', onAbort, { once: true });
-      timer = setTimeout(() => done('timeout'), ms);
+      timer = set(() => done('timeout'), ms);
       check();
     });
   }
   const mine = (id) => client.view().messages.find((m) => m.id === id);
 
+  async function checkLate(id, words, signal) {
+    const deadline = pending.get(id);
+    if (deadline === undefined || signal?.aborted || !continuous()) return { state: 'window-unknown' };
+    const canRecord = () => pending.get(id) === deadline && !signal?.aborted && continuous() && now() < deadline;
+    if (now() >= deadline) return { state: 'expired' };
+    let frames;
+    try { frames = await base.request({ kind: 'status-query', messageId: id }); }
+    catch { pending.delete(id); return { state: 'window-unknown' }; }
+    if (signal?.aborted || !continuous()) { pending.delete(id); return { state: 'window-unknown' }; }
+    if (now() >= deadline) return { state: 'expired' };
+    const refusal = frames.find(frame => frame.kind === 'refusal');
+    if (refusal) {
+      pending.delete(id);
+      return { state: refusal.messageId === id && ['not-admitted', 'revoked'].includes(refusal.class)
+        ? 'window-refused' : 'window-unknown' };
+    }
+    const receipts = frames.filter(frame => frame.kind === 'status');
+    const receipt = receipts[0];
+    if (receipts.length !== 1 || receipt.messageId !== id || receipt.known !== true ||
+        !Array.isArray(receipt.states) || !receipt.states.includes('delivered') ||
+        !receipt.states.every((state, index) => state === STATES[index])) {
+      pending.delete(id);
+      return { state: 'window-unknown' };
+    }
+    const reply = frames.find(frame => frame.kind === 'reply' && frame.encounter === config.encounter &&
+      frame.speaker?.individualId === config.resident.individualId &&
+      Array.isArray(frame.causes) && frame.causes.length === 1 && frame.causes[0] === id &&
+      text(frame.id, 500) && text(frame.occ?.source, 500) && text(frame.occ?.id, 500) &&
+      frame.audience?.kind === 'encounter' &&
+      ['completed', 'interrupted', 'failed', 'unavailable'].includes(frame.status) &&
+      typeof frame.delivered === 'string' && frame.delivered.trim() &&
+      frame.occ.digest === digestOf(frame.delivered));
+    if (!reply) return { state: 'pending' };
+    return { text: reply.delivered, status: reply.status, canRecord, mark: replyMarkOf(reply.status, config.label),
+      hostReceipt: { messageId: id, messageDigest: digestOf(words), states: receipt.states, replyId: reply.id,
+        replyStatus: reply.status, speaker: config.resident.individualId,
+        occurrence: { source: reply.occ.source, id: reply.occ.id, digest: reply.occ.digest } } };
+  }
+
   async function ask({ words, id, signal, recovery }) {
+    if (recovery && continuousHost) return checkLate(id, words, signal);
+    if (continuousHost && !continuous()) return { state: 'window-unknown' };
     base.track?.(id);
     client.connect();   // the stream/poll is opened once and resumed from its cursor
     let message = mine(id);
@@ -120,12 +195,25 @@ export function createResidentAgent(config, { transport, fetch: fetchImpl = glob
       if (how === 'aborted') throw fail('unconfirmed', 'The wait ended before an answer.');
       message = mine(id);
       if (how === 'timeout') {
-        if (message?.states?.includes('delivered')) return { state: 'silent' };   // delivered, no spoken reply: silence is a valid outcome
+        if (message?.states?.includes('delivered')) {
+          if (!continuousHost) return { state: 'silent' };
+          base.untrack?.(id);
+          if (!continuous()) return { state: 'window-unknown' };
+          if (pending.size >= MAX_PENDING) {
+            const expired = [...pending].find(([, deadline]) => now() >= deadline);
+            if (!expired) return { state: 'window-unknown' };
+            pending.delete(expired[0]);
+          }
+          pending.set(id, message.times.delivered + LATE_WINDOW_MS);
+          return { state: 'pending' };
+        }   // delivered, no spoken reply: silence is a valid outcome
         if (client.view().availability.state === 'unreachable') throw fail('unreachable', 'No answer from the host.');
         throw fail('unconfirmed', 'The host did not confirm the message.');
       }
     }
     const reply = replies.get(id);
+    pending.delete(id);
+    if (continuousHost && !continuous()) return { state: 'window-unknown' };
     return { text: reply.text, status: reply.status, occ: reply.occ, mark: replyMarkOf(reply.status, config.label) };
   }
 
