@@ -70,15 +70,28 @@ test("an item from someone else is replied to only if this person can see it", a
   assert.equal((await adapter.post({ thread: "t", audience: ["ana", "cy"], parents: ["x2"] })).code, "audience_wider_than_parents");
 });
 
-test("a transport failure is unresolved and the same ID is not re-sent as a new post", async () => {
+test("a transport failure is unresolved and a retry sends the frozen request again, not a rebuilt one", async () => {
   let fail = true; const sent = [];
-  const { adapter } = make({ posts: { send: async (r) => { sent.push(r); if (fail) throw new Error("down"); return { ok: true, id: "z" }; }, promote: async () => ({ ok: true }) } });
+  const { adapter } = make({ posts: { send: async (r) => { sent.push(structuredClone(r)); if (fail) throw new Error("down"); return { ok: true, id: "z" }; }, promote: async () => ({ ok: true }) } });
   adapter.join(assertion());
-  const first = await adapter.post({ operationId: "o9", thread: "t", audience: ["ana"] });
+  const first = await adapter.post({ operationId: "o9", thread: "t", audience: ["ana"], body: "one" });
   assert.equal(first.outcome, "unresolved");
   fail = false;
+  const again = await adapter.post({ operationId: "o9", thread: "t", audience: ["ana"], body: "two" });
+  assert.equal(again.outcome, "posted");
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[1], sent[0], "the identical frozen request, including operationId and expectedRevision");
   assert.equal((await adapter.post({ operationId: "o9", thread: "t", audience: ["ana"] })).replayed, true);
-  assert.equal(sent.length, 1, "the unresolved receipt is replayed; a person retries by a decision, not silently");
+  assert.equal(sent.length, 2, "once posted, a repeat is a replay");
+});
+
+test("the receipt reports the delivered audience when the host delivers wider than asked", async () => {
+  const { adapter } = make({ posts: { send: async () => ({ ok: true, id: "w", audience: ["ana", "ben"] }), promote: async () => ({ ok: true }) } });
+  adapter.join(assertion());
+  const r = await adapter.post({ thread: "t", audience: ["ana"] });
+  assert.deepEqual(r.audience, ["ana", "ben"]);
+  assert.equal(r.audienceDiffers, true);
+  assert.deepEqual(r.requested, ["ana"]);
 });
 
 test("promotion needs a new ID, the person as requester, and a grant; the receipt is returned", async () => {
@@ -207,4 +220,13 @@ test("mappings lists operations, items and sources without bodies or tokens", as
   assert.equal(text.includes("secret words"), false);
   assert.equal(text.includes("src-"), false, "no source token");
   assert.equal(text.includes('"t1"') && text.includes("token"), false);
+});
+
+test("a thread opened by someone else is loaded from the host view, and a post in it must match its audience", async () => {
+  const { adapter, sent } = make();
+  adapter.join(assertion());
+  assert.equal(adapter.observeThread({ thread: "t-priv", audience: ["ben", "cy"] }).code, "not_visible");
+  assert.equal(adapter.observeThread({ thread: "t-priv", audience: ["ana", "ben"] }).ok, true);
+  assert.equal((await adapter.post({ thread: "t-priv", audience: ["ana"] })).code, "post_reaches_whole_thread");
+  assert.equal(sent.length, 0);
 });

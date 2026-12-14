@@ -22,7 +22,7 @@ export function itemId(operationId) {
 
 function outcome(result, id) {
   switch (result?.status) {
-    case "committed": return { ok: true, id, revision: result.partRevision ?? 1 };
+    case "committed": return { ok: true, id, revision: result.partRevision ?? 1, ...(Array.isArray(result.audience) ? { audience: result.audience } : {}) };
     case "refused": return refused(result.reason || "refused");
     case "conflicted": return refused(result.reason || "conflicted", { currentRevision: result.currentRevision });
     default: return null; // unknown (storage) or no answer: unresolved, retried with the same operation ID
@@ -44,7 +44,7 @@ export function createHostPosts(hostPort) {
         return outcome(await run({ action: "thread", operationId, expectedRevision: 0, part: "thread:" + thread, input }), thread);
       }
       if (kind === "message" || kind === "mention") {
-        const input = { thread, text: body.text, ...(body.mentions ? { mentions: body.mentions } : {}), ...(body.links ? { links: body.links } : {}) };
+        const input = { thread, text: body.text, audience, ...(body.mentions ? { mentions: body.mentions } : {}), ...(body.links ? { links: body.links } : {}) };
         if (parents.length) {
           const reply = { to: parents[parents.length - 1], text: body.text, audience };      // audience may only narrow
           return outcome(await run({ action: "reply", operationId, expectedRevision: 0, part: "message:" + id, input: reply }), id);

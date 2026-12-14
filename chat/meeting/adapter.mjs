@@ -28,6 +28,7 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
   const sources = new Map();     // key -> { key, source, producer, audience, epoch, sourceToken, state, boundary, enforcement }
   const items = new Map();       // item id -> { id, kind, audience, thread, revision }
   const threads = new Map();     // thread id -> audience (a private thread is opened with its audience; nothing in it may be wider)
+  const pending = new Map();     // operationId -> the frozen request of a post that is not yet resolved
   const receipts = new Map();    // operationId -> receipt (idempotent replay)
   const listeners = new Set();
   let unsubscribe = null;
@@ -161,8 +162,10 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
     if (gate) return gate;
     const opId = operationId || makeId("post");
     const prior = receipts.get(opId);
+    // An unresolved post is retried by sending the FROZEN original request again (same operationId, same expectedRevision), never a rebuilt one.
+    if (prior?.outcome === "unresolved" && pending.has(opId)) return finishPost(opId, pending.get(opId));
     if (prior) return { ...prior, replayed: true };
-    const settle = (receipt) => { receipts.set(opId, receipt); return receipt; }; // an unresolved receipt is kept too: the same ID is retried, never a new one
+    const settle = (receipt) => { receipts.set(opId, receipt); return receipt; };
     if (!KINDS.includes(kind) || !isId(thread) || !Array.isArray(audience) || !audience.length || !audience.every(isId)) return settle({ ...fail("bad_request"), operationId: opId });
     if (!seat.scopes.has(NEEDS[kind])) return settle({ ...fail("scope_not_granted"), operationId: opId });
     const wanted = unique(audience);
@@ -180,13 +183,24 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
     // A plain post reaches the whole thread: never report narrower recipients than were delivered. Narrowing is a reply; an exact set is a private thread.
     if (ceilingOfThread && !parentItems.length && (kind === "message" || kind === "mention") && (wanted.length !== ceilingOfThread.length || !wanted.every((p, i) => p === ceilingOfThread[i]))) return settle({ ...fail("post_reaches_whole_thread", { audience: ceilingOfThread }), operationId: opId });
     const request = { meeting: seat.creds.room, operationId: opId, thread, audience: wanted, parents: [...parents], kind, expectedRevision: parentItems[0]?.revision ?? 0, ...(body !== undefined ? { body } : {}) };
+    pending.set(opId, { request, kind, wanted, thread, parents: [...parents] });
+    return finishPost(opId, pending.get(opId));
+  }
+
+  async function finishPost(opId, { request, kind, wanted, thread, parents }) {
+    const settle = (receipt) => { receipts.set(opId, receipt); return receipt; };
     let sent;
     try { sent = await posts.send(request); } catch { sent = null; }
-    if (!sent) return settle({ ok: false, outcome: "unresolved", operationId: opId, advice: "Retry with the same operationId; do not send again under a new one." });
+    if (!sent) return settle({ ok: false, outcome: "unresolved", operationId: opId, advice: "Retry with the same operationId; the same request is sent again." });
+    pending.delete(opId);
     if (!sent.ok) return settle({ ...fail(sent.code || "post_refused"), operationId: opId });
-    if (kind !== "reaction") items.set(sent.id, { id: sent.id, kind, audience: wanted, thread, revision: sent.revision ?? 1 });
-    if ((kind === "reaction" || kind === "attachment") && parentItems[0]) parentItems[0].revision = sent.parentRevision ?? sent.revision ?? parentItems[0].revision; // the parent message moves on when something is added to it
-    return settle({ ok: true, outcome: "posted", operationId: opId, id: sent.id, audience: wanted, thread, kind });
+    // Report what the host says it delivered, never what was asked for: a narrower claim than the delivery would be a false privacy statement.
+    const delivered = Array.isArray(sent.audience) && sent.audience.length ? unique(sent.audience) : wanted;
+    const differs = delivered.length !== wanted.length || delivered.some((p, i) => p !== wanted[i]);
+    if (kind !== "reaction") items.set(sent.id, { id: sent.id, kind, audience: delivered, thread, revision: sent.revision ?? 1 });
+    const parent = parents.length ? known(parents[0]) : null;
+    if ((kind === "reaction" || kind === "attachment") && parent) parent.revision = sent.parentRevision ?? sent.revision ?? parent.revision; // the parent message moves on when something is added to it
+    return settle({ ok: true, outcome: "posted", operationId: opId, id: sent.id, audience: delivered, ...(differs ? { audienceDiffers: true, requested: wanted } : {}), thread, kind });
   }
 
   /** thread.open: a meeting thread (everyone present) or a private one with its exact audience, which every later post must stay inside. */
@@ -208,6 +222,13 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
     receipts.set(opId, receipt);
     if (receipt.ok && priv) threads.set(thread, receipt.audience);
     return receipt;
+  }
+
+  /** A thread this adapter did not open (a late join): load its audience from the host's view so later posts are held to it. */
+  function observeThread({ thread, audience }) {
+    if (!LOWER.test(thread || "") || !Array.isArray(audience) || !audience.includes(seat?.participant)) return fail("not_visible");
+    threads.set(thread, unique(audience));
+    return { ok: true };
   }
 
   /** Record an item that arrived from someone else, so a reply to it inherits its audience. Only what the host says this person may see. */
@@ -248,7 +269,7 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
   }
 
   return {
-    join, reconnect, leave, registerSource, mediaFor, controlSource, openThread, post, observe, promote, forModel,
+    join, reconnect, leave, registerSource, mediaFor, controlSource, openThread, observeThread, post, observe, promote, forModel,
     onEvent(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     source: (key) => { const r = sources.get(key); return r ? { key: r.key, state: r.state, epoch: r.epoch, boundary: r.boundary, enforcement: r.enforcement, reported: r.reported ?? null, audience: [...r.audience] } : null; },
     /** The exact operation, message, source and participant mappings this adapter holds, for the retained record. No bodies, no tokens. */

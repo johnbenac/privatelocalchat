@@ -43,7 +43,7 @@ test("thread, post, reply, react and attach reach the host port as the documente
   assert.equal((await a.post({ operationId: "a1", thread: "t1", kind: "attachment", audience: ["ana"], parents: [m1.id], body: { ref: { part: "minute:d1" } } })).outcome, "posted");
   assert.deepEqual(host.calls.map((c) => [c.action, c.part]), [["thread", "thread:t1"], ["post", "message:m1"], ["reply", "message:m2"], ["react", "message:m1"], ["attach", "message:m1"]]);
   assert.deepEqual(host.calls[0].input, { kind: "private", audience: ["ana", "ben"] });
-  assert.deepEqual(host.calls[1].input, { thread: "t1", text: "hi", mentions: ["ben"] });
+  assert.deepEqual(host.calls[1].input, { thread: "t1", text: "hi", audience: ["ana", "ben"], mentions: ["ben"] }, "the requested set is always forwarded");
   assert.deepEqual(host.calls[2].input, { to: "m1", text: "ok", audience: ["ana"] });
 });
 
