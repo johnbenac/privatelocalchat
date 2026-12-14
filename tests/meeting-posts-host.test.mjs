@@ -71,3 +71,31 @@ test("message promotion is refused (Workspace promotes minutes only) and a minut
   assert.equal(ok.outcome, "promoted");
   assert.deepEqual(host.calls.at(-1).input, { newId: "p2", to: ["ana", "ben"], grantId: "gr1" });
 });
+
+// Cross-check against Workspace's real sessions service and hostPort (7159a2d, test/fixture-2375.mjs: synthetic producers, real domain).
+// Skipped when the Workspace checkout is absent. Fixture evidence, not a hosted meeting.
+import { existsSync } from "node:fs";
+const WS = "/cosmoshot/workspace/";
+test("against Workspace's real hostPort: private thread, post, reply, react, attach, and a refused message promotion", { skip: (!existsSync(WS + "test/fixture-2375.mjs") && "Workspace checkout not present") || (Number(process.versions.node.split(".")[0]) < 22 && "needs Node 22 (node:sqlite); this box has Node 20, so this cross-check has NOT been run") }, async () => {
+  const { openProtocolCoreStore } = await import(WS + "src/protocol-core-store.mjs");
+  const { hostPort } = await import(WS + "src/office-sessions.mjs");
+  const { setup } = await import(WS + "test/fixture-2375.mjs");
+  const store = openProtocolCoreStore(":memory:");
+  const f = setup(store);
+  const port = hostPort(f.service, { actor: "ben", resource: f.resource });
+  const adapter = createMeetingAdapter({ control: { admit: () => ({ ...seat, participant: "ben" }), leave: () => ({ ok: true }), subscribe: () => ({ ok: false }) }, tracks: { stop: async () => null }, posts: createHostPosts(port), clock: () => 1 });
+  adapter.join({});
+  const th = await adapter.openThread({ operationId: "th-ben", thread: "t-ben", audience: ["ana", "ben"] });
+  assert.equal(th.outcome, "posted", JSON.stringify(th));
+  const m = await adapter.post({ operationId: "m-ben-1", thread: "t-ben", audience: ["ana", "ben"], body: { text: "hello", mentions: ["ana"] } });
+  assert.equal(m.outcome, "posted", JSON.stringify(m));
+  const r = await adapter.post({ operationId: "m-ben-2", thread: "t-ben", audience: ["ben"], parents: [m.id], body: { text: "note to self" } });
+  assert.equal(r.outcome, "posted", JSON.stringify(r));
+  const re = await adapter.post({ operationId: "re-ben-1", thread: "t-ben", kind: "reaction", audience: ["ana", "ben"], parents: [m.id], body: { reaction: "+1" } });
+  assert.equal(re.outcome, "posted", JSON.stringify(re));
+  const at = await adapter.post({ operationId: "at-ben-1", thread: "t-ben", kind: "attachment", audience: ["ben"], parents: [m.id], body: { ref: { part: "minute:d1" } } });
+  assert.equal(at.outcome, "posted", JSON.stringify(at));
+  assert.equal((await adapter.promote({ id: m.id, to: ["ana"], grantId: "gr1", requester: "ben", operationId: "pr1" })).code, "message_promotion_unsupported");
+  const replay = await adapter.post({ operationId: "m-ben-1", thread: "t-ben", audience: ["ana", "ben"], body: { text: "hello", mentions: ["ana"] } });
+  assert.equal(replay.replayed, true);
+});
