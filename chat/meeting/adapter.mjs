@@ -13,6 +13,7 @@ const unique = (list) => [...new Set(list)].sort();
 const isId = (v) => typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._~:+@-]{0,127}$/.test(v);
 const intersect = (lists) => unique(lists.reduce((a, b) => a.filter((p) => b.includes(p))));
 const KINDS = ["message", "attachment", "reaction", "mention"];
+const LOWER = /^[a-z0-9][a-z0-9_.-]{0,39}$/; // the Workspace host port's id form: lower case, at most 40 characters
 // Which seat scope each kind of post needs (MT1: chat and attachments are separate scopes).
 const NEEDS = { message: "chat", reaction: "chat", mention: "chat", attachment: "attachments" };
 const OWN_COMMANDS = ["pause", "stop", "withdraw", "disconnect"];
@@ -25,7 +26,8 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
   let world = null;              // { room, policyId }: a successor world is never silently re-bound
   let worldChanged = false;
   const sources = new Map();     // key -> { key, source, producer, audience, epoch, sourceToken, state, boundary, enforcement }
-  const items = new Map();       // item id -> { id, kind, audience, thread }
+  const items = new Map();       // item id -> { id, kind, audience, thread, revision }
+  const threads = new Map();     // thread id -> audience (a private thread is opened with its audience; nothing in it may be wider)
   const receipts = new Map();    // operationId -> receipt (idempotent replay)
   const listeners = new Set();
   let unsubscribe = null;
@@ -173,13 +175,37 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
       const ceiling = intersect(parentItems.map((p) => p.audience));
       if (!wanted.every((p) => ceiling.includes(p))) return settle({ ...fail("audience_wider_than_parents", { ceiling }), operationId: opId });
     }
-    const request = { meeting: seat.creds.room, operationId: opId, thread, audience: wanted, parents: [...parents], kind, ...(body !== undefined ? { body } : {}) };
+    const ceilingOfThread = threads.get(thread);
+    if (ceilingOfThread && !wanted.every((p) => ceilingOfThread.includes(p))) return settle({ ...fail("audience_wider_than_thread", { ceiling: ceilingOfThread }), operationId: opId });
+    const request = { meeting: seat.creds.room, operationId: opId, thread, audience: wanted, parents: [...parents], kind, expectedRevision: parentItems[0]?.revision ?? 0, ...(body !== undefined ? { body } : {}) };
     let sent;
     try { sent = await posts.send(request); } catch { sent = null; }
     if (!sent) return settle({ ok: false, outcome: "unresolved", operationId: opId, advice: "Retry with the same operationId; do not send again under a new one." });
     if (!sent.ok) return settle({ ...fail(sent.code || "post_refused"), operationId: opId });
-    items.set(sent.id, { id: sent.id, kind, audience: wanted, thread });
+    if (kind !== "reaction") items.set(sent.id, { id: sent.id, kind, audience: wanted, thread, revision: sent.revision ?? 1 });
+    else if (parentItems[0]) parentItems[0].revision = sent.revision ?? parentItems[0].revision;
     return settle({ ok: true, outcome: "posted", operationId: opId, id: sent.id, audience: wanted, thread, kind });
+  }
+
+  /** thread.open: a meeting thread (everyone present) or a private one with its exact audience, which every later post must stay inside. */
+  async function openThread({ operationId, thread, audience = null }) {
+    const gate = needSeat();
+    if (gate) return gate;
+    const opId = operationId || makeId("thread");
+    const prior = receipts.get(opId);
+    if (prior) return { ...prior, replayed: true };
+    if (!LOWER.test(thread || "")) return fail("bad_request");
+    const priv = Array.isArray(audience);
+    if (priv && (!audience.length || !audience.every(isId) || !audience.includes(seat.participant))) return fail("bad_request");
+    if (!seat.scopes.has("chat")) return fail("scope_not_granted");
+    let sent;
+    try { sent = await posts.send({ meeting: seat.creds.room, operationId: opId, thread, kind: "thread", audience: priv ? unique(audience) : [seat.participant], parents: [], body: { private: priv } }); } catch { sent = null; }
+    const receipt = !sent ? { ok: false, outcome: "unresolved", operationId: opId }
+      : sent.ok ? { ok: true, outcome: "posted", operationId: opId, id: thread, audience: priv ? unique(audience) : null, thread, kind: "thread" }
+      : { ...fail(sent.code || "thread_refused"), operationId: opId };
+    receipts.set(opId, receipt);
+    if (receipt.ok && priv) threads.set(thread, receipt.audience);
+    return receipt;
   }
 
   /** Record an item that arrived from someone else, so a reply to it inherits its audience. Only what the host says this person may see. */
@@ -190,7 +216,7 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
   }
 
   /** Promotion to common minutes or requests: a separate grant, a new ID, and a receipt from the Workspace binding. */
-  async function promote({ id, to, grantId, requester, operationId }) {
+  async function promote({ id, to, grantId, requester, operationId, part }) {
     const gate = needSeat();
     if (gate) return gate;
     const item = known(id);
@@ -202,7 +228,7 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
     if (prior) return { ...prior, replayed: true };
     if (opId === id || items.has(opId)) return fail("id_not_new");
     let sent;
-    try { sent = await posts.promote({ id: opId, from: id, to: unique(to), grantId, requester, meeting: seat.creds.room }); } catch { sent = null; }
+    try { sent = await posts.promote({ id: opId, from: id, to: unique(to), grantId, requester, meeting: seat.creds.room, part: part ?? null }); } catch { sent = null; }
     const receipt = !sent ? { ok: false, outcome: "unresolved", operationId: opId }
       : sent.ok ? { ok: true, outcome: "promoted", operationId: opId, id: sent.id ?? opId, from: id, to: unique(to) }
       : { ...fail(sent.code || "promotion_refused"), operationId: opId };
@@ -220,7 +246,7 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
   }
 
   return {
-    join, reconnect, leave, registerSource, mediaFor, controlSource, post, observe, promote, forModel,
+    join, reconnect, leave, registerSource, mediaFor, controlSource, openThread, post, observe, promote, forModel,
     onEvent(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     source: (key) => { const r = sources.get(key); return r ? { key: r.key, state: r.state, epoch: r.epoch, boundary: r.boundary, enforcement: r.enforcement, reported: r.reported ?? null, audience: [...r.audience] } : null; },
     /** The exact operation, message, source and participant mappings this adapter holds, for the retained record. No bodies, no tokens. */
