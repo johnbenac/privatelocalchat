@@ -176,3 +176,35 @@ test("against Platform's fixture room: two sources of one person, one is withdra
   assert.equal(adapter.source(two.key).state, "live");
   w.control.close();
 });
+
+test("a resident's simulated acknowledgement is kept apart from this browser's proof, and a stale one never rewrites a newer epoch", async () => {
+  const control = fakeControl(); let fire = null;
+  control.subscribe = (creds, fn) => { fire = fn; return { ok: true, unsubscribe() {} }; };
+  const { adapter } = make({ control });
+  adapter.join(assertion());
+  const a = adapter.registerSource({ source: "mic", producer: "res-1", audience: ["ben"], consent: "c" });
+  await adapter.controlSource(a.key, "pause");                      // epoch 2 after the command
+  fire({ type: "source.acknowledged", operationId: "op-r", source: { key: a.key, epoch: 2, boundary: { producer: "res-1", point: "before-forward", at: 7 }, enforcement: { producer: { boundary: "before-forward" } } } });
+  const s = adapter.source(a.key);
+  assert.equal(s.reported.producer, "res-1");
+  assert.equal(s.reported.point, "before-forward");
+  assert.equal(s.enforcement.where, "this-browser-track", "the browser's own proof is a separate field");
+  fire({ type: "source.acknowledged", source: { key: a.key, epoch: 1, boundary: { producer: "old", point: "x", at: 1 } } });
+  assert.equal(adapter.source(a.key).reported.producer, "res-1", "an older epoch's acknowledgement is ignored");
+  assert.equal(adapter.source(a.key).epoch, 2);
+});
+
+test("mappings lists operations, items and sources without bodies or tokens", async () => {
+  const { adapter } = make();
+  adapter.join(assertion());
+  const p = await adapter.post({ operationId: "o1", thread: "t", audience: ["ana", "ben"], body: "secret words" });
+  adapter.registerSource({ source: "mic", producer: "pp", audience: ["ben"], consent: "c" });
+  const m = adapter.mappings();
+  assert.equal(m.operations[0].operationId, "o1");
+  assert.equal(m.items[0].id, p.id);
+  assert.equal(m.sources[0].source, "mic");
+  const text = JSON.stringify(m);
+  assert.equal(text.includes("secret words"), false);
+  assert.equal(text.includes("src-"), false, "no source token");
+  assert.equal(text.includes('"t1"') && text.includes("token"), false);
+});

@@ -50,9 +50,15 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
 
   function onControlEvent(event) {
     if (event.type === "policy.changed" && world && event.policy?.id !== world.policyId) worldChanged = true;
-    const row = event.key ? sources.get(event.key) : null;
-    if (row && event.type === "source.acknowledged") { row.boundary = event.boundary ?? row.boundary; row.enforcement = event.enforcement ?? row.enforcement; }
-    if (row && event.type === "epoch.changed") row.epoch = event.epoch ?? row.epoch;
+    const seen = event.source;                         // the control layer's view of one source (T2371): key, epoch, state, boundary, enforcement
+    const row = seen?.key ? sources.get(seen.key) : null;
+    if (row && seen.epoch >= row.epoch) {              // a stale event never rewrites a newer epoch
+      row.epoch = seen.epoch;
+      if (event.type === "source.acknowledged" && seen.boundary) {
+        // What ANOTHER holder (the resident, the recorder) reported. It is kept apart from this browser's own track proof, and says who said it.
+        row.reported = { producer: seen.boundary.producer, point: seen.boundary.point, at: seen.boundary.at, operationId: event.operationId ?? seen.operationId ?? null, enforcement: seen.enforcement ?? null };
+      }
+    }
     emit(event);
   }
 
@@ -216,7 +222,14 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
   return {
     join, reconnect, leave, registerSource, mediaFor, controlSource, post, observe, promote, forModel,
     onEvent(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    source: (key) => { const r = sources.get(key); return r ? { key: r.key, state: r.state, epoch: r.epoch, boundary: r.boundary, enforcement: r.enforcement, audience: [...r.audience] } : null; },
+    source: (key) => { const r = sources.get(key); return r ? { key: r.key, state: r.state, epoch: r.epoch, boundary: r.boundary, enforcement: r.enforcement, reported: r.reported ?? null, audience: [...r.audience] } : null; },
+    /** The exact operation, message, source and participant mappings this adapter holds, for the retained record. No bodies, no tokens. */
+    mappings: () => ({
+      meeting: seat?.creds.room ?? world?.room ?? null, participant: seat?.participant ?? null, session: seat?.creds.session ?? null,
+      operations: [...receipts.values()].map((r) => ({ operationId: r.operationId, outcome: r.outcome, id: r.id ?? null, code: r.code ?? null, audience: r.audience ?? null })),
+      items: [...items.values()].map((i) => ({ id: i.id, kind: i.kind, thread: i.thread, audience: [...i.audience] })),
+      sources: [...sources.values()].map((r) => ({ key: r.key, source: r.source, producer: r.producer, epoch: r.epoch, state: r.state, audience: [...r.audience], browser: r.boundary ? { ...r.boundary, where: r.enforcement?.where } : null, reported: r.reported ?? null })),
+    }),
     state: () => ({ joined: Boolean(seat), worldChanged, participant: seat?.participant ?? null, scopes: seat ? [...seat.scopes].sort() : [], sources: [...sources.keys()] }),
   };
 }
