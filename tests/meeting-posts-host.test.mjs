@@ -24,8 +24,11 @@ function make(host) {
 }
 
 test("itemId makes a Workspace id from an operation id and refuses what cannot be one", () => {
-  assert.equal(itemId("Post-ABC_1"), "post-abc_1");
-  assert.equal(itemId("x".repeat(60)).length, 40);
+  assert.match(itemId("Post-ABC_1"), /^post-abc_1-[a-z0-9]{7}$/, "a changed id gets a hash so it cannot collide");
+  assert.equal(itemId("post-abc_1"), "post-abc_1");
+  assert.equal(itemId("x".repeat(60)).length <= 40, true);
+  assert.notEqual(itemId("x".repeat(60) + "a"), itemId("x".repeat(60) + "b"), "cut IDs do not collide");
+  assert.notEqual(itemId("Post-1"), itemId("post-1"), "case-folded IDs do not collide");
   assert.equal(itemId("---"), null);
 });
 
@@ -63,12 +66,15 @@ test("host refusals, conflicts and unknown results map to refused, refused and u
 });
 
 test("message promotion is refused (Workspace promotes minutes only) and a minute is mapped to promote", async () => {
-  const host = fakeHost(), a = make(host);
+  const host = fakeHost({ promote: () => ({ status: "committed", partRevision: 4 }) }), a = make(host);
   const m = await a.post({ operationId: "m1", thread: "t1", audience: ["ana", "ben"], body: { text: "x" } });
   const refused = await a.promote({ id: m.id, to: ["ana", "ben"], grantId: "gr1", requester: "ana", operationId: "p1" });
   assert.equal(refused.code, "message_promotion_unsupported");
-  const ok = await a.promote({ id: m.id, to: ["ana", "ben"], grantId: "gr1", requester: "ana", operationId: "p2", part: "minute:a1" });
+  const ok = await a.promote({ id: m.id, to: ["ana", "ben"], grantId: "gr1", requester: "ana", operationId: "p2", part: "minute:a1", expectedRevision: 3 });
   assert.equal(ok.outcome, "promoted");
+  const zero = await a.promote({ id: m.id, to: ["ana"], grantId: "gr1", requester: "ana", operationId: "p3", part: "minute:a1", expectedRevision: 0 });
+  assert.equal(zero.code, "invalid_request");
+  assert.equal(host.calls.at(-1).expectedRevision, 3);
   assert.deepEqual(host.calls.at(-1).input, { newId: "p2", to: ["ana", "ben"], grantId: "gr1" });
 });
 
@@ -98,4 +104,15 @@ test("against Workspace's real hostPort: private thread, post, reply, react, att
   assert.equal((await adapter.promote({ id: m.id, to: ["ana"], grantId: "gr1", requester: "ben", operationId: "pr1" })).code, "message_promotion_unsupported");
   const replay = await adapter.post({ operationId: "m-ben-1", thread: "t-ben", audience: ["ana", "ben"], body: { text: "hello", mentions: ["ana"] } });
   assert.equal(replay.replayed, true);
+});
+
+test("a plain post reaches the whole thread so a narrower recipient set is refused; a parent's revision follows an attachment", async () => {
+  const host = fakeHost(), a = make(host);
+  await a.openThread({ operationId: "th1", thread: "t1", audience: ["ana", "ben"] });
+  const narrow = await a.post({ operationId: "n1", thread: "t1", audience: ["ana"], body: { text: "x" } });
+  assert.equal(narrow.code, "post_reaches_whole_thread");
+  const m = await a.post({ operationId: "m1", thread: "t1", audience: ["ana", "ben"], body: { text: "x" } });
+  await a.post({ operationId: "a1", thread: "t1", kind: "attachment", audience: ["ana"], parents: [m.id], body: { ref: { part: "minute:d1" } } });
+  await a.post({ operationId: "r1", thread: "t1", kind: "reaction", audience: ["ana", "ben"], parents: [m.id], body: { reaction: "+1" } });
+  assert.deepEqual(host.calls.filter((c) => c.part === "message:m1").map((c) => [c.action, c.expectedRevision]), [["post", 0], ["attach", 1], ["react", 2]]);
 });

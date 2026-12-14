@@ -177,13 +177,15 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
     }
     const ceilingOfThread = threads.get(thread);
     if (ceilingOfThread && !wanted.every((p) => ceilingOfThread.includes(p))) return settle({ ...fail("audience_wider_than_thread", { ceiling: ceilingOfThread }), operationId: opId });
+    // A plain post reaches the whole thread: never report narrower recipients than were delivered. Narrowing is a reply; an exact set is a private thread.
+    if (ceilingOfThread && !parentItems.length && (kind === "message" || kind === "mention") && (wanted.length !== ceilingOfThread.length || !wanted.every((p, i) => p === ceilingOfThread[i]))) return settle({ ...fail("post_reaches_whole_thread", { audience: ceilingOfThread }), operationId: opId });
     const request = { meeting: seat.creds.room, operationId: opId, thread, audience: wanted, parents: [...parents], kind, expectedRevision: parentItems[0]?.revision ?? 0, ...(body !== undefined ? { body } : {}) };
     let sent;
     try { sent = await posts.send(request); } catch { sent = null; }
     if (!sent) return settle({ ok: false, outcome: "unresolved", operationId: opId, advice: "Retry with the same operationId; do not send again under a new one." });
     if (!sent.ok) return settle({ ...fail(sent.code || "post_refused"), operationId: opId });
     if (kind !== "reaction") items.set(sent.id, { id: sent.id, kind, audience: wanted, thread, revision: sent.revision ?? 1 });
-    else if (parentItems[0]) parentItems[0].revision = sent.revision ?? parentItems[0].revision;
+    if ((kind === "reaction" || kind === "attachment") && parentItems[0]) parentItems[0].revision = sent.parentRevision ?? sent.revision ?? parentItems[0].revision; // the parent message moves on when something is added to it
     return settle({ ok: true, outcome: "posted", operationId: opId, id: sent.id, audience: wanted, thread, kind });
   }
 
@@ -216,7 +218,7 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
   }
 
   /** Promotion to common minutes or requests: a separate grant, a new ID, and a receipt from the Workspace binding. */
-  async function promote({ id, to, grantId, requester, operationId, part }) {
+  async function promote({ id, to, grantId, requester, operationId, part, expectedRevision }) {
     const gate = needSeat();
     if (gate) return gate;
     const item = known(id);
@@ -228,7 +230,7 @@ export function createMeetingAdapter({ control, media = null, tracks, posts, clo
     if (prior) return { ...prior, replayed: true };
     if (opId === id || items.has(opId)) return fail("id_not_new");
     let sent;
-    try { sent = await posts.promote({ id: opId, from: id, to: unique(to), grantId, requester, meeting: seat.creds.room, part: part ?? null }); } catch { sent = null; }
+    try { sent = await posts.promote({ id: opId, from: id, to: unique(to), grantId, requester, meeting: seat.creds.room, part: part ?? null, expectedRevision }); } catch { sent = null; }
     const receipt = !sent ? { ok: false, outcome: "unresolved", operationId: opId }
       : sent.ok ? { ok: true, outcome: "promoted", operationId: opId, id: sent.id ?? opId, from: id, to: unique(to) }
       : { ...fail(sent.code || "promotion_refused"), operationId: opId };

@@ -9,7 +9,14 @@ const refused = (code, extra = {}) => ({ ok: false, code, ...extra });
 
 /** Workspace item ids are lower case and at most 40 characters; derive one from the operation ID so a retry reaches the same item. */
 export function itemId(operationId) {
-  const id = String(operationId).toLowerCase().replace(/[^a-z0-9_.-]/g, "-").replace(/^[^a-z0-9]+/, "").slice(0, 40);
+  const raw = String(operationId);
+  const base = raw.toLowerCase().replace(/[^a-z0-9_.-]/g, "-").replace(/^[^a-z0-9]+/, "");
+  if (!base) return null;
+  if (base === raw && base.length <= 40) return ID.test(base) ? base : null;
+  // Changed or cut: add a short hash of the original so two long or odd operation IDs never share an item (FNV-1a, 32 bits).
+  let h = 0x811c9dc5;
+  for (const ch of raw) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0;
+  const id = base.slice(0, 31) + "-" + h.toString(36).padStart(7, "0");
   return ID.test(id) ? id : null;
 }
 
@@ -56,11 +63,11 @@ export function createHostPosts(hostPort) {
     },
 
     /** Promotion is to minutes only in the Workspace host port today; a message is refused here, never mapped to something else. */
-    async promote({ id, from, to, grantId, part }) {
+    async promote({ id, from, to, grantId, part, expectedRevision }) {
       if (typeof part !== "string" || !part.startsWith("minute:")) return refused("message_promotion_unsupported", { advice: "Workspace promotes minutes only" });
       const newId = itemId(id);
-      if (!newId) return refused("invalid_request");
-      return outcome(await run({ action: "promote", operationId: id, expectedRevision: 0, part, input: { newId, to, grantId } }), newId);
+      if (!newId || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) return refused("invalid_request", { detail: "promotion needs the current minute revision, never zero" });
+      return outcome(await run({ action: "promote", operationId: id, expectedRevision, part, input: { newId, to, grantId } }), newId);
     },
   };
 }
