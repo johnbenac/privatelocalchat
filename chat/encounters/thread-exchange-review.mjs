@@ -5,6 +5,10 @@
 // explicit confirmation; a store a newer version wrote is never written.
 import { normalizeThread } from '../threads.mjs';
 
+const decodeUtf8 = bytes => {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch { throw refuse('invalid-character', 'A character in this transfer is not readable. Nothing was changed.'); }
+};
 const refuse = (code, message) => Object.assign(new Error(message || 'Thread exchange: ' + code), { code });
 
 // the local store each row kind writes into (names match the vault's key families)
@@ -31,6 +35,10 @@ export function createThreadExchangeReview({ adapter, local, writers, newId, hel
         const store = STORE_OF[row.kind];
         if (store && heldReadOnly(store)) throw refuse('held-read-only', HELD_MESSAGE);
       }
+      for (const row of preview.rows) if (row.kind === 'character' && row.resource) decodeUtf8(row.resource.bytes);
+      // a character has no shared identity: the same package received twice is two characters, never a merge,
+      // so only add (which opens the ordinary character review) or skip is offered (docs/CHARACTER-STORE.md)
+      for (const row of preview.rows) if (row.kind === 'character') row.options = row.status === 'differs' ? ['add', 'skip'] : row.options.filter(o => o === 'add' || o === 'skip');
       // a kind this build keeps no store for is shown, never silently dropped: it can only be skipped
       for (const row of preview.rows) {
         const store = STORE_OF[row.kind];
@@ -68,7 +76,7 @@ export function createThreadExchangeReview({ adapter, local, writers, newId, hel
         if (replaces.length && !(await confirmReplace(replaces.map(row => row.summary)))) {
           throw refuse('replace-not-confirmed', 'Nothing was replaced. Nothing was changed.');
         }
-        const counts = { added: 0, copied: 0, replaced: 0, skipped: 0 };
+        const counts = { added: 0, copied: 0, replaced: 0, skipped: 0, review: 0 };
         const writes = [];
         rows().forEach((row, index) => {
           const choice = decisions[index];
@@ -81,7 +89,13 @@ export function createThreadExchangeReview({ adapter, local, writers, newId, hel
             else writes.push(() => writers.threads.add(incoming));
           } else if (row.kind === 'memory') writes.push(() => writers.memory.add({ text: row.ref }));
           else if (row.kind === 'preset') writes.push(() => writers.presets.add(row.preset));
-          else if (row.kind === 'workflow' || row.kind === 'character') {
+          else if (row.kind === 'character') {
+            // nothing is saved here: the person's own character review opens, and Save there is the decision
+            const r = row.resource;
+            writes.push(() => writers.characters.add({ id: r.id, sha256: r.sha256, text: decodeUtf8(r.bytes) }));
+            counts.review++;
+            return;
+          } else if (row.kind === 'workflow') {
             const store = writers[STORE_OF[row.kind]], r = row.resource;
             if (choice === 'copy') writes.push(() => store.add({ ...r, id: newId() }));
             else if (choice === 'replace') writes.push(() => store.replace(r));
@@ -93,6 +107,13 @@ export function createThreadExchangeReview({ adapter, local, writers, newId, hel
         applied = true;
         return { applied: writes.length, ...counts };
       } finally { running = false; }
+    },
+
+    /** The exact package text of a received character row, for the character review (never interpreted here). */
+    characterText(index) {
+      const row = rows()[index];
+      if (row?.kind !== 'character') throw refuse('not-a-character');
+      return decodeUtf8(row.resource.bytes);
     },
 
     /** What the person sees for a received chat: the adapter's plain-text rendering. */

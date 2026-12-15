@@ -138,6 +138,24 @@ that entry and `thread-core.mjs`). Sealing and opening stay in the operator proc
 operator's grant, so only what the grant covers can leave) and lists `history`, `memory`, `workflow` and
 `character` entries as `exchange` items that `read` serves as bytes, never as reports. The page re-checks
 each digest. Writers: chats through the page's thread list and save, memory through `assistant.addMemory`,
-presets through `assistant.restorePresets`. This version keeps no store for workflows or plain characters:
-their rows are shown and can only be skipped, with that said in the row. Tests:
+presets through `assistant.restorePresets`. This version keeps no store for workflows: PLC has no workflow
+format or consumer, so those rows are shown and can only be skipped, with that said in the row (T2134 names
+what is missing: a published workflow resource format and what PLC does with one).
+
+Plain characters (T2134): a saved character travels as its exact package text (the character store's
+`bundleTextFromSource`), under the id `plc-character:<first 16 hex of its sha256>`, which the operator's
+grant must name. A received character row offers only **Review it** or **Skip it** (a package already held,
+by digest, can only be skipped): characters have no shared identity, so the same package twice is two
+characters and is never merged, copied over or replaced. Applying saves nothing: it queues the text, and a
+button opens the ordinary character review (`characters.reviewText`), where Save is the decision and where a
+newer or foreign package is refused whole. No store or storage key is added.
+
+Private endpoint (T2134): the bridge already received packets at the configured endpoint
+(`transfer.receive`). **Check the private endpoint** in the receive dialog lists what waited there and runs
+it through the same row review; the operation is discarded once applied. Sending: with
+`transfer: { send: { origin, bearerFile } }` in the private configuration (origin is https, or loopback
+http; the bearer file is read again on every use), the send dialog offers **Send to the private endpoint**.
+The operator process seals under the grant and POSTs to the package's `/v1/private-resource-exchange`; the
+page never names an address or holds a credential, and every failure answers `send-failed`.
+Tests: `tests/character-exchange.test.mjs`, browser `node scripts/e2e.mjs character-exchange`;
 `tests/thread-exchange-bridge.test.mjs`, browser `node scripts/e2e.mjs thread-exchange`.

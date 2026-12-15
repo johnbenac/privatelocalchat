@@ -1435,6 +1435,7 @@
         threadExchangeUi ||= (await import(moduleBase() + 'chat/encounters/thread-exchange-ui.mjs')).createThreadExchangeUi({
           el, openAppDialog, confirm: (...a) => confirmDialog(...a), host: {
             threads: () => threads, THREAD_KEY, saveThreads: () => saveThreads(), renderThreadList: () => renderThreadList(), assistant,
+            characters: { store: characters.portableStore, review: text => characters.reviewText(text) },
             download(name, bytes) {
               const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
               const link = document.createElement('a'); link.href = url; link.download = name;

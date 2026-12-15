@@ -4,8 +4,8 @@
 // origin. Nothing here admits anything: the person decides in the app.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import {
-  MAX_PACKET_BYTES, MEDIA_TYPE, ExchangeRefusal, openTransfer, receiveDirectTransfer, sealTransfer, selectMemory, selectThreads,
-  transferStillAuthorized,
+  MAX_PACKET_BYTES, MEDIA_TYPE, ExchangeRefusal, openTransfer, receiveDirectTransfer, sealTransfer, selectMemory, selectResource,
+  selectThreads, sendDirectTransfer, transferStillAuthorized,
 } from '../vendor/private-exchange/index.mjs';
 import { exactLocalOrigin } from './experience-exchange-bridge.mjs';
 
@@ -17,7 +17,7 @@ const INBOX_LIMIT = 32;
 export const EXCHANGE_KINDS = Object.freeze(['history', 'memory', 'workflow', 'character']);
 const noCache = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 const ACTIONS = new Map([
-  ['profile', []], ['inbox', []], ['read', ['operationId', 'id']], ['discard', ['operationId']], ['import', null], ['prepare', null],
+  ['profile', []], ['inbox', []], ['read', ['operationId', 'id']], ['discard', ['operationId']], ['import', null], ['prepare', null], ['send', null],
 ]);
 
 function send(res, status, value) {
@@ -58,7 +58,8 @@ const digestOf = opened => createHash('sha256').update(JSON.stringify(opened.ent
   [item.id, item.source.revision, item.object?.sha256 ?? null]))).digest('hex');
 
 // authority() -> { grant, key, bearer? } for the recipient now, or null.
-export function createPrivateTransferBridge({ authority, now = Date.now } = {}) {
+// sendTarget() -> { origin, bearer } of the one private endpoint the operator configured, or null.
+export function createPrivateTransferBridge({ authority, now = Date.now, sendTarget = null } = {}) {
   if (typeof authority !== 'function') throw new TypeError('A transfer bridge needs a current authority.');
   const inbox = new Map();
 
@@ -104,14 +105,14 @@ export function createPrivateTransferBridge({ authority, now = Date.now } = {}) 
     if (!ACTIONS.has(action)) { send(res, 404, { code: 'bridge-action-refused' }); return true; }
     const type = req.headers['content-type']?.split(';', 1)[0].trim();
     if (req.method !== 'POST' || req.headers.authorization || req.headers.cookie ||
-        type !== (action === 'import' || action === 'prepare' ? 'application/octet-stream' : 'application/json')) {
+        type !== (action === 'import' || action === 'prepare' || action === 'send' ? 'application/octet-stream' : 'application/json')) {
       send(res, 400, { code: 'bridge-request-refused' });
       return true;
     }
-    const raw = await collect(req, action === 'import' || action === 'prepare' ? MAX_PACKET_BYTES : JSON_LIMIT);
+    const raw = await collect(req, action === 'import' || action === 'prepare' || action === 'send' ? MAX_PACKET_BYTES : JSON_LIMIT);
     if (!raw) { res.setHeader('Connection', 'close'); send(res, 400, { code: 'bridge-body-refused' }); return true; }
     let body = {};
-    if (action !== 'import' && action !== 'prepare') {
+    if (action !== 'import' && action !== 'prepare' && action !== 'send') {
       try { body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)); }
       catch { body = null; }
       const required = ACTIONS.get(action);
@@ -127,10 +128,12 @@ export function createPrivateTransferBridge({ authority, now = Date.now } = {}) 
       // One source system for reports, or none: a grant naming several is not attached silently.
       const systems = [...new Set((bound.grant.resources ?? []).filter(r => r.kind === 'selected-report').map(r => r.sourceSystem))];
       send(res, 200, { recipient: bound.grant.recipient, sender: bound.grant.sender, epoch: bound.grant.epoch,
-        sourceSystem: systems.length === 1 ? systems[0] : null });
-    } else if (action === 'prepare') {
+        sourceSystem: systems.length === 1 ? systems[0] : null,
+        ...(typeof sendTarget === 'function' && await sendTarget() ? { directSend: true } : {}) });
+    } else if (action === 'prepare' || action === 'send') {
       // Sending: the page names what the person chose; this process seals it under the operator's grant,
-      // so only items the grant already covers can leave. The page never holds the key.
+      // so only items the grant already covers can leave. The page never holds the key. `send` hands the
+      // sealed packet to the one private endpoint the operator configured; the page never names an address.
       let choice;
       try { choice = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)); } catch { choice = null; }
       if (!choice || typeof choice !== 'object' || Array.isArray(choice)) { send(res, 400, { code: 'bridge-body-refused' }); return true; }
@@ -138,12 +141,28 @@ export function createPrivateTransferBridge({ authority, now = Date.now } = {}) 
         const entries = [];
         if (Array.isArray(choice.threadIds) && choice.threadIds.length) entries.push(...selectThreads(choice.history, choice.threadIds, { app: choice.app, now: now() }));
         if ((choice.memory?.length || choice.presets?.length)) entries.push(selectMemory(choice.backup, { memory: choice.memory ?? [], presets: choice.presets ?? [] }));
+        for (const item of Array.isArray(choice.resources) ? choice.resources : []) {
+          if (typeof item?.id !== 'string' || typeof item.text !== 'string') throw new ExchangeRefusal('not-selectable', 'A selected item is not readable.');
+          entries.push(selectResource(item.kind, item.id, Buffer.from(item.text, 'utf8')));
+        }
         if (!entries.length) throw new ExchangeRefusal('not-selectable', 'Nothing was selected.');
         entries.sort((a, b) => (a.id < b.id ? -1 : 1));
-        const operationId = 'file:' + createHash('sha256').update(JSON.stringify(entries.map(e => e.object.sha256))).digest('hex').slice(0, 24);
+        const operationId = (action === 'send' ? 'endpoint:' : 'file:') + createHash('sha256').update(JSON.stringify(entries.map(e => e.object.sha256))).digest('hex').slice(0, 24);
         const sealed = sealTransfer({ operationId, entries }, { grant: bound.grant, key: bound.key, now: now() });
         if (!sealed.ok) send(res, 422, { code: 'transfer-refused' });
-        else res.writeHead(200, { ...noCache, 'Content-Type': 'application/octet-stream', 'Content-Length': sealed.packet.byteLength }).end(Buffer.from(sealed.packet));
+        else if (action === 'prepare') res.writeHead(200, { ...noCache, 'Content-Type': 'application/octet-stream', 'Content-Length': sealed.packet.byteLength }).end(Buffer.from(sealed.packet));
+        else {
+          const target = typeof sendTarget === 'function' ? await sendTarget() : null;
+          if (!target) { send(res, 404, { code: 'send-unavailable' }); return true; }
+          let delivered = false;
+          try {
+            const answer = await sendDirectTransfer(target.origin, sealed.packet, { bearer: target.bearer, signal: AbortSignal.timeout(15000) });
+            const body = await answer.json();
+            delivered = answer.ok && body?.ok === true && body.operationId === operationId;
+          } catch { delivered = false; }
+          // one answer for every failure: an unreachable, refusing or wrong endpoint is not told apart
+          if (delivered) send(res, 200, { ok: true, operationId }); else send(res, 502, { code: 'send-failed' });
+        }
       } catch (error) {
         send(res, 422, { code: error instanceof ExchangeRefusal ? error.code : 'transfer-refused', message: error instanceof ExchangeRefusal ? error.message : undefined });
       }

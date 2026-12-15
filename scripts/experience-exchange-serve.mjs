@@ -88,7 +88,15 @@ export async function serveExperienceExchange({ dir, configFile, port = 0, fetch
     if (typeof transfer.grantFile !== 'string' || typeof transfer.keyFile !== 'string') {
       throw new Error('A private transfer needs a protected grant file and pair key file.');
     }
-    const bridge = createPrivateTransferBridge({ authority: await transferAuthority(transfer, configFile, appDir) });
+    // optional: the one private endpoint a selection may be sent to ({ origin, bearerFile }); read again on every use
+    const base = path.dirname(await realpath(configFile));
+    const sendTarget = transfer.send ? async () => {
+      try {
+        const bearer = (await protectedText(path.resolve(base, transfer.send.bearerFile), appDir, 8192)).trim();
+        return typeof transfer.send.origin === 'string' ? { origin: transfer.send.origin, bearer } : null;
+      } catch { return null; }
+    } : null;
+    const bridge = createPrivateTransferBridge({ authority: await transferAuthority(transfer, configFile, appDir), sendTarget });
     handlers.push(bridge.handle);
     if (transfer.receive) listener = await directListener(bridge, transfer.receive);
   }

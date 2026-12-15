@@ -545,5 +545,7 @@ export function createCharactersUi(host) {
     } };
   }
   const reportCharacters = { list: persistent.list, open: persistent.open };
-  return { portableStore: persistent, chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, preparedCharacters, reportCharacters, openCharacterContext, get temporaryStore() { return temp?.store || null; } };
+  /** A package text that arrived by a sealed file or private endpoint opens the ordinary review; nothing is saved until the person presses Save. */
+  const reviewText = (text) => startReview({ route: 'file', text }, { born: beginScope() });
+  return { portableStore: persistent, reviewText, chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, preparedCharacters, reportCharacters, openCharacterContext, get temporaryStore() { return temp?.store || null; } };
 }
