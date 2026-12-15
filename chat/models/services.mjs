@@ -6,6 +6,7 @@
 // createModelServices({ moduleBase, isGenerating, testVoiceHook }): moduleBase() is where the app's modules live, isGenerating() says whether a reply is being
 // written (so a swap message does not hide the reply's status line), testVoiceHook() returns a stand-in voice factory in development builds and null otherwise.
 //   loadImageModel()  chat/models/image-model.mjs: the on-device image model's files (choose, download, check, remove); not a resident of the memory manager yet (T1595).
+//   loadDiscovery()   chat/models/discovery-controller.mjs: the opt-in 'More models' list from the CDN catalogue (docs/MODEL-DISCOVERY.md).
 //                     testImageHook() returns { manifest, source, env, files } stand-ins in development builds and null otherwise.
 
 export function createModelServices({ moduleBase, isGenerating = () => false, testVoiceHook = null, testImageHook = null }) {
@@ -101,5 +102,20 @@ export function createModelServices({ moduleBase, isGenerating = () => false, te
     await ctl.init();
     return ctl;
   })().catch(() => null));
-  return { memoryManager, sharedEmbedder, loadVoiceChoice, voiceOpts, loadImageModel, get voiceCtl() { return voiceCtl; } };
+  // The opt-in "More models" list (chat/models/discovery-controller.mjs, docs/MODEL-DISCOVERY.md): read from the catalogue of the configured model source, each model verified by its own
+  // manifest. Its files have their own private folder. Nothing is requested until the person opts in (Settings > Models). Models the app already ships are left out of the list.
+  let discoveryPromise = null;
+  const loadDiscovery = () => (discoveryPromise ||= (async () => {
+    const [mod, store, cfg, vault, data] = await Promise.all([import(moduleBase() + 'chat/models/discovery-controller.mjs'), import(moduleBase() + 'chat/models/image-files.mjs'), import(moduleBase() + 'runtime/providers/app-config.mjs'),
+      import(moduleBase() + 'chat/vault/vault-store.mjs'), import(moduleBase() + 'runtime/providers/catalog-data.mjs')]);
+    const dirs = new Set(); const walk = o => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (k === 'dir' && typeof v === 'string') dirs.add('models/' + v); else walk(v); } }; walk(data.CATALOG_DATA);
+    const env = async () => { let free = null; try { const e = await navigator.storage?.estimate?.(); if (e?.quota) free = e.quota - (e.usage || 0); } catch { /* unknown */ } return { storageFreeBytes: free, deviceMemoryGB: navigator.deviceMemory }; };
+    const ctl = mod.createModelDiscovery({ getRoot: () => cfg.appConfig().modelRoot(), storage: vault.appLocal, files: store.createOpfsFileSetStore({ dirName: 'plc-discovered-models' }), sha256Hex: store.sha256Hex, hasher: store.hasher,
+      createHttpSource: store.createHttpSource, filesAvailable: () => store.storeAvailable(), env, shipped: dir => dirs.has(dir),
+      ask: (title, message, label) => (window.plcDialogs ? window.plcDialogs.confirm(title, message, label) : Promise.resolve(false)) });
+    window.addEventListener('online', () => ctl.wake());
+    await ctl.init();
+    return ctl;
+  })().catch(() => null));
+  return { memoryManager, sharedEmbedder, loadVoiceChoice, voiceOpts, loadImageModel, loadDiscovery, get voiceCtl() { return voiceCtl; } };
 }

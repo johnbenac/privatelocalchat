@@ -10,7 +10,7 @@ export const sizeText = (n) => (n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : n >= 1
 /** The one-line description of a model's state (no cost words: nothing is "free", "light" or "instant"). */
 export function stateLine(vm) {
   switch (vm.state) {
-    case "none": return vm.unavailable ? "Not available in this browser" : "Not downloaded" + (vm.sizeBytes ? " (" + sizeText(vm.sizeBytes) + ")" : "");
+    case "none": return vm.unavailable ? (vm.unavailableReason === "not-in-this-version" ? "Not available in this version" : "Not available in this browser") : "Not downloaded" + (vm.sizeBytes ? " (" + sizeText(vm.sizeBytes) + ")" : "");
     case "downloading": return vm.progressNote || (vm.progress != null ? "Downloading " + Math.round(vm.progress * 100) + "%" : "Downloading…");
     case "testing": return "Testing on this device…";
     case "downloaded": return "Downloaded" + (vm.bytesOnDevice || vm.sizeBytes ? " (" + sizeText(vm.bytesOnDevice || vm.sizeBytes) + ")" : "") + " · not in memory";
@@ -151,4 +151,21 @@ export function imageRows(snap) {
   return [{ id: snap.ref, kind: "image", label: snap.label, note, license: snap.licence, sizeBytes: snap.sizeBytes, bytesOnDevice: snap.bytesOnDevice, installed: snap.installed, partial,
     inUse: false, state, progress, progressNote, error, unavailable: unavailable && state === "none", unavailableReason: snap.device?.reason || (snap.filesAvailable === false ? "no-storage" : null),
     advisories: imageAdvisories(snap.device) }];
+}
+
+// ---------------------------------------------------------------- discovered models (the opt-in "More models" list, chat/models/discovery-controller.mjs, docs/MODEL-DISCOVERY.md)
+// The same states and words as every model, plus "Not available in this version" for a record this version cannot offer (an engine, format, kind or setting it does not know, a newer
+// engine version, a manifest that does not match its pin). They are never mixed into the shipped tiers, never chosen, never the default. Nothing here loads a model (see the doc).
+const UNAVAILABLE_WORDS = Object.freeze({ "manifest-sha256": "its file list does not match the catalogue", "manifest-missing": "its file list could not be read", "capability-newer": "it needs a newer version of its engine" });
+export function discoveredRows(snap) {
+  if (!snap?.optIn) return [];
+  return snap.rows.map((r) => {
+    const t = r.transfer, downloading = r.state === "downloading";
+    const unavailable = r.state === "unavailable" || r.status === "unavailable";
+    const state = unavailable ? "none" : r.state;
+    const note = [r.engine ? r.engine + " · " + r.format : "", unavailable && UNAVAILABLE_WORDS[r.code] ? UNAVAILABLE_WORDS[r.code] : "", r.partial && !downloading ? sizeText(r.bytesOnDevice) + " of the files are kept" : ""].filter(Boolean).join(" · ");
+    return { id: r.key, kind: "discovered", label: r.label, note, license: r.licence, sizeBytes: r.sizeBytes, bytesOnDevice: r.bytesOnDevice, installed: r.installed, partial: Boolean(r.partial), inUse: false, state,
+      progress: downloading && t ? (t.bytesDone || 0) / Math.max(1, t.bytesTotal || 1) : null, progressNote: r.busy === "verify" ? "Checking the saved files…" : null, error: r.error, unavailable,
+      unavailableReason: unavailable ? "not-in-this-version" : null, fit: r.fit?.lines || [] };
+  });
 }

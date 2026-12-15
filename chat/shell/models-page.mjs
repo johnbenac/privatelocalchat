@@ -9,7 +9,7 @@ import { siteLinks } from "../site/site-links.mjs";
 import { appConfig } from "../../runtime/providers/app-config.mjs";
 import { personalSource } from "../models/personal-sources.mjs";
 import { sourceLabelAndHost } from "../models/source-notice.mjs";
-import { speechInputRows, imageRows, languageRows, withheldRows, withheldChoiceNote, voiceRows, otherRows, stateLine, toggleAction, ACTION_LABEL, sizeText } from "../models/models-view.mjs";
+import { speechInputRows, imageRows, discoveredRows, languageRows, withheldRows, withheldChoiceNote, voiceRows, otherRows, stateLine, toggleAction, ACTION_LABEL, sizeText } from "../models/models-view.mjs";
 
 export const UPDATED_BY_HOST_LINE = "This copy is updated by whoever hosts it.";
 
@@ -207,6 +207,50 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
     }
   }
   async function startImage() { imgCtl = await app.loadImageModel?.(); if (!imgCtl) { paintImage(null); return; } imgCtl.subscribe((s) => { if (imageCard.isConnected) paintImage(s); }); paintImage(imgCtl.snapshot()); }
+
+  // ---------------------------------------------------------------- 4b. More models (opt-in, read from the model source's catalogue: chat/models/discovery-controller.mjs, docs/MODEL-DISCOVERY.md)
+  // A separate list: these models are not part of the app, never replace a shipped one and are never chosen for you. A model is listed only after the person turns the list on. This version
+  // downloads, checks and removes them; using one in a chat needs a runtime change that has not landed, so there is no Load or Use here.
+  const moreCard = h("div", { class: "set-card", id: "moreModels" });
+  const moreSection = h("section", { id: "moreModelsSection", "aria-labelledby": "moreHead" }, h("h3", { class: "set-sub", id: "moreHead", text: "More models" }),
+    h("p", { class: "set-desc", text: "Models the model source offers that do not come with this app. The list is read from the source only when you turn it on. Each model is checked file by file against its own published list, and its licence is shown before you download it." }), moreCard);
+  let disCtl = null;
+  const DATE = (t) => { try { return new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); } catch { return ""; } };
+  const disDone = (r) => { if (r?.started === false && r.reason === "no-storage") app.toast?.("This browser cannot save the model files."); else if (r?.started === false && r.reason === "licence") app.toast?.(r.error); else if (r?.started === false && r.reason === "busy") app.toast?.("Another model is downloading. Wait for it or cancel it first."); };
+  function paintMore(snap) {
+    moreCard.textContent = "";
+    if (!snap) { moreSection.hidden = true; return; }
+    moreSection.hidden = false;
+    if (!snap.optIn) {
+      moreCard.append(row("More models", "Off. Nothing is requested from the model source for this list until you turn it on.", btn("Show more models", () => disCtl.optIn().catch((e) => app.toast?.(e.message)), "primary")));
+      return;
+    }
+    moreCard.append(row("More models", snap.status === "loading" ? "Reading the list…" : snap.stale ? "Showing the list saved on " + DATE(snap.savedAt) + "." : snap.savedAt ? "The list was read from the model source." : "",
+      h("span", {}, btn("Refresh", () => disCtl.refresh()), btn("Hide and forget the list", () => disCtl.optOut()))));
+    if (snap.message) moreCard.append(h("div", { class: "set-note", role: "status", id: "moreStatus", text: snap.message }));
+    const rows = discoveredRows(snap);
+    if (!rows.length && snap.status === "ready") moreCard.append(h("div", { class: "set-desc", id: "moreNone", text: "The model source lists no more models for this version." }));
+    for (const vm of rows) {
+      const controls = [], act = vm.unavailable ? "wait" : toggleAction(vm);
+      if (act === "download" || act === "retry") controls.push(btn(ACTION_LABEL[act], () => disCtl.download(vm.id).then(disDone).catch((e) => app.toast?.(e.message)), "primary"));
+      if (act === "cancel") controls.push(btn("Cancel", () => disCtl.cancel(vm.id)));
+      if (vm.installed && vm.state !== "downloading") {
+        controls.push(btn("Check files", async () => { try { await disCtl.check(vm.id); app.toast?.("Files checked."); } catch (e) { app.toast?.(e.message); } }));
+        controls.push(btn("Read licence", async () => { const text = await disCtl.readLicence(vm.id).catch(() => null); if (text) app.dialogs?.alert?.(vm.label + " licence", text); }));
+      }
+      if (vm.bytesOnDevice > 0 && vm.state !== "downloading") {
+        controls.push(btn("Remove", async () => {
+          if (!await ask("Remove " + vm.label + "?", "It is deleted from this device (" + sizeText(vm.bytesOnDevice) + "). Your chats are kept, and you can download it again later.", "Remove")) return;
+          try { const r = await disCtl.remove(vm.id); app.toast?.("Removed. " + sizeText(r.freedBytes) + " freed."); } catch (e) { app.toast?.(e.message); }
+        }, "danger"));
+      }
+      moreCard.append(rowEl(vm, { controls }));
+      if (!vm.unavailable) for (const line of vm.fit) moreCard.append(h("div", { class: "set-note", "data-fit": "1", text: line }));
+      if (vm.installed) moreCard.append(h("div", { class: "set-note", "data-more-note": "downloaded", text: "Downloaded and checked. This version cannot yet use it in a chat." }));
+    }
+    if (snap.removal) moreCard.append(h("div", { class: "set-note", role: "status", id: "moreRemoved", text: "Removed. " + sizeText(snap.removal.freedBytes) + " freed." }));
+  }
+  async function startMore() { disCtl = await app.loadDiscovery?.(); if (!disCtl) { paintMore(null); return; } disCtl.subscribe((s) => { if (moreCard.isConnected) paintMore(s); }); paintMore(disCtl.snapshot()); if (disCtl.snapshot().optIn) void disCtl.refresh(); }
 
   // ---------------------------------------------------------------- 5. Memory and storage
   const memCard = h("div", { class: "set-card", id: "memoryCard" });
@@ -466,8 +510,8 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
         h("label", {}, acceptOwner, "I accept the owner’s terms"), installOwner), status);
     try { paint(); status.textContent = lm()?.privateModelIssue?.() ?? ""; } catch { status.textContent = "The saved model source list could not be read."; }
   }
-  w.append(offlineNote, langSection, offlineSection, providerSection, voiceSection, ...(speechSection ? [speechSection] : []), otherSection, memSection, sourceSection);
-  paintLanguage(); paintProvider(); startVoice(); startSpeechInput(); startMemory(); startImage();
-  w.addEventListener("shell-refresh", () => { paintLanguage(); paintProvider(); if (si) { paintSpeechInput(si.snapshot()); void si.refresh(); } if (vctl) { paintVoice(vctl.snapshot()); vctl.advise(); } if (mm) { paintMemory(mm.snapshot()); paintOther(mm.snapshot()); } if (imgCtl) { imgCtl.refresh(); paintImage(imgCtl.snapshot()); } });
+  w.append(offlineNote, langSection, offlineSection, providerSection, voiceSection, ...(speechSection ? [speechSection] : []), otherSection, moreSection, memSection, sourceSection);
+  paintLanguage(); paintProvider(); startVoice(); startSpeechInput(); startMemory(); startImage(); startMore();
+  w.addEventListener("shell-refresh", () => { paintLanguage(); paintProvider(); if (si) { paintSpeechInput(si.snapshot()); void si.refresh(); } if (vctl) { paintVoice(vctl.snapshot()); vctl.advise(); } if (mm) { paintMemory(mm.snapshot()); paintOther(mm.snapshot()); } if (imgCtl) { imgCtl.refresh(); paintImage(imgCtl.snapshot()); } if (disCtl) { paintMore(disCtl.snapshot()); if (disCtl.snapshot().optIn) void disCtl.refresh(); } });
   return w;
 }

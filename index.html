@@ -983,7 +983,7 @@
       imageTestHook = () => (localStorage.getItem('plc.test.image') === '1' ? window.__plcImageSet : null); // test hook: stripped from production builds
       /* DEV_DIAGNOSTICS_END */
       const services = createModelServices({ moduleBase, isGenerating: () => generationBusy, testVoiceHook: voiceTestHook, testImageHook: imageTestHook });
-      const { memoryManager, sharedEmbedder, loadVoiceChoice, voiceOpts, loadImageModel } = services;
+      const { memoryManager, sharedEmbedder, loadVoiceChoice, voiceOpts, loadImageModel, loadDiscovery } = services;
       try { if (localStorage.getItem('plc.imageDownloadIntent.v1')) loadImageModel(); } catch { /* a download left pending goes on by itself; storage that cannot be read starts nothing */ }
       window.plcMemoryReady = memoryManager;
       let callSoundsMod = null;
@@ -1065,7 +1065,7 @@
 
       // ---- storage screen and the backup reminder (chat/storage/storage-ui.mjs) ----
       const storageUi = createStorageUi({
-        el, M: () => M, moduleBase, threads: () => threads, THREAD_KEY, prefs, savePrefs, lock: () => lock, confirmDialog, showToast, humanSize, loadDocModules, loadVoiceChoice, loadImageModel, loadTransferUi,
+        el, M: () => M, moduleBase, threads: () => threads, THREAD_KEY, prefs, savePrefs, lock: () => lock, confirmDialog, showToast, humanSize, loadDocModules, loadVoiceChoice, loadImageModel, loadDiscovery, loadTransferUi,
         openAppDialog, openLibrary: () => openLibrary(), referencedDocIds, pruneOrphanDocs
       });
       const { openStorage, updateBackupNudge } = storageUi;
@@ -1630,7 +1630,7 @@
         openSidebar: () => openSidebar(), closeSidebar: () => closeSidebar({ restoreFocus: true }),
         moveCurrentToProject: () => { if (currentThreadId) moveToFolder(currentThreadId); },
         setThreadView: view => { convoList.setView(view); renderThreadList(); },
-        callOpen: () => Boolean(roberta.api()?.callOpen), speechInput: voiceUi.speechInput, loadVoice: () => loadVoiceChoice(), loadImageModel: () => loadImageModel(), loadMemory: () => memoryManager(), getEmbedder: () => sharedEmbedder(),
+        callOpen: () => Boolean(roberta.api()?.callOpen), speechInput: voiceUi.speechInput, loadVoice: () => loadVoiceChoice(), loadImageModel: () => loadImageModel(), loadDiscovery: () => loadDiscovery(), loadMemory: () => memoryManager(), getEmbedder: () => sharedEmbedder(),
         async openResult(result, query) { searchModule ||= await import(moduleBase() + 'chat/search.mjs'); if (result.messageId || result.title !== undefined) openSearchResult(result, query || ''); }
       };
       offline.gate(refreshModelsBtn, 'refresh', () => offline.providerPlace() === 'internet'); // a provider on this device or network can still answer
