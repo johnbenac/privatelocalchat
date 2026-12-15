@@ -12,7 +12,8 @@ const walk = (dir) => readdirSync(path.join(root, dir)).flatMap((f) => {
   if (f === "vendor" || f === "node_modules") return [];
   return statSync(path.join(root, rel)).isDirectory() ? walk(rel) : /\.(mjs|js)$/.test(f) ? [rel] : [];
 });
-const files = [...walk("chat"), ...walk("runtime").filter((f) => !f.includes("/vendor/")), "local-models.js", "conversation-messages.mjs"];
+const NODE_ONLY = new Set(["runtime/voice-loop/server-speaker.mjs"]); // a server-side speaker (uses Buffer); the page never loads it
+const files = [...walk("chat"), ...walk("runtime").filter((f) => !f.includes("/vendor/") && !NODE_ONLY.has(f)), "local-models.js", "conversation-messages.mjs"];
 
 test("no script uses a name it never declares", () => {
   const problems = [];
