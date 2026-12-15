@@ -294,5 +294,23 @@ The bound is `ENABLE_WAIT_MS` (12 s, longer than a feed read's own 10 s: real We
 shared lock past the earlier 2.5 s, T1768). If only shared readers were in the way, enable says
 the app is still finishing a check (`busy`), never that another tab is open.
 
+**Same-tab start-up never takes the writer gate (T1768, 2026-12-15).** The cause of the "another tab" report on Mac WebKit:
+`createReportFeedSettingsView` ran `refresh()` when it was built, and the shell builds every Settings section once at page start,
+so the page itself requested `plc-vault-writer` shared (through `feed-registry.mjs`: shared writer gate, then the feed lock, the
+header read and the coordination proof) while the person was already turning encryption on. The view no longer reads at
+construction; Data controls reads when it is shown (`shell-refresh`). Order is unchanged: writer gate, then the feature lock,
+never the other way round, and no safeguard was weakened (`ENABLE_WAIT_MS` and the busy wording stay for a real Data controls read).
+Tests: `tests/report-feed-settings-startup.test.mjs` (no read at construction) and `tests/e2e/vault-feed-startup-lock.e2e.mjs`
+(same tab: no writer request at start, enable right after start; cross tab: a foreign exclusive holder refuses with the lock-busy
+text and changes nothing, abrupt close of the holder recovers; `PLC_CONC_REPEATS` rounds, 20 by default).
+Mac Safari replay (owner, real Mac window; the Linux Playwright WebKit run is only a proxy):
+`PLC_E2E_ENGINE=webkit` does not drive Mac Safari. On the Mac use the shared Safari lane and run, in a fresh private window of
+the build under test, the two checks by hand or through `do JavaScript`: (1) after load and before opening Settings,
+`(await navigator.locks.query()).held.concat((await navigator.locks.query()).pending).filter(l => l.name === 'plc-vault-writer')`
+must be empty; (2) Settings > Security > App lock > encrypt must reach "Remove the unencrypted copy" without the
+"still finishing a check" text. For the cross-tab check hold `navigator.locks.request('plc-vault-writer', () => new Promise(() => {}))`
+in a second tab: enable must say the writer lock is busy, and closing that tab must let it succeed. Repo harness on a Mac checkout:
+`PLC_E2E_ENGINE=webkit PLC_CONC_REPEATS=20 node scripts/e2e.mjs vault-feed-startup-lock` (Playwright WebKit, not Safari).
+
 After the encrypted copy is stored, `enable` asks the browser for persistent storage and then reports success and `vault:unlocked` only if the session it attached is still the attached one (same epoch, unlocked) and this page still holds its own live writer lock. Otherwise it fails with `session-changed`, publishes nothing, and touches no replacement session. An interruption after setup data may already be stored says so (setup interrupted; some setup data may already be saved; the original unencrypted data was kept); refusals before anything is written keep their own wording. Tests: `tests/vault-enable-finalization.test.mjs`.
 * 2026-12-06: **Crash-safety resume (T1075, kept after 6.2 was withdrawn).** A real kill within about 20 s of starting turn-on lost the setup note and marker (local storage) while the header and records (IndexedDB) survived, leaving "The encrypted vault is already on" forever. A stored header without a marker is now treated as a resumable turn-on (same passphrase), start-up tells the person, and `PLC_COMPAT_KILL=1 node scripts/e2e.mjs vault-resume-kill` passes all four kill points, now and late.

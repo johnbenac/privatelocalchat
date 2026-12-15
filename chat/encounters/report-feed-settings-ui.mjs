@@ -237,6 +237,8 @@ export function createReportFeedSettingsView({ h, row, card, btn, api, allowToke
     void save(() => api.approve(draft, options), 'Report feed approved.');
   });
 
-  void refresh();
+  // No read at construction. The shell builds every section once at start-up, and a read here takes the
+  // shared vault writer gate (plc-vault-writer) in this same tab, which queues a person's first
+  // "turn encryption on" behind it. The shell calls refresh() when Data controls is shown (shell-refresh).
   return { element, refresh, clearToken };
 }
