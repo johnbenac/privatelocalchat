@@ -978,9 +978,13 @@
       /* DEV_DIAGNOSTICS_START */
       // with localStorage plc.test.voice=1 a test page may define window.__plcVoiceEngineFactory(engineId) -> engine (and .inputs = controller options)
       voiceTestHook = () => (localStorage.getItem('plc.test.voice') === '1' ? window.__plcVoiceEngineFactory : null); // test hook: stripped from production builds
+      let imageTestHook = null;
+      // with localStorage plc.test.image=1 a test page may define window.__plcImageSet = { manifest, source, env } or an async function returning it (a shrunk file set, a fake source, a chosen device record)
+      imageTestHook = () => (localStorage.getItem('plc.test.image') === '1' ? window.__plcImageSet : null); // test hook: stripped from production builds
       /* DEV_DIAGNOSTICS_END */
-      const services = createModelServices({ moduleBase, isGenerating: () => generationBusy, testVoiceHook: voiceTestHook });
-      const { memoryManager, sharedEmbedder, loadVoiceChoice, voiceOpts } = services;
+      const services = createModelServices({ moduleBase, isGenerating: () => generationBusy, testVoiceHook: voiceTestHook, testImageHook: imageTestHook });
+      const { memoryManager, sharedEmbedder, loadVoiceChoice, voiceOpts, loadImageModel } = services;
+      try { if (localStorage.getItem('plc.imageDownloadIntent.v1')) loadImageModel(); } catch { /* a download left pending goes on by itself; storage that cannot be read starts nothing */ }
       window.plcMemoryReady = memoryManager;
       let callSoundsMod = null;
       const loadCallSounds = async () => (callSoundsMod ||= await import(moduleBase() + 'chat/call/call-sounds.mjs'));
@@ -1061,7 +1065,7 @@
 
       // ---- storage screen and the backup reminder (chat/storage/storage-ui.mjs) ----
       const storageUi = createStorageUi({
-        el, M: () => M, moduleBase, threads: () => threads, THREAD_KEY, prefs, savePrefs, lock: () => lock, confirmDialog, showToast, humanSize, loadDocModules, loadVoiceChoice, loadTransferUi,
+        el, M: () => M, moduleBase, threads: () => threads, THREAD_KEY, prefs, savePrefs, lock: () => lock, confirmDialog, showToast, humanSize, loadDocModules, loadVoiceChoice, loadImageModel, loadTransferUi,
         openAppDialog, openLibrary: () => openLibrary(), referencedDocIds, pruneOrphanDocs
       });
       const { openStorage, updateBackupNudge } = storageUi;
@@ -1626,7 +1630,7 @@
         openSidebar: () => openSidebar(), closeSidebar: () => closeSidebar({ restoreFocus: true }),
         moveCurrentToProject: () => { if (currentThreadId) moveToFolder(currentThreadId); },
         setThreadView: view => { convoList.setView(view); renderThreadList(); },
-        callOpen: () => Boolean(roberta.api()?.callOpen), speechInput: voiceUi.speechInput, loadVoice: () => loadVoiceChoice(), loadMemory: () => memoryManager(), getEmbedder: () => sharedEmbedder(),
+        callOpen: () => Boolean(roberta.api()?.callOpen), speechInput: voiceUi.speechInput, loadVoice: () => loadVoiceChoice(), loadImageModel: () => loadImageModel(), loadMemory: () => memoryManager(), getEmbedder: () => sharedEmbedder(),
         async openResult(result, query) { searchModule ||= await import(moduleBase() + 'chat/search.mjs'); if (result.messageId || result.title !== undefined) openSearchResult(result, query || ''); }
       };
       offline.gate(refreshModelsBtn, 'refresh', () => offline.providerPlace() === 'internet'); // a provider on this device or network can still answer

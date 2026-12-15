@@ -10,7 +10,7 @@ export const sizeText = (n) => (n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : n >= 1
 /** The one-line description of a model's state (no cost words: nothing is "free", "light" or "instant"). */
 export function stateLine(vm) {
   switch (vm.state) {
-    case "none": return "Not downloaded" + (vm.sizeBytes ? " (" + sizeText(vm.sizeBytes) + ")" : "");
+    case "none": return vm.unavailable ? "Not available in this browser" : "Not downloaded" + (vm.sizeBytes ? " (" + sizeText(vm.sizeBytes) + ")" : "");
     case "downloading": return vm.progressNote || (vm.progress != null ? "Downloading " + Math.round(vm.progress * 100) + "%" : "Downloading…");
     case "testing": return "Testing on this device…";
     case "downloaded": return "Downloaded" + (vm.bytesOnDevice || vm.sizeBytes ? " (" + sizeText(vm.bytesOnDevice || vm.sizeBytes) + ")" : "") + " · not in memory";
@@ -25,6 +25,7 @@ export function stateLine(vm) {
 /** What clicking the row does (the picker toggle), as a word for tooltips and for Settings buttons. */
 export function toggleAction(vm) {
   if (vm.kind === "provider" || vm.kind === "system") return vm.inUse ? "in-use" : "use";
+  if (vm.unavailable) return "wait";
   switch (vm.state) {
     case "none": return "download";
     case "downloading": case "testing": return "cancel";
@@ -105,4 +106,49 @@ export function speechInputRows(snap) {
 export function otherRows(memorySnap, skipIds = ["chat-llm", "voice"]) {
   return (memorySnap?.residents || []).filter((r) => !skipIds.includes(r.id)).map((r) => ({
     id: r.id, kind: r.kind, label: r.label.charAt(0).toUpperCase() + r.label.slice(1), state: r.busy && r.state === "loaded" ? "busy" : r.state === "unloaded" ? "downloaded" : r.state, sizeBytes: null, inUse: false, memoryBytes: r.estimateBytes }));
+}
+
+// ---------------------------------------------------------------- the image model (Tiny SD, chat/models/image-model.mjs)
+// The same states and words as every model. "Not available in this browser" is the one plain sentence for a browser without WebGPU; everything else about the device is advice
+// shown beside the row and never stops a download. The peak figure is always "measured on one computer": the app has not measured the person's device.
+// The advisory sentences below are PLC's own words and have not been cleared with Brand (only the memory advisory is, ui_team pin 1.2.2-7e1461f): treat them as advisory input.
+const PEAK_GB = (peakBytes) => Math.round((peakBytes || 10e9) / 1e9);
+export function imageAdvisories(device) {
+  if (!device) return [];
+  if (device.reason === "no-webgpu") return [];
+  return (device.advisory || []).map((a) => {
+    switch (a.code) {
+      case "phone": return { code: a.code, text: "On a phone this may be slow, or may not work." };
+      case "software-adapter": return { code: a.code, text: "This browser draws with a software graphics adapter, so pictures may take very long." };
+      case "no-shader-f16": return { code: a.code, text: "This graphics card does not offer 16-bit shaders, so drawing may not work." };
+      case "buffer-limit": return { code: a.code, text: "This device allows only about 1 GB in one graphics buffer, so drawing may not work." };
+      case "memory-below-peak": return { code: a.code, text: "Drawing used about " + PEAK_GB(a.peakBytes) + " GB of memory at its peak (measured on one computer). This device reports " + a.deviceMemoryGB + " GB." };
+      case "memory-unknown": return { code: a.code, text: "Drawing used about " + PEAK_GB(a.peakBytes) + " GB of memory at its peak (measured on one computer). This browser does not say how much memory this device has." };
+      default: return { code: a.code, text: "" };
+    }
+  }).filter((a) => a.text);
+}
+
+/** The image model's row from the controller's snapshot (chat/models/image-model.mjs). `[]` when there is none. */
+export function imageRows(snap) {
+  if (!snap) return [];
+  const r = snap.recovery || {}, busy = snap.busy, t = snap.transfer;
+  const waiting = ["pending", "checking", "waiting", "downloading", "retrying", "offline", "stalled", "another-tab"].includes(r.phase) && r.pending;
+  const unavailable = snap.device?.ok === false || snap.filesAvailable === false;
+  let state = snap.installed ? "downloaded" : "none", progress = null, progressNote = null, error = null;
+  if (snap.installed) { state = snap.loadState === "ready" ? "loaded" : snap.loadState === "loading" ? "loading" : "downloaded"; }
+  else if (busy === "install" || waiting) {
+    state = "downloading";
+    progress = t ? (t.bytesDone || 0) / Math.max(1, t.bytesTotal || 1) : null;
+    if (r.phase === "offline") progressNote = "Waiting for the connection. The download goes on when you are back online.";
+    else if (r.phase === "another-tab") progressNote = "Another tab is downloading it.";
+    else if (r.phase === "retrying") progressNote = r.reason === "stalled" ? "The download stalled, trying again…" : "Connection problem, trying again…";
+    else if (r.phase === "pending" || r.phase === "checking" || r.phase === "waiting") progressNote = "Starting the download…";
+  } else if (busy === "verify") { state = "downloading"; progressNote = "Checking the saved files…"; }
+  else if (r.phase === "download-failed") { state = "failed"; error = r.detail || "The files could not be downloaded"; }
+  const partial = !snap.installed && snap.bytesOnDevice > 0;
+  const note = [unavailable ? "" : "draws pictures on this device", partial && state !== "downloading" ? sizeText(snap.bytesOnDevice) + " of the files are kept" : ""].filter(Boolean).join(" · ");
+  return [{ id: snap.ref, kind: "image", label: snap.label, note, license: snap.licence, sizeBytes: snap.sizeBytes, bytesOnDevice: snap.bytesOnDevice, installed: snap.installed, partial,
+    inUse: false, state, progress, progressNote, error, unavailable: unavailable && state === "none", unavailableReason: snap.device?.reason || (snap.filesAvailable === false ? "no-storage" : null),
+    advisories: imageAdvisories(snap.device) }];
 }

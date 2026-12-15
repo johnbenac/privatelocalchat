@@ -93,6 +93,10 @@ The Release workflow starts after a production deploy. Before it tags anything i
 
 `plc.models.v1` keeps its format. When it names a model this version withholds (`lfm`, LFM2.5-2.6B, since 2.x), the app reads it, never rewrites or removes it, says "not available in this version" (Settings > Models) and uses the starting model for now, never a provider. The choice is replaced only when the person chooses another model. Files of that model already on the device are listed under Settings > Models and Storage and backups, each with Remove. `tests/withheld-choice.test.mjs` holds it; the data snapshots that name `lfm` must still load unchanged (`data-upgrade.e2e.mjs`).
 
+## The image model's download request (T1594, 2026-12-15, no format number raised)
+
+Settings > Models can download the on-device image model (Tiny SD). That adds one key, `plc.imageDownloadIntent.v1` (local storage, class `plain`, format 1, since `unreleased`; the test key `plc.test.image` is development-only). It is written by the shared download recovery only while a download is pending and removed when it finishes, is cancelled or fails for good; it holds a request id, the model reference and `"kind":"image"`, never a prompt, picture or key. It is new, so no earlier build reads or rewrites it (a build that does not know a key leaves it alone), and its format is 1, so `plc.formats.v1` is not raised and this is not a format change in the sense of "Changing a stored format". The model files are in OPFS under `plc-image-models`, which no earlier build touches. What remains: the first release that carries it gives `since` its `vX.Y.Z` in the inventory; a data snapshot that holds this key is not needed (it exists only mid-download) and none was captured. The format change that does need two releases and a snapshot is the picture in the thread (T1596, docs/IMAGE-GENERATION-PLAN.md section 6 and 15).
+
 ## Commands
 
 ```sh

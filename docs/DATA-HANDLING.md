@@ -44,6 +44,7 @@ The "copy" button beside the key field writes the key, as plain text, to the sys
 
 - Model files are kept on the device, not in the storage keys: the default (largest) model in the browser's Cache Storage, the smaller on-device models in the origin private file system (OPFS), with Cache Storage as the fallback where a browser cannot open OPFS.
 - Voice files are kept in OPFS.
+- The image model's files (Tiny SD, about 1.1 GB, downloaded only when the person asks, after being told the size and the licence) are kept in OPFS under their own folder, `plc-image-models`. They are the model, not anything the person wrote or drew: nothing a person writes or draws is part of this download, and the download request sends nothing but a file address to the configured model source. Remove frees the folder and says how much. Drawing itself is not built yet (docs/IMAGE-GENERATION-PLAN.md).
 - The small matching model (about 24 MB, used to search by meaning and by the assistant) is kept in Cache Storage. The vectors it computes are held in memory only.
 - The offline copy of the app is made by the service worker and kept in Cache Storage, one cache per build (named `plc-shell-` and the build's commit). It keeps the cache of the build before and of any build an open tab still runs, and deletes older ones.
 - These files are keyed by the address they were downloaded from, so a copy that changes its model source downloads again.
@@ -72,7 +73,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `user` | what the person wrote or chose to keep (chats, drafts, memory, documents, API keys): goes into the vault |
 | `vault` | the encrypted store itself: nothing in it is readable without the passphrase |
 
-**Keys in local and session storage (47)**
+**Keys in local and session storage (49)**
 
 | Key | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
@@ -92,6 +93,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.formats.v1` | local storage | `plain` | the highest format of each store any version has written here, so an older version leaves newer data alone | 1 | v0.57.0 |
 | `plc.identityDiscovery.v1` | local storage | `setting` | bounded verified public issuer discovery and key-set documents; no account identifier or credential | 1 | unreleased |
 | `plc.identityLinks.v1` | local storage | `user` | optional identity links chosen by the person: opaque issuer and per-app subject, link id and time | 1 | unreleased |
+| `plc.imageDownloadIntent.v1` | local storage | `plain` | an image model download that should resume (T1594); about the device, not the person; written by the shared recovery (model-runtime prepare-device) through the storage the page passes in | 1 | unreleased |
 | `plc.inferenceMode.v1` | local storage | `setting` | on this device or a connected provider | 1 | v0.6.0 |
 | `plc.lock.v1` | local storage | `plain` | lock verifier and auto-lock minutes; replaced by the vault header | 1 | v0.8.0 |
 | `plc.lockSplash.v1` | local storage | `plain` | the not-locked reminder is on or off | 1 | v0.33.0 |
@@ -115,6 +117,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.shell.pins.v1` | local storage | `user` | pinned items; may name chats | 1 | v0.15.0 |
 | `plc.speechInput.v1` | local storage | `setting` | how speech is recognised: the browser's recogniser (default) or downloaded Whisper on this device; no audio, no text | 1 | unreleased |
 | `plc.speechInputUnusable` | local storage | `plain` | this browser's speech input did not work | 1 | v0.11.0 |
+| `plc.test.image` | local storage | `test` | development hook, stripped from production | 1 | unreleased |
 | `plc.test.voice` | local storage | `test` | development hook, stripped from production | 1 | v0.19.0 |
 | `plc.theme.v1` | local storage | `plain` | the resolved theme (light or dark), so the unlock screen matches it before anything is unlocked | 1 | v0.47.0 |
 | `plc.update.tried` | session storage | `plain` | an update reload was already tried | 1 | v0.11.0 |
@@ -145,7 +148,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | OPFS model and voice files | `device` | runtime/providers/, chat/voice/voice-engine.mjs |
 | throw-away IndexedDB probe databases | `plain` | chat/connection/connection-glue.mjs, chat/connection/private-mode.mjs |
 
-46 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
+48 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
 <!-- data-handling:storage:end -->
 
 ## 2. What the app sends over the network

@@ -9,7 +9,7 @@ import { siteLinks } from "../site/site-links.mjs";
 import { appConfig } from "../../runtime/providers/app-config.mjs";
 import { personalSource } from "../models/personal-sources.mjs";
 import { sourceLabelAndHost } from "../models/source-notice.mjs";
-import { speechInputRows, languageRows, withheldRows, withheldChoiceNote, voiceRows, otherRows, stateLine, toggleAction, ACTION_LABEL, sizeText } from "../models/models-view.mjs";
+import { speechInputRows, imageRows, languageRows, withheldRows, withheldChoiceNote, voiceRows, otherRows, stateLine, toggleAction, ACTION_LABEL, sizeText } from "../models/models-view.mjs";
 
 export const UPDATED_BY_HOST_LINE = "This copy is updated by whoever hosts it.";
 
@@ -176,8 +176,37 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
 
   // ---------------------------------------------------------------- 4. Other models
   const otherCard = h("div", { class: "set-card", id: "otherModels" });
+  // The image model (Tiny SD): choose it, download it, check it, remove it. Drawing and the memory manager's resident for it come later (T1595, T1596), so there is no Load here.
+  const imageCard = h("div", { class: "set-card", id: "imageModel" });
   const otherSection = h("section", { id: "otherModelsSection", "aria-labelledby": "otherHead" }, h("h3", { class: "set-sub", id: "otherHead", text: "Other models" }),
-    h("p", { class: "set-desc", text: "Small models the app uses for Roberta and search. They load when needed." }), otherCard);
+    h("p", { class: "set-desc", text: "The model that draws pictures on this device, and the small models the app uses for Roberta and search." }), imageCard, otherCard);
+  let imgCtl = null;
+  const imageDone = (r) => { if (r?.started === false && r.reason === "no-storage") app.toast?.("This browser cannot save the model files."); };
+  function paintImage(snap) {
+    imageCard.textContent = "";
+    if (!snap) { imageCard.hidden = true; return; }
+    imageCard.hidden = false;
+    for (const vm of imageRows(snap)) {
+      const controls = [], act = toggleAction(vm);
+      if (act === "download" || act === "retry") controls.push(btn(ACTION_LABEL[act], () => imgCtl.download().then(imageDone).catch((e) => app.toast?.(e.message)), "primary"));
+      if (act === "cancel") controls.push(btn("Cancel", () => imgCtl.cancel()));
+      if (vm.installed && vm.state !== "downloading") {
+        controls.push(btn("Check files", async () => { try { const r = await imgCtl.check(); app.toast?.(r.removed.length ? r.removed.length + " damaged file" + (r.removed.length > 1 ? "s were" : " was") + " removed. Download the rest again." : "All files match."); } catch (e) { app.toast?.(e.message); } }));
+        controls.push(btn("Read licence", async () => { const text = await imgCtl.readLicence().catch(() => null); if (text) app.dialogs?.alert?.(vm.label + " licence", text); }));
+      }
+      if (vm.bytesOnDevice > 0 && vm.state !== "downloading") {
+        controls.push(btn("Remove", async () => {
+          if (!await ask("Remove " + vm.label + "?", "It is deleted from this device (" + sizeText(vm.bytesOnDevice) + "). Your chats are kept, and you can download it again later.", "Remove")) return;
+          try { const r = await imgCtl.remove(); app.toast?.("Removed. " + sizeText(r.freedBytes) + " freed."); } catch (e) { app.toast?.(e.message); }
+        }, "danger"));
+      }
+      imageCard.append(rowEl(vm, { controls }));
+      for (const a of vm.advisories) imageCard.append(h("div", { class: "set-note", "data-advisory": a.code, text: a.text }));
+      imageCard.append(h("p", { class: "hint-text", id: "imageLicenceNote", text: vm.label + " is licensed under " + vm.license + ". Its use restrictions apply to everyone who uses it. The licence text is saved beside the files." }));
+      imageCard.append(snap.removal ? h("div", { class: "set-note", role: "status", id: "imageRemoved", text: "Removed. " + sizeText(snap.removal.freedBytes) + " freed." }) : null);
+    }
+  }
+  async function startImage() { imgCtl = await app.loadImageModel?.(); if (!imgCtl) { paintImage(null); return; } imgCtl.subscribe((s) => { if (imageCard.isConnected) paintImage(s); }); paintImage(imgCtl.snapshot()); }
 
   // ---------------------------------------------------------------- 5. Memory and storage
   const memCard = h("div", { class: "set-card", id: "memoryCard" });
@@ -438,7 +467,7 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
     try { paint(); status.textContent = lm()?.privateModelIssue?.() ?? ""; } catch { status.textContent = "The saved model source list could not be read."; }
   }
   w.append(offlineNote, langSection, offlineSection, providerSection, voiceSection, ...(speechSection ? [speechSection] : []), otherSection, memSection, sourceSection);
-  paintLanguage(); paintProvider(); startVoice(); startSpeechInput(); startMemory();
-  w.addEventListener("shell-refresh", () => { paintLanguage(); paintProvider(); if (si) { paintSpeechInput(si.snapshot()); void si.refresh(); } if (vctl) { paintVoice(vctl.snapshot()); vctl.advise(); } if (mm) { paintMemory(mm.snapshot()); paintOther(mm.snapshot()); } });
+  paintLanguage(); paintProvider(); startVoice(); startSpeechInput(); startMemory(); startImage();
+  w.addEventListener("shell-refresh", () => { paintLanguage(); paintProvider(); if (si) { paintSpeechInput(si.snapshot()); void si.refresh(); } if (vctl) { paintVoice(vctl.snapshot()); vctl.advise(); } if (mm) { paintMemory(mm.snapshot()); paintOther(mm.snapshot()); } if (imgCtl) { imgCtl.refresh(); paintImage(imgCtl.snapshot()); } });
   return w;
 }

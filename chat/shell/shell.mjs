@@ -451,7 +451,7 @@ function buildSettings({ app, shell, registry, moved }) {
   add("personalization", "Personalization", "user", "memory preferences instructions voice speed call sounds", () => h("div", {}, h("h2", { text: "Personalization" }), card(
     row("Memory & preferences", "What it remembers, voice, reply speed and call sounds. Never used in temporary chats.", btn("Manage", () => app.openPreferences())),
     row("Instructions for a chat", "Set these from the + menu in any chat.", null))));
-  add("models", "Models", "sliders", "model models download remove delete storage provider api endpoint token device gpu voice read aloud listen speak sample system tts kokoro kitten memory unload language chat embedding dictation microphone speech recognition recogniser whisper input", () => buildModelsPage({ app, h, row, btn, moved, chooseVoice }));
+  add("models", "Models", "sliders", "model models download remove delete storage provider api endpoint token device gpu voice read aloud listen speak sample system tts kokoro kitten memory unload language chat embedding dictation microphone speech recognition recogniser whisper input image draw picture tiny sd", () => buildModelsPage({ app, h, row, btn, moved, chooseVoice }));
   if (app.identityConnections) add("connections", "Connections", "user", "identity issuer link sign in account", () =>
     buildIdentityConnectionsPage({ h, row, card, btn, api: app.identityConnections, dialogs: app.dialogs }));
   add("data", "Data controls", "shield", "export import backup transfer delete archive trash storage", () => {

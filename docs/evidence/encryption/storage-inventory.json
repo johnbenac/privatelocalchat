@@ -227,6 +227,18 @@
       "since": "v0.6.0"
     },
     {
+      "key": "plc.imageDownloadIntent.v1",
+      "store": "localStorage",
+      "class": "plain",
+      "owner": "chat/models/image-model.mjs",
+      "note": "an image model download that should resume (T1594); about the device, not the person; written by the shared recovery (model-runtime prepare-device) through the storage the page passes in",
+      "format": 1,
+      "since": "unreleased",
+      "alsoIn": [
+        "index.html"
+      ]
+    },
+    {
       "key": "plc.offlineHint.v1",
       "store": "localStorage",
       "class": "plain",
@@ -339,6 +351,15 @@
       "note": "development hook, stripped from production",
       "format": 1,
       "since": "v0.19.0"
+    },
+    {
+      "key": "plc.test.image",
+      "store": "localStorage",
+      "class": "test",
+      "owner": "index.html",
+      "note": "development hook, stripped from production",
+      "format": 1,
+      "since": "unreleased"
     },
     {
       "key": "chatConfig",
@@ -602,6 +623,8 @@
       "chat/lock/lock.mjs",
       "chat/mind/mind-store.mjs",
       "chat/mind/relay-token.mjs",
+      "chat/models/image-files.mjs",
+      "chat/models/services.mjs",
       "chat/presentation/keeper.mjs",
       "chat/provider/provider-settings.mjs",
       "chat/shell/registry.mjs",

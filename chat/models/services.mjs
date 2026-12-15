@@ -5,8 +5,10 @@
 //   voiceOpts()       engine options for anything that speaks: the chosen voice, or nothing for the system voice
 // createModelServices({ moduleBase, isGenerating, testVoiceHook }): moduleBase() is where the app's modules live, isGenerating() says whether a reply is being
 // written (so a swap message does not hide the reply's status line), testVoiceHook() returns a stand-in voice factory in development builds and null otherwise.
+//   loadImageModel()  chat/models/image-model.mjs: the on-device image model's files (choose, download, check, remove); not a resident of the memory manager yet (T1595).
+//                     testImageHook() returns { manifest, source, env, files } stand-ins in development builds and null otherwise.
 
-export function createModelServices({ moduleBase, isGenerating = () => false, testVoiceHook = null }) {
+export function createModelServices({ moduleBase, isGenerating = () => false, testVoiceHook = null, testImageHook = null }) {
   // The voice choice (chat/voice/voice-choice.mjs): the system voice or a downloaded one, picked from the voice pill. Development builds also honour a test hook (see the markers below).
   // Model memory (runtime/memory-manager.mjs): one logical place that knows what is in memory. With "One model at a time" on (Settings > Models) using a model first
   // unloads the others; with it off nothing is unloaded for another model and the app tries whatever is asked. Each model kind registers itself.
@@ -82,5 +84,22 @@ export function createModelServices({ moduleBase, isGenerating = () => false, te
   })().catch(() => null));
   // Engine options for anything that speaks (read aloud, voice calls, Roberta): the chosen voice, or nothing for the system voice. A single sentence has no lead-in.
   const voiceOpts = () => { const r = voiceCtl?.route(); return r ? { engine: r.engine, ...r.options, startDelayMs: 0 } : {}; };
-  return { memoryManager, sharedEmbedder, loadVoiceChoice, voiceOpts, get voiceCtl() { return voiceCtl; } };
+  // The image model's files (Tiny SD): its own OPFS folder and the configured model source. The download request it keeps is plc.imageDownloadIntent.v1 (plain, about the device).
+  let imagePromise = null;
+  const loadImageModel = () => (imagePromise ||= (async () => {
+    const [mod, store, man, probe] = await Promise.all([import(moduleBase() + 'chat/models/image-model.mjs'), import(moduleBase() + 'chat/models/image-files.mjs'), import(moduleBase() + 'chat/models/image-manifest.mjs'), import(moduleBase() + 'runtime/providers/capability-probe.mjs')]);
+    let hook = testImageHook?.() || null; // development builds only (see index.html); a function is called with what it needs to build a shrunk set
+    if (typeof hook === 'function') hook = await hook({ tinySdManifest: man.tinySdManifest });
+    const getEnv = hook?.env ? async () => hook.env : async () => (window.localModels?.state?.device || await probe.gatherEnv(navigator, { identity: false }));
+    const files = hook?.files || store.createOpfsFileSetStore();
+    const source = hook?.source || store.createHttpSource({ base: man.tinySdBaseUrl });
+    const ctl = mod.createImageModel({ manifest: hook?.manifest || man.tinySdManifest(), files, source, getEnv, storage: localStorage, filesAvailable: () => hook?.files ? true : store.storeAvailable(),
+      ask: (title, message, label) => (window.plcDialogs ? window.plcDialogs.confirm(title, message, label) : Promise.resolve(false)) });
+    window.addEventListener('online', () => ctl.wake());
+    window.addEventListener('pageshow', () => ctl.synchronize());
+    window.addEventListener('storage', e => { if (e.key === mod.IMAGE_INTENT_KEY) ctl.synchronize(); });
+    await ctl.init();
+    return ctl;
+  })().catch(() => null));
+  return { memoryManager, sharedEmbedder, loadVoiceChoice, voiceOpts, loadImageModel, get voiceCtl() { return voiceCtl; } };
 }
