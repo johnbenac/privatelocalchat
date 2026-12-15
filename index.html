@@ -975,10 +975,10 @@
 
       // ---- model services (chat/models/services.mjs): memory manager, shared embedder, voice choice ----
       let voiceTestHook = null;
+      let imageTestHook = null;
       /* DEV_DIAGNOSTICS_START */
       // with localStorage plc.test.voice=1 a test page may define window.__plcVoiceEngineFactory(engineId) -> engine (and .inputs = controller options)
       voiceTestHook = () => (localStorage.getItem('plc.test.voice') === '1' ? window.__plcVoiceEngineFactory : null); // test hook: stripped from production builds
-      let imageTestHook = null;
       // with localStorage plc.test.image=1 a test page may define window.__plcImageSet = { manifest, source, env } or an async function returning it (a shrunk file set, a fake source, a chosen device record)
       imageTestHook = () => (localStorage.getItem('plc.test.image') === '1' ? window.__plcImageSet : null); // test hook: stripped from production builds
       /* DEV_DIAGNOSTICS_END */
