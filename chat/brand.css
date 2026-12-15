@@ -223,6 +223,7 @@ textarea::placeholder, input::placeholder { color: var(--plc-muted); opacity: 1;
 .composer-card:focus-within { border-color: var(--plc-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--plc-accent) 22%, transparent); }
 .composer-card .message-input-wrapper { display: block; }
 .message-form .composer-card textarea { width: 100%; border: 0; background: transparent; box-shadow: none; outline: none; resize: none; padding: 0.4rem 0; min-height: 2.75rem; max-height: 40vh; font-size: 1rem; line-height: 1.5; color: var(--plc-ink); display: block; }
+.message-form .composer-card textarea:focus-visible { outline: 2px solid var(--plc-focus); outline-offset: 4px; border-radius: 6px; } /* the card's tint alone is not a clear focus indicator */
 .message-form .composer-card textarea:disabled { background: transparent; opacity: 0.6; }
 .composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.15rem; }
 .composer-tools { display: flex; gap: 0.15rem; }

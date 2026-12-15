@@ -194,7 +194,7 @@
   </svg>
   <div id="app">
     <!-- Sidebar containing configuration and thread list -->
-    <aside class="sidebar" aria-label="Settings panel" aria-hidden="true">
+    <aside class="sidebar" aria-label="Settings panel" aria-hidden="true" inert>
       <div class="sidebar-header">
         <a class="brand" href="/" aria-label="Private Local Chat home"><span class="brand-logo"><img class="logo-light" src="/brand/wordmark-light.svg" alt="PrivateLocal.Chat" width="198" height="25" /><img class="logo-dark" src="/brand/wordmark-dark.svg" alt="" aria-hidden="true" width="198" height="25" /></span></a>
         <button type="button" id="closeSidebarBtn" class="sidebar-close icon-btn" aria-label="Close navigation">
@@ -397,8 +397,8 @@
             <div id="composerTools" class="composer-tools"></div>
             <div class="composer-actions">
               <button type="button" id="replySequence" class="secondary" hidden>Reply sequence</button>
-              <button type="button" id="stopGeneration" class="stop-btn" hidden><span class="emoji-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></span><span class="btn-label">Stop</span></button>
-              <button type="submit" id="sendBtn" class="send-btn">
+              <button type="button" id="stopGeneration" class="stop-btn" aria-label="Stop" hidden><span class="emoji-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></span><span class="btn-label">Stop</span></button>
+              <button type="submit" id="sendBtn" class="send-btn" aria-label="Send">
                 <span class="emoji-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span>
                 <span class="btn-label">Send</span>
               </button>
