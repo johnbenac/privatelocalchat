@@ -44,6 +44,37 @@ does not transfer this private connection, its effects or its authority.
 The service's receipt confirms its stored decision. It does not attest what
 a model inferred.
 
+## Offline, unavailable, lost and revoked service (T728)
+
+`node scripts/e2e.mjs experience-exchange-offline` (`tests/e2e/experience-exchange-offline.e2e.mjs`) and
+`node --test tests/experience-exchange-service-loss.test.mjs` run the shipped path against a PLC-operated
+disposable service: the T1922 reference mailbox (pinned by SHA-256, started on 127.0.0.1 in a scratch folder, stopped,
+restarted on the same address and revoked by the test). Both skip when the archive is absent. No real service is contacted;
+the browser may only reach its own bridge and the fake provider, and the suite prints a `TRACE` line per phase listing the
+requests the page really made.
+
+Proved (browser, one real page): with no bridge the attach says the bridge is unavailable and chat, save and reload work;
+a service lost after the person decided keeps one pending operation and its report, retries add nothing, the chat keeps
+working and a reload keeps the pending decision, and the retry after the service returns confirms that same operation
+(service checkpoint 1); with the browser offline an exchange action says it cannot be confirmed and changes nothing, while a
+local write and the draft are kept; a correction (revision 2, then 3) replaces what the model may be shown, and the service
+refuses a correction whose previous digest does not continue the revision; two tabs accepting revision 3 together leave one
+operation per position and one checkpoint; service loss or revocation before a private question stops it before the model is
+called; the app's history export after use holds no mailbox report, scope or slot, and importing it into a fresh profile
+brings back the chat and no authority; every bridge call is a same-origin POST with no credential or cookie.
+Proved (node, 20 rounds, real client, receiver and store): service stopped mid-decision, lost acknowledgement and clean
+decisions each end, after a fresh tab recovers, with operation ids 1..n once each, local cursor equal to the service checkpoint
+and the latest revision's text held.
+
+Observed, not asserted as design: after revocation the local copy of already accepted reports stays on the device (it cannot be
+asked about, because every question re-checks the service); a raw copy of one storage key put back by hand is not a supported
+restore and the app's write coordination does not accept it (not used as evidence).
+
+Not proved: a hosted or real Platform service, TLS, a real on-device model generation (a deterministic model boundary is used),
+Safari or phone browsers, sending while offline through an outside provider (offline cuts loopback too), the PLC-side refusal of
+a non-continuing correction in the browser (the service refuses it first; the store test covers PLC's own check), vault-locked
+or temporary-chat variants of the exchange, and a restart of the whole bridge process mid-decision.
+
 ## Reports from a sealed file or a private endpoint
 
 The operator can also hand the person a selected report without any mailbox

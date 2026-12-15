@@ -13,7 +13,7 @@ const ARCHIVE_SHA = 'fb83b6ee0d0bdcf90c9473fe2f674cd27db8ba769c41c97238654025b97
 export const PINNED_ARCHIVE = '/cosmoshot/store/platform/t1922-experience-mailbox-20261203/experience-mailbox-v1.tar.gz';
 export const digest = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 
-export async function startExchangeFixture(scratch, archive, { selectedText, privateText }) {
+export async function startExchangeFixture(scratch, archive, { selectedText, privateText, maxObjects = 16 }) {
   assert.equal(digest(await readFile(archive)), 'sha256:' + ARCHIVE_SHA);
   const source = join(scratch, 'mailbox-source');
   await mkdir(source);
@@ -51,7 +51,7 @@ export async function startExchangeFixture(scratch, archive, { selectedText, pri
   const publisher = randomBytes(32).toString('base64url');
   const recipientToken = randomBytes(32).toString('base64url');
   const config = { principals: [[scope.publisher, publisher], [recipient, recipientToken]].map(([id, token]) => ({
-    id, tokenSha256: digest(token).slice('sha256:'.length), maxObjects: 16, maxBytes: 1024 * 1024,
+    id, tokenSha256: digest(token).slice('sha256:'.length), maxObjects, maxBytes: 1024 * 1024,
   })) };
   const store = openMailbox(join(scratch, 'mailbox.sqlite'));
   const server = startMailboxServer(store, authorizer(config));
@@ -89,8 +89,27 @@ export async function startExchangeFixture(scratch, archive, { selectedText, pri
       writeFile(join(scratch, 'recipient.token'), recipientToken, { mode: 0o600 }),
       writeFile(configFile, JSON.stringify({ origin, scope, bearerFile: 'recipient.token' }), { mode: 0o600 }),
     ]);
+    const port = server.address().port;
+    // Service loss and return on the same address, and revocation, for the offline suite. The store (the
+    // mailbox's own database) survives a stop, as a restarted real service's would.
+    const stop = async () => {
+      if (!server.listening) return;
+      await new Promise(resolve => { server.close(resolve); server.closeAllConnections?.(); });
+    };
+    const restart = async () => {
+      if (server.listening) return;
+      server.listen(port, '127.0.0.1');
+      await once(server, 'listening');
+    };
+    const publish = ({ operationId, position, kind = 'put', revision, previous, bytes = null, reportId = report.id }) =>
+      request('store', {
+        entry: entryText({ ...envelope, operationId, position, kind, reportId, revision, previous,
+          object: bytes ? { sha256: digest(bytes), byteCount: bytes.length } : null }),
+        bytes: bytes ? Buffer.from(bytes).toString('base64url') : null,
+      }, publisher);
     return {
-      origin, configFile, scope, report, receipt, request, close,
+      origin, configFile, scope, report, receipt, request, close, stop, restart, publish,
+      revoke: () => store.revoke(scope.stream),
       async withdraw() {
         return request('store', {
           entry: entryText({ ...envelope, operationId: 'withdrawal:2', position: 2, kind: 'tombstone',
