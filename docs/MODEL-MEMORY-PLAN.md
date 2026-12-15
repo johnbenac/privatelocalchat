@@ -25,12 +25,13 @@ Status: BUILT 2026-11-02 (decisions below were accepted by the owner). Written a
 - `chat/models/memory-offer.mjs`: the offer after a failure (chat model out-of-memory / load-failed, a voice that failed to start or read, a page killed
   mid-load). Once per kind per page, not when the switch is on, never after "Don't ask again". Out-of-date-page failures do not trigger it.
 - Tests: `tests/memory-manager.test.mjs`, `tests/memory-offer.test.mjs`, `tests/e2e/memory.e2e.mjs`, new cases in `tests/voice-choice.test.mjs`.
+- Image model (2026-12-15, T1595): `chat/models/image-resident.mjs` (`createImageResident`; `tests/image-resident.test.mjs`, `tests/e2e/image-memory.e2e.mjs`). Resident `image`, kind `image`: `state`, `isBusy` (loading or drawing), `unload` (refuses while busy; files stay), `estimateBytes` / `light()` = the published Tiny SD peak (about 10 GB, one Mac, advisory only), `memoryNote()` = the plain size note shown when loading starts. `use(work)` / `load()` call `acquire('image')` first, so with the switch on the chat model and voice are unloaded before the engine loads and the engine is unloaded before another model is used; with it off nothing is unloaded. A failed load is `faulted` and offered the switch (`offerFailure('image', ...)`), never switched on. Registered by `loadImageModel()` in `services.mjs` as `ctl.resident`; T1596 gives it the engine with `ctl.resident.setEngineLoader(fn)`; the row's `loadState` follows it.
 - Storage key `plc.memory.v1` `{policy, offerDeclined}`.
 
 ## Not done yet
 
 - Real-device measurement of swap latency (iPhone 15 Pro: unload and reload of the chat model next to a voice).
-- Image generation and OCR do not exist; they join by registering a resident (see "Adding a model kind").
+- OCR does not exist; it joins by registering a resident (see "Adding a model kind"). Image: the resident is built (2026-12-15, T1595, below); nothing loads the engine until T1596, and a real chat model plus a real Tiny SD engine in one browser, and a phone, are not measured.
 - Unloading when a chat reply starts generating is covered only through `ensureReady` (the model loads when needed); a voice already in memory is
   unloaded at that point only while the switch is on.
 

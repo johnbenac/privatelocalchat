@@ -5,7 +5,7 @@
 //   voiceOpts()       engine options for anything that speaks: the chosen voice, or nothing for the system voice
 // createModelServices({ moduleBase, isGenerating, testVoiceHook }): moduleBase() is where the app's modules live, isGenerating() says whether a reply is being
 // written (so a swap message does not hide the reply's status line), testVoiceHook() returns a stand-in voice factory in development builds and null otherwise.
-//   loadImageModel()  chat/models/image-model.mjs: the on-device image model's files (choose, download, check, remove); not a resident of the memory manager yet (T1595).
+//   loadImageModel()  chat/models/image-model.mjs: the on-device image model's files (choose, download, check, remove); a resident of the memory manager (chat/models/image-resident.mjs, T1595).
 //   loadDiscovery()   chat/models/discovery-controller.mjs: the opt-in 'More models' list from the CDN catalogue (docs/MODEL-DISCOVERY.md).
 //                     testImageHook() returns { manifest, source, env, files } stand-ins in development builds and null otherwise.
 
@@ -94,12 +94,18 @@ export function createModelServices({ moduleBase, isGenerating = () => false, te
     const getEnv = hook?.env ? async () => hook.env : async () => (window.localModels?.state?.device || await probe.gatherEnv(navigator, { identity: false }));
     const files = hook?.files || store.createOpfsFileSetStore();
     const source = hook?.source || store.createHttpSource({ base: man.tinySdBaseUrl });
-    const ctl = mod.createImageModel({ manifest: hook?.manifest || man.tinySdManifest(), files, source, getEnv, storage: localStorage, filesAvailable: () => hook?.files ? true : store.storeAvailable(),
+    const ctl = mod.createImageModel({ manifest: hook?.manifest || man.tinySdManifest(), files, source, getEnv, storage: localStorage, getLoadState: () => ({ loaded: 'ready', loading: 'loading', faulted: 'faulted' }[ctl.resident?.state()] || 'unloaded'), filesAvailable: () => hook?.files ? true : store.storeAvailable(),
       ask: (title, message, label) => (window.plcDialogs ? window.plcDialogs.confirm(title, message, label) : Promise.resolve(false)) });
     window.addEventListener('online', () => ctl.wake());
     window.addEventListener('pageshow', () => ctl.synchronize());
     window.addEventListener('storage', e => { if (e.key === mod.IMAGE_INTENT_KEY) ctl.synchronize(); });
     await ctl.init();
+    // a resident of the memory manager: the engine (T1596) is given to ctl.resident.setEngineLoader(); until then nothing is ever in memory
+    const mm = await memoryManager();
+    let engineLoader = null;
+    const resident = (await import(moduleBase() + 'chat/models/image-resident.mjs')).createImageResident({ memory: mm, label: 'the image model', loadEngine: () => { if (!engineLoader) throw new Error('The image engine is not available in this version'); return engineLoader(); } });
+    ctl.resident = Object.assign(resident, { setEngineLoader: f => { engineLoader = f; } });
+    mm.subscribe(() => ctl.notifyState());
     return ctl;
   })().catch(() => null));
   // The opt-in "More models" list (chat/models/discovery-controller.mjs, docs/MODEL-DISCOVERY.md): read from the catalogue of the configured model source, each model verified by its own

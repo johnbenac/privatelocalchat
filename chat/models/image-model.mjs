@@ -2,7 +2,7 @@
 //   the file-set installer   (runtime/providers/file-set-installer.mjs: sha256-verified files, the unet's two parts joined and checked, resume, remove)
 //   the download recovery    (runtime/providers/prepare-device.mjs: one durable request, a Web Lock, offline and another-tab phases, a bounded retry for the image kind)
 //   the device policy        (runtime/providers/device-policy.mjs: no WebGPU is the only thing that stops it; everything else is advice with the number behind it)
-// This card does not draw and does not load the engine: `loadState` is always "unloaded" here, and the memory manager's resident for this model is T1595.
+// This card does not draw and does not load the engine: `loadState` is always "unloaded" here, and the memory manager's resident for this model is chat/models/image-resident.mjs.
 //
 //   const image = createImageModel({ files, source, getEnv, storage, ask });
 //   await image.init();                    // inspect the saved files, arm the recovery (a download left pending by a reload goes on by itself)
@@ -32,7 +32,7 @@ export function consentText({ label, downloadBytes, remainingBytes }) {
 
 export function createImageModel({
   manifest = tinySdManifest(), files, source, getEnv = async () => ({}), userAgent = () => globalThis.navigator?.userAgent || "", maxTouchPoints = () => globalThis.navigator?.maxTouchPoints || 0,
-  storage, ask = async () => false, filesAvailable = () => true, intentKey = IMAGE_INTENT_KEY, lockName = IMAGE_LOCK_NAME, recoveryOptions = {},
+  storage, ask = async () => false, filesAvailable = () => true, intentKey = IMAGE_INTENT_KEY, lockName = IMAGE_LOCK_NAME, recoveryOptions = {}, getLoadState = () => "unloaded",
 } = {}) {
   if (!files || !source) throw new TypeError("createImageModel needs files and source (chat/models/image-files.mjs)");
   if (!storage) throw new TypeError("createImageModel needs a storage for the download request");
@@ -59,7 +59,7 @@ export function createImageModel({
     return {
       ref, kind: "image", label: info.label, setId, licence: TINY_SD_LICENCE,
       sizeBytes: info.downloadBytes, remainingBytes: remaining, bytesOnDevice: present, installed, missing: [...tier.install.missing],
-      busy: s.busy, transfer: s.transfer, loadState: s.load.state === "ready" ? "unloaded" : s.load.state, // nothing loads the engine in this card
+      busy: s.busy, transfer: s.transfer, loadState: getLoadState(), // "ready" only while the memory manager's resident holds the engine (chat/models/image-resident.mjs)
       recovery: { ...recoveryState }, inspected,
       device: verdict ? { ok: verdict.ok, reason: verdict.reason, advisory: verdict.advisory } : null, deviceError: envError, filesAvailable: filesAvailable(), removal: lastRemoval,
     };
@@ -71,7 +71,7 @@ export function createImageModel({
 
   return {
     ref, setId, manifest,
-    snapshot,
+    snapshot, notifyState: notify,
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
     /** Read what is saved (lengths only, cheap), judge the device, arm the recovery: a request left pending by a reload or another tab goes on by itself. */
     async init() {
