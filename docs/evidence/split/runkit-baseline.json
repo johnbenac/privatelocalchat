@@ -8,7 +8,7 @@
   "SOURCE_DATE_EPOCH": "0",
   "SITE_DIR": ""
  },
- "fileCount": 406,
+ "fileCount": 407,
  "files": {
   "404.html": {
    "bytes": 101,
@@ -575,8 +575,12 @@
    "sha256": "41437c567b8a6dfe45782b8b0834b2fb0a470c6527102f96d59774f45ec8315e"
   },
   "releases/0000000000000000000000000000000000000000/chat/models/image-model.mjs": {
-   "bytes": 9235,
-   "sha256": "d10faeb70f2f92f5d48333f545ce1fe7b8e406880e09fc73bff4eabaa20e7e82"
+   "bytes": 9337,
+   "sha256": "c360b886f1699179c8cacb3d57df7570ae4ea245dcebf966980c4235fcb2f92b"
+  },
+  "releases/0000000000000000000000000000000000000000/chat/models/image-resident.mjs": {
+   "bytes": 4001,
+   "sha256": "e5be529d7efb6fae617bd763e9381a1673b49dfffbfc8b559367af2e1a61d271"
   },
   "releases/0000000000000000000000000000000000000000/chat/models/memory-offer.mjs": {
    "bytes": 2283,
@@ -607,8 +611,8 @@
    "sha256": "8eff0a12ca4eacab3ea6fa861e44c44e516b288efce71d434a7c975b8dbfc86f"
   },
   "releases/0000000000000000000000000000000000000000/chat/models/services.mjs": {
-   "bytes": 13093,
-   "sha256": "b8e636490c444ab7737e5e5bdeab8c393a239b656039075893dfcbbd8fc841d4"
+   "bytes": 13864,
+   "sha256": "57f9f41ea78a93f457322d11c29256fc7dc6eae72d1099c3c563781be01676c4"
   },
   "releases/0000000000000000000000000000000000000000/chat/models/source-notice.mjs": {
    "bytes": 2863,
@@ -1075,8 +1079,8 @@
    "sha256": "13c1ee620ee768fb19c8279f01c218dc7b99d535ea8d2021c5fe6759ccf8f9bb"
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
-   "bytes": 58874,
-   "sha256": "558b18fd1bd82916a90b13cf2d5272f28d806b216d213db4cecb3f812120bfa1"
+   "bytes": 59026,
+   "sha256": "34645aaced3b9e9bd5cb7e34ab6c41c436719293e22a83f90c1913bad223b181"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4920,
@@ -1627,8 +1631,8 @@
    "sha256": "802e46c9e6bf5a295ed08ff9debdd12d3d5c3b6f16d898ffac0ed6a7b40b06f4"
   },
   "sw.js": {
-   "bytes": 38493,
-   "sha256": "4e0a93f65213cd41d2d892cce27fb2f1cba3a095356f959b2d7debe94ab038de"
+   "bytes": 38577,
+   "sha256": "885b768fd4eaca3165d61eeed06facaa4d4dd63c958496f6fc777341862cd7a6"
   },
   "version.json": {
    "bytes": 170,

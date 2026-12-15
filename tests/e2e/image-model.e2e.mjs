@@ -57,6 +57,7 @@ try{
  ok('Download asks first; declining does nothing');
  await card().getByRole('button',{name:'Download',exact:true}).click();await dialog('Download');
  await page.waitForFunction(()=>document.querySelector('#imageModel .model-row')?.dataset.state==='downloading',null,{timeout:5000});
+ await page.waitForFunction(()=>document.querySelectorAll('#imageModel progress').length===1,null,{timeout:5000}).catch(()=>{});
  assert(await card().locator('progress').count()===1,'progress is shown while it downloads');
  assert(await card().getByRole('button',{name:'Cancel',exact:true}).count()===1,'with a Cancel button');
  await page.waitForFunction(()=>document.querySelector('#imageModel .model-row')?.dataset.state==='downloaded',null,{timeout:30000});
