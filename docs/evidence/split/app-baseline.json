@@ -8,7 +8,7 @@
   "SOURCE_DATE_EPOCH": "0",
   "SITE_DIR": ""
  },
- "fileCount": 386,
+ "fileCount": 395,
  "files": {
   "404.html": {
    "bytes": 101,
@@ -99,8 +99,8 @@
    "sha256": "0de05304e1a9c7280393b2c71942f691de16221aae843269ae9055090eda3543"
   },
   "index.html": {
-   "bytes": 108574,
-   "sha256": "64d79c3996f66f2a13629006ca8f01b04cf591a786266b988d2654d376a74cef"
+   "bytes": 108608,
+   "sha256": "7abffe2fc1033dfc35eff5102400fc23b9b9e985d33640030702b859d8e54ef1"
   },
   "manifest.webmanifest": {
    "bytes": 635,
@@ -143,8 +143,8 @@
    "sha256": "608b3017d5b1f5a614562f83fa572fe577df9cf3972d301748233ee4c9678500"
   },
   "releases/0000000000000000000000000000000000000000/chat/call/call.mjs": {
-   "bytes": 29065,
-   "sha256": "2a61febfe655a418f1ce8e2b6e9ea5f45d8d99bcb0873fbd818ffe20931d8cd7"
+   "bytes": 29301,
+   "sha256": "9d37901333d17e194a9e9bf6e7c20d5431178f3fa11ef6c8106a4e4edcba2d56"
   },
   "releases/0000000000000000000000000000000000000000/chat/channel/client.mjs": {
    "bytes": 17199,
@@ -551,8 +551,8 @@
    "sha256": "dd71fdbd1825c3965a1b3249f516e3d16e8af6dfcfed7ea54a307585a81f0a0e"
   },
   "releases/0000000000000000000000000000000000000000/chat/models/models-view.mjs": {
-   "bytes": 7984,
-   "sha256": "a9ffe4befaadbb2a8516bf427b153095ea4eca79404b27445ba0891455fc1af5"
+   "bytes": 8602,
+   "sha256": "e9ff3e939842fdaa42c411b4357192251da840eb275e812c488b004d256eca15"
   },
   "releases/0000000000000000000000000000000000000000/chat/models/owner-model-install.mjs": {
    "bytes": 1689,
@@ -667,8 +667,8 @@
    "sha256": "61afbc61024acda70b4b59e4d64b8aa0bc6f8ba233dd14f5c43368f36a5c63fb"
   },
   "releases/0000000000000000000000000000000000000000/chat/roberta/ivr-content.mjs": {
-   "bytes": 42161,
-   "sha256": "7bcf161db8c2ef9062befdf1a78bc2f653109e78e71a64915f9f03be43bc6098"
+   "bytes": 42255,
+   "sha256": "aa623f4379381754b2330b3052e11928eed4be9c68f82c507d249d0f5ef1dc49"
   },
   "releases/0000000000000000000000000000000000000000/chat/roberta/ivr-vectors.json": {
    "bytes": 159855,
@@ -711,8 +711,8 @@
    "sha256": "ca8258242833124474ba87e2257bf6cd006497bee656f110d76d5776abed6a93"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell/models-page.mjs": {
-   "bytes": 29626,
-   "sha256": "452707059938095f87775c152ab657bbce51e481a8d9a9b2184fe971cdbc9e8e"
+   "bytes": 33039,
+   "sha256": "e92eabff2ea47e38add74b8e373a916cc954c3904380e05cfc7c314f4bd9dd57"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell/offline-checklist.mjs": {
    "bytes": 2240,
@@ -727,8 +727,8 @@
    "sha256": "54174b1b0e1848cb5c6c3316ea269b33f76dbe9a9ff529a019a4396da6905094"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell/shell.mjs": {
-   "bytes": 54960,
-   "sha256": "de069e74204e63700baee44f49c504045d01c32728c45fb9d6750c133855b21c"
+   "bytes": 55025,
+   "sha256": "f641b001fe7d3f40cfd8bc8550feab5bd635596a6f1bde54e7bb0b3f944ec806"
   },
   "releases/0000000000000000000000000000000000000000/chat/site/site-links.mjs": {
    "bytes": 5846,
@@ -827,8 +827,8 @@
    "sha256": "4ba0559cc4984a22f81bb7b0f1195c6082ce7b6862fbda47146785c699c6b276"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/key-classes.mjs": {
-   "bytes": 4382,
-   "sha256": "0d04e6d1420849bcbbcc2c068dcf1b23c9bf6abc0c33ba8d507bda0dc1edeff0"
+   "bytes": 4455,
+   "sha256": "15622fbaab60ec7dadd21e2d60651475dbd5195d440bc54a479ddcdf01c742a3"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/passkey.mjs": {
    "bytes": 6759,
@@ -946,6 +946,10 @@
    "bytes": 9497,
    "sha256": "f66e594d25344ed524426341b2647236b73b69100f4267ca2d773748bf6f6782"
   },
+  "releases/0000000000000000000000000000000000000000/chat/voice/live-capture.mjs": {
+   "bytes": 9157,
+   "sha256": "a691a9cdd5dd612e1923bfbf04fabe668044f03c485cf0ef30b3caeee1d4e641"
+  },
   "releases/0000000000000000000000000000000000000000/chat/voice/local-transcription-ui.mjs": {
    "bytes": 3800,
    "sha256": "36efa68417eb74119d7047dda59fea8f037dddb36db973afe5778d094aadeb45"
@@ -958,9 +962,17 @@
    "bytes": 6940,
    "sha256": "99ae8397c03d1b6e654c0c654bb7b6135254cc30edc71db3436fc1e24f7dc6fc"
   },
+  "releases/0000000000000000000000000000000000000000/chat/voice/speech-input-choice.mjs": {
+   "bytes": 1827,
+   "sha256": "e3b24d4a7575deab2a76809d8951d40712afe2015f3d2738200dc3ec7eda6710"
+  },
+  "releases/0000000000000000000000000000000000000000/chat/voice/speech-input.mjs": {
+   "bytes": 4604,
+   "sha256": "60ceeb723ca0e20638d6c00083ba17c628ea0e7db573f1c1258d769d407a653e"
+  },
   "releases/0000000000000000000000000000000000000000/chat/voice/speech.mjs": {
-   "bytes": 3858,
-   "sha256": "f5d4171256279aeab3f0820ead51252bc7d2406abcbf88d5ecab9fb4184200f8"
+   "bytes": 4481,
+   "sha256": "46403044315fba2d2529000d7f3242cd1cafd1c77829ba4e38fa5926da443fdb"
   },
   "releases/0000000000000000000000000000000000000000/chat/voice/voice-choice.mjs": {
    "bytes": 27077,
@@ -1007,8 +1019,8 @@
    "sha256": "2b88ed9ce462dd725d3805c01af14aadde61129a42a41baebb4bfcb60990a25e"
   },
   "releases/0000000000000000000000000000000000000000/chat/voice/voice-ui.mjs": {
-   "bytes": 17815,
-   "sha256": "b4984bd9d703f0749aa9b896aec4f8c736f44b7162ba11afcb711b615aa23d78"
+   "bytes": 19504,
+   "sha256": "5bc85613f13e7a1117688355e24a1bad34e5c185a82422ccbbbfbac2bbdcd85f"
   },
   "releases/0000000000000000000000000000000000000000/chat/workspace/client.mjs": {
    "bytes": 10664,
@@ -1027,12 +1039,12 @@
    "sha256": "833817fc82390c96e9b64d2175f64c331410b204e44c0203ccdec98c043fd8bf"
   },
   "releases/0000000000000000000000000000000000000000/local-models.js": {
-   "bytes": 40891,
-   "sha256": "0bcdf2ea5aaf6671508c59747988776e2a1327505d6f896ccd9bf68993cba8ab"
+   "bytes": 41499,
+   "sha256": "42dd60b75948c7e119a3a18b973e9bcee7e3f4a558692d1c9e5893654ee9c491"
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
-   "bytes": 56068,
-   "sha256": "20a2077feae32b335da7c99dc0ba6778f251c0481c30b0016a7e2a8b8cddabfd"
+   "bytes": 57459,
+   "sha256": "7f1af46bffa183677293114538bbef81fa4f4ed08b6ee378345b5337a2bfa640"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4920,
@@ -1387,16 +1399,16 @@
    "sha256": "5f96005ef6d366567f26654b8a206b7e1d9e8981627524366838c2f3563d6a49"
   },
   "releases/0000000000000000000000000000000000000000/runtime/transcription/local-transcription.mjs": {
-   "bytes": 2491,
-   "sha256": "9e42a7dfd36125212fe7ee014e39c1fb5f65ba4a5690a230cd0c95122c3d2ada"
+   "bytes": 3791,
+   "sha256": "af05d05346549ed97b4689b9f19f7a9003130267a4d4f86462d7a55a106a21cb"
   },
   "releases/0000000000000000000000000000000000000000/runtime/transcription/plc-model-host.worker.mjs": {
    "bytes": 1429,
    "sha256": "671f5130be63c91c9def7ecc71822e811a2fd34c1ed03f8ba68352afe62806e4"
   },
   "releases/0000000000000000000000000000000000000000/runtime/transcription/whisper-artifacts.mjs": {
-   "bytes": 2650,
-   "sha256": "7532e9d49b321cfd976341b11575c1214e802dad6fd7f310a0893910447f8379"
+   "bytes": 4425,
+   "sha256": "032e4942a383242fac715660cc85c0bb56e1bbea08e2a73e42fa726d01eb25cf"
   },
   "releases/0000000000000000000000000000000000000000/runtime/voice-loop/LICENSE": {
    "bytes": 34523,
@@ -1410,21 +1422,45 @@
    "bytes": 3702,
    "sha256": "ecc6bb1d8086e769fe2d2012c7c7f7e2c48819ebff3a31c13416e3a3ec2b9c9e"
   },
+  "releases/0000000000000000000000000000000000000000/runtime/voice-loop/cpu-recognition.mjs": {
+   "bytes": 4621,
+   "sha256": "1c9a10188edd45ca77bcbea57fefe2e4bf02a21266f86f4f25a4b1a7ff72d0ac"
+  },
   "releases/0000000000000000000000000000000000000000/runtime/voice-loop/index.mjs": {
-   "bytes": 183,
-   "sha256": "de1d02cf1e80c5634f81d2e24a33ff57e1d9e194cdd085e292f888e8a0e663e8"
+   "bytes": 360,
+   "sha256": "bb8ec1db11d8aafd0b4adb5bf02248eea497e852eb1c8d09653f850dcd020ac6"
   },
   "releases/0000000000000000000000000000000000000000/runtime/voice-loop/kokoro-speaker.mjs": {
-   "bytes": 2379,
-   "sha256": "f7f70a5205c8bff2097fe8db7f24a56638261fa03415a010b0414b38f760bda1"
+   "bytes": 4315,
+   "sha256": "bd8009dd39b01b6986df471390ffd63d87744b3411e77e55a23ccdf1979bdb06"
+  },
+  "releases/0000000000000000000000000000000000000000/runtime/voice-loop/load-status.mjs": {
+   "bytes": 1440,
+   "sha256": "eed0a638d71d5eec5bcda793fd3698b180aa3de42738f3417ec0dde753c685b0"
+  },
+  "releases/0000000000000000000000000000000000000000/runtime/voice-loop/player.mjs": {
+   "bytes": 7018,
+   "sha256": "a8818071bffb29ea16537f17f174948c5bddb7b5cd9d1f38a06f40cddb97e170"
   },
   "releases/0000000000000000000000000000000000000000/runtime/voice-loop/recognition.mjs": {
    "bytes": 3182,
    "sha256": "7a46531cdf5346d61ed28b353ac3d73c0c3126534cae815fe95ab6d918968e5d"
   },
+  "releases/0000000000000000000000000000000000000000/runtime/voice-loop/server-speaker.mjs": {
+   "bytes": 4104,
+   "sha256": "cf23702dd7e61ca0fcc642a01f02c47950c3b1b000480a61d86f35f896553512"
+  },
   "releases/0000000000000000000000000000000000000000/runtime/voice-loop/session.mjs": {
    "bytes": 16043,
    "sha256": "41b627cbdffe3bd310cc42c1409e1359a03190c3bac87fb219668e1c0d79190c"
+  },
+  "releases/0000000000000000000000000000000000000000/runtime/voice-loop/sound-check.mjs": {
+   "bytes": 4171,
+   "sha256": "19824493a5da860f09f004a5f83fce49a71fb7e0cc7b0b2301e6c69672cc0f76"
+  },
+  "releases/0000000000000000000000000000000000000000/runtime/voice-loop/vad-worklet.js": {
+   "bytes": 2695,
+   "sha256": "fb146e495d282deafd6c59bc25d504413cc1e0726521e76528d625ef660e028e"
   },
   "releases/0000000000000000000000000000000000000000/runtime/voice-pick.mjs": {
    "bytes": 12719,
@@ -1547,8 +1583,8 @@
    "sha256": "802e46c9e6bf5a295ed08ff9debdd12d3d5c3b6f16d898ffac0ed6a7b40b06f4"
   },
   "sw.js": {
-   "bytes": 36863,
-   "sha256": "84ad5209265b58e964b2b1f81484fcb1fedc53a68b40627f90261ddfb6612403"
+   "bytes": 37642,
+   "sha256": "8b24f1a4a2bd84692d48bc841c014787de802c0e41366fd30f9fe5a0162fc40b"
   },
   "version.json": {
    "bytes": 170,
