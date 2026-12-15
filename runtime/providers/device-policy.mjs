@@ -12,6 +12,9 @@ export { DEVICE_MEMORY_CAP_GB };
 /** The kinds of model a preparer knows. `text` is the original path; the others use a file-set host. */
 export const KINDS = Object.freeze(["text", "speech", "image", "embedding"]);
 export const isKind = (kind) => KINDS.includes(kind);
+/** The kinds a file-set host or the download recovery's `kinds` may name: every kind but `text` (the model host), plus `language`, a language model whose files a file-set host keeps. */
+export const FILE_SET_KINDS = Object.freeze(["speech", "image", "embedding", "language"]);
+export const isFileSetKind = (kind) => FILE_SET_KINDS.includes(kind);
 
 /** Measured, not promised: Tiny SD peaked near 10 GB on a Mac, and an iPhone 15 Pro reported a 1 GiB largest buffer (T214 notes). Advisory data only. */
 export const IMAGE_PEAK_NOTE = Object.freeze({ peakBytes: 10_000_000_000, basis: "measured on a Mac with Chromium (T214), one device" });
@@ -22,7 +25,7 @@ const GIB = 2 ** 30;
  * `env` is the capability probe's record (capability-probe.mjs). Unknown kinds are refused with a TypeError, so a typo is not a quiet "fine".
  */
 export function deviceVerdict({ kind, env, userAgent = "", maxTouchPoints = 0, peakBytes = null }) {
-  if (!isKind(kind)) throw new TypeError(`deviceVerdict: unknown kind ${String(kind)}`);
+  if (!isKind(kind) && kind !== "language") throw new TypeError(`deviceVerdict: unknown kind ${String(kind)}`);
   const advisory = [];
   if (kind === "text") return { kind, ok: true, reason: null, advisory };
   if (kind === "image") {
@@ -45,7 +48,7 @@ export function deviceVerdict({ kind, env, userAgent = "", maxTouchPoints = 0, p
     }
     return { kind, ok: true, reason: null, advisory };
   }
-  // speech and embedding: WebAssembly
+  // speech, embedding and language: WebAssembly
   if (!env?.wasm?.available) return { kind, ok: false, reason: "no-wasm", advisory };
   if (env.deviceMemoryGB != null && env.deviceMemoryGB < 1) advisory.push({ code: "low-memory", deviceMemoryGB: env.deviceMemoryGB });
   return { kind, ok: true, reason: null, advisory };

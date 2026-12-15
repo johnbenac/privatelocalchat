@@ -44,6 +44,14 @@ export function createCatalog({ id = "catalog", entries, order = Object.keys(ent
     const m = manifestOf(tier, variant); const byName = new Map(m.descriptor.artifacts.map((a) => [a.name, a]));
     return m.view.files.filter((f) => f.role !== "licence").map((f) => { const a = byName.get(f.name); const base = f.role === "runtime" ? slash(typeof srcs.libBase === "object" && srcs.libBase !== null ? srcs.libBase[variant ?? entries[tier].defaultVariant] : srcs.libBase) : placeOf(entries[tier], srcs, tier, variant); return { path: f.name, bytes: a.bytes, sha256: a.sha256, url: base + f.name, scope: f.scope }; });
   };
+  // An entry with `fileSet: {entrypoint?, directory?}` loads its GGUF from a verified file set the application keeps (the wllama adapter's config.fileSet), not from the runtime's own cache.
+  // The set id and the entrypoint's pinned size and SHA-256 come from the entry's manifest; `directory` (OPFS folder names to the set's folder) is data the adapter reads in its Worker.
+  const fileSetOf = (tier, e, files, variant) => {
+    const m = manifestOf(tier, variant); const r = m.descriptor.resource; const name = e.fileSet.entrypoint ?? files[0]?.path;
+    const a = m.descriptor.artifacts.find((x) => x.name === name);
+    if (!a || !Number.isSafeInteger(a.bytes) || !/^[0-9a-f]{64}$/.test(a.sha256 ?? "")) throw new RangeError(`tier ${tier}: the file-set entrypoint ${String(name)} has no pinned size and SHA-256 in its manifest`);
+    return { setId: `${r.id}@${r.revision}`, entrypoint: { name: a.name, bytes: a.bytes, sha256: a.sha256 }, ...(e.fileSet.directory ? { directory: [...e.fileSet.directory] } : {}) };
+  };
   const api = {
     id, tiers, withheld: withheldInfo, order: Object.freeze([...order]), defaultTier, ...(settingsKey ? { settingsKey } : {}), ...(ladderStartTier ? { ladderStartTier } : {}), variantInfo: Object.freeze(variantInfo), defaultVariant, ladder: Object.freeze([...ladder]),
     texts: { defaultReason: texts.defaultReason ?? DEFAULT_REASON, reasonFor: texts.reasonFor ?? null, notice: texts.notice ?? null },
@@ -67,6 +75,11 @@ export function createCatalog({ id = "catalog", entries, order = Object.keys(ent
       return { sources: next, label: "OVERRIDE: " + originOf(next.root) + (next.libBase !== sources.libBase ? " (libraries: " + originOf(next.libBase) + ")" : ""), overridden: true };
     },
     tierFiles(tier, srcs, variant) { return filesOf(tier, srcs, variant); },
+    /** A catalogue of one more entry, made with this catalogue's own sources, texts, load options and resolver: what a running host uses to add a tier (model-host-core addTier). This catalogue is not changed. */
+    deriveEntry(key, entry) {
+      if (typeof key !== "string" || !key) throw new TypeError("deriveEntry needs a tier key");
+      return createCatalog({ id, entries: { [key]: entry }, order: [key], defaultTier: key, texts, sources, loadOptions, extraContext, resolveSources: ownResolveSources, settingsKey });
+    },
     loadConfigFor(tier, { sources: srcs, runtimeDir = null, variant, backend = "gpu" } = {}) {
       const e = entries[tier]; if (!e) throw new RangeError(`unknown tier ${tier}`);
       // an engine the package has no builder for brings its own: loadConfig({tier, info, files, sources, runtimeDir, variant, backend}) -> the config its adapter takes
@@ -75,7 +88,7 @@ export function createCatalog({ id = "catalog", entries, order = Object.keys(ent
         const vk = variant ?? e.defaultVariant; const files = filesOf(tier, srcs, vk); const lib = files.find((f) => f.scope === "webllm/wasm");
         return webllmLoadConfig({ tier, variant: vk, variantInfo: e.variants[vk].variantInfo, info: e.info, files, modelBase: placeOf(e, srcs, tier, vk), modelLib: lib.url });
       }
-      if (e.engine === "wllama") { const o = { ...loadOptions, ...(e.loadOptions ?? {}) }; return wllamaLoadConfig({ tier, info: e.info, files: filesOf(tier, srcs, variant), runtimeDir, backend, buildId: o.buildId, nBatch: o.nBatch, nUbatch: o.nUbatch, extraContext: { ...(e.context ?? {}), ...(extraContext[tier] ?? {}) } }); }
+      if (e.engine === "wllama") { const o = { ...loadOptions, ...(e.loadOptions ?? {}) }; const files = filesOf(tier, srcs, variant); const cfg = wllamaLoadConfig({ tier, info: e.info, files, runtimeDir, backend, buildId: o.buildId, nBatch: o.nBatch, nUbatch: o.nUbatch, extraContext: { ...(e.context ?? {}), ...(extraContext[tier] ?? {}) } }); return e.fileSet ? { ...cfg, fileSet: fileSetOf(tier, e, files, variant) } : cfg; }
       throw new RangeError(`tier ${tier}: no load config for engine ${e.engine}; register a builder`);
     }
   };

@@ -4,6 +4,11 @@
 //
 // The default registry is exactly the three engines the package has always had (webllm, wllama, mock).
 
+// Where an engine's work runs, so a consumer can disclose it. "by-connection" means the engine can reach several places and the destination is bound
+// to the connection the person selected (see speech-endpoint.mjs), never to the engine. "unknown" is the honest value for a browser or OS service whose
+// location is not verified. Absent means the engine says nothing (the existing engines).
+export const ENGINE_LOCALITY = Object.freeze(["device", "os-service", "by-connection", "unknown"]);
+export const CONNECTION_LOCALITY = Object.freeze(["device-loopback", "self-hosted", "third-party"]);
 export const ENGINE_KINDS = Object.freeze(["language", "speech-synthesis", "speech-recognition", "embedding", "image"]);
 
 const NAME = /^[a-z][a-z0-9-]{0,39}$/;
@@ -50,6 +55,7 @@ export function createEngineRegistry() {
       if (!spec || typeof spec !== "object") throw new TypeError(`engine ${name}: a spec object is required`);
       if (!ENGINE_KINDS.includes(spec.kind)) throw new TypeError(`engine ${name}: kind must be one of ${ENGINE_KINDS.join(", ")}`);
       if (typeof spec.load !== "function" && typeof spec.createAdapter !== "function") throw new TypeError(`engine ${name}: give load (a lazy module import) or createAdapter`);
+      if (spec.locality !== undefined && !ENGINE_LOCALITY.includes(spec.locality)) throw new TypeError(`engine ${name}: locality must be one of ${ENGINE_LOCALITY.join(", ")}`);
       const group = spec.group ?? "default";
       if (!GROUP.test(group)) throw new TypeError(`engine ${name}: bad group ${group}`);
       const ops = spec.ops ?? (spec.kind === "language" ? ["generate"] : []);

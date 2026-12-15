@@ -7,7 +7,7 @@
 // It carries no user-facing words except the error messages named in docs/PREPARE-DEVICE.md. The consumer supplies the storage key of its pending
 // request, the list of references it may download, the name of the lock that keeps two tabs from downloading at once, and a storage: there are no defaults for these.
 import { pickTier } from "./auto-tier.mjs";
-import { isKind, chooseRef } from "./device-policy.mjs";
+import { isKind, isFileSetKind, chooseRef } from "./device-policy.mjs";
 import { retryableDownload } from "./download-retry.mjs";
 
 /** The default message of the "unsupported" error; a consumer that is not a chat can pass its own `unsupportedMessage`. */
@@ -147,7 +147,7 @@ export function createDownloadRecovery({host,storage,intentKey,tiers,lockName,ki
  if(!kinds||typeof kinds!=='object'||Array.isArray(kinds))throw new TypeError('createDownloadRecovery: kinds is an object of kind -> {host, tiers}');
  const retryByKind=new Map();
  for(const [k,v] of Object.entries(kinds)){
-  if(!isKind(k)||k==='text')throw new TypeError('createDownloadRecovery: kinds has "'+k+'": use speech, image or embedding (text is host and tiers)');
+  if(!isFileSetKind(k))throw new TypeError('createDownloadRecovery: kinds has "'+k+'": use speech, image or embedding, or language (text is host and tiers)');
   if(!v?.host||!Array.isArray(v.tiers)||!v.tiers.length||v.tiers.some(t=>typeof t!=='string'))throw new TypeError('createDownloadRecovery: kinds.'+k+' needs a host and a list of references');
   if(v.installRetry===undefined)continue;
   const maxRetries=v.installRetry?.maxRetries;

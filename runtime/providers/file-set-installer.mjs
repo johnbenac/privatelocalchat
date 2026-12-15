@@ -17,7 +17,7 @@
 // the pin; a file that does not match is dropped and the install fails (a retry fetches it afresh). Completed files survive any interruption, and a file cut off mid-transfer
 // resumes from the invisible staged write or the legacy buffer while this installer lives (a reload starts that one file again). Only verified bytes are committed
 // atomically, so two pages installing the same set at once cost a second download, never a wrong file (the recovery's lock keeps them apart in practice).
-import { isKind } from "./device-policy.mjs";
+import { isFileSetKind } from "./device-policy.mjs";
 import { checkJoins } from "./manifest-view.mjs";
 
 // The source and store each provide a chunk holding at most this many bytes, including its backing buffer.
@@ -103,7 +103,7 @@ function describe(ref, manifest) {
 }
 
 export function createFileSetHost({ kind, manifests, files, source, sha256, hasher = null, load = null, now = () => Date.now() } = {}) {
-  if (!isKind(kind) || kind === "text") throw bad("kind must be speech, image or embedding (text uses the model host)");
+  if (!isFileSetKind(kind)) throw bad("kind must be speech, image or embedding, or language (text uses the model host)");
   if (!manifests || typeof manifests !== "object" || !Object.keys(manifests).length) throw bad("manifests: an object of reference -> manifest is required");
   for (const op of ["list", "read", "write", "remove"]) if (typeof files?.[op] !== "function") throw bad(`files.${op} is required (there is no default store)`);
   const streaming = files.openWrite !== undefined || files.readStream !== undefined;

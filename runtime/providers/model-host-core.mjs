@@ -55,10 +55,17 @@ export function createModelHost({
   if (settings === undefined) throw new TypeError("createModelHost needs a settings store: pass the application's (getItem/setItem) or null for none");
   if (!catalog || typeof catalog !== "object" || !catalog.tiers || !Array.isArray(catalog.order)) throw new TypeError("createModelHost needs a catalog: createCatalog(...) or defaultCatalog(...) from the package, or use model-host.mjs for the original catalogue");
   const WITHHELD = catalog.withheld ?? {};   // tiers this version no longer offers: named in a saved choice, and their downloaded files can be inspected and removed, nothing else
-  const TIER_ORDER = catalog.order, VARIANT_INFO = catalog.variantInfo ?? {}, DEFAULT_VARIANT = catalog.defaultVariant ?? null;
+  const TIER_ORDER = [...catalog.order], VARIANT_INFO = catalog.variantInfo ?? {}, DEFAULT_VARIANT = catalog.defaultVariant ?? null;
   const DEFAULT_REASON = catalog.texts?.defaultReason ?? "The first model in the list is the starting choice.";
-  const chooseWebllmVariant = (env) => catalog.chooseVariant(env), resolveSources = (o) => catalog.resolveSources(o), tierFiles = (t, s, v) => catalog.tierFiles(t, s, v);
-  const loadConfigFor = (t, o) => catalog.loadConfigFor(t, o), isWllamaTier = (t) => catalog.runsOnProcessor(t);
+  // Tiers added to this running host (addTier): each has a one-entry catalogue derived from the shipped one, and the tier's own calls go to it. `tiers` is this host's own copy, so an added tier never reaches the catalogue.
+  const added = new Map();
+  tiers = { ...tiers };
+  const catOf = (t) => added.get(t)?.catalog ?? catalog;
+  const chooseWebllmVariant = (env) => catalog.chooseVariant(env), resolveSources = (o) => catalog.resolveSources(o), tierFiles = (t, s, v) => catOf(t).tierFiles(t, s, v);
+  const loadConfigFor = (t, o) => catOf(t).loadConfigFor(t, o), isWllamaTier = (t) => catOf(t).runsOnProcessor(t);
+  // a tier whose files an application keeps as a verified file set: this host loads it, and never inspects, downloads, repairs or removes its files
+  const fileSetManaged = (t) => added.get(t)?.fileSet === true;
+  const refuseFileSetManaged = (t, what) => { if (fileSetManaged(t)) throw Object.assign(new Error(`${tiers[t]?.label || t}: its files are kept by the application as a file set, so the model host does not ${what} them`), { class: "invalid-request", code: "file-set-managed", reason: "file-set-managed", advice: "Use the application's own download and removal for this model." }); };
   const src = resolveSources(sourceOverrides);
   const subscribers = new Set();
   const readEnv = envProbe ?? (() => gatherEnv(undefined, { identity: readUserAgent }));
@@ -265,12 +272,13 @@ export function createModelHost({
   // with a source list each file also says where it sits under a source's base (`rel`), so a mirror, a folder or an archive can be asked for it
   function storageArgs(tier, extra = {}) {
     let files = filesOf(tier);
-    if (extra.sourceList && catalog.relFor) {
+    const cat = catOf(tier);
+    if (extra.sourceList && cat.relFor) {
       files = files.map((file) => ({
         ...file,
-        rel: catalog.relFor(tier, file, variant),
-        bundleRel: catalog.bundleRelFor?.(tier, file, variant) ?? null,
-        ...(catalog.isAppServed?.(file) ? { appServed: true } : {}),
+        rel: cat.relFor(tier, file, variant),
+        bundleRel: cat.bundleRelFor?.(tier, file, variant) ?? null,
+        ...(cat.isAppServed?.(file) ? { appServed: true } : {}),
       }));
     }
     return { files, runtimeDir, ...extra };
@@ -338,6 +346,29 @@ export function createModelHost({
       return { sources: next.map(({id, label}) => ({id, label})), refused: [...allowed.refused] };
     },
     getState: snapshot,
+    /**
+     * Register one more language tier on this running host. `entry` is a createCatalog entry ({key, engine: "wllama", info, manifest, dir, fileSet?, ...}); its `key` is the tier key.
+     * Refused (typed, nothing changed) when the key is already a tier, a withheld tier or an added one: a shipped tier is never replaced, an added tier never re-added. The new tier is offered
+     * (or not) by the device gate like the others, is selectable and loadable, and appears in the state. With `entry.fileSet` its GGUF is loaded from the application's verified file set.
+     */
+    async addTier(entry) {
+      const fail = (message, code) => Object.assign(new Error(message), { name: code === "tier-exists" ? "TierExistsError" : "AddTierError", class: "invalid-request", code, reason: code });
+      if (!entry || typeof entry !== "object") throw fail("addTier needs a catalogue entry", "bad-entry");
+      const key = entry.key;
+      if (typeof key !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(key)) throw fail("addTier: the entry needs a key of letters, digits, dots, hyphens or underscores", "bad-entry");
+      if (TIER_ORDER.includes(key) || Object.hasOwn(tiers, key) || Object.hasOwn(WITHHELD, key) || added.has(key)) throw fail(`addTier: ${key} is already a tier of this host; a tier is never replaced`, "tier-exists");
+      if (!entry.info || typeof entry.info !== "object" || typeof entry.info.modelId !== "string") throw fail("addTier: the entry needs info with a modelId", "bad-entry");
+      if (entry.engine !== "wllama" && typeof entry.loadConfig !== "function") throw fail("addTier: only a language tier of the wllama engine (or one with its own loadConfig) can be added", "bad-entry");
+      if (typeof catalog.deriveEntry !== "function") throw fail("addTier: this host's catalogue cannot take another entry", "add-tier-unsupported");
+      let sub;
+      try { sub = catalog.deriveEntry(key, { ...entry, key }); sub.tierFiles(key, src.sources, variant); sub.loadConfigFor(key, { sources: src.sources, runtimeDir, variant, backend: "gpu" }); } catch (e) { throw Object.assign(fail(`addTier: the entry is not usable: ${e?.message || e}`, "bad-entry"), { cause: e }); }
+      added.set(key, { catalog: sub, fileSet: Boolean(entry.fileSet) });
+      tiers[key] = sub.tiers[key]; TIER_ORDER.push(key);
+      state.tiers[key] = { info: tiers[key], install: { state: "unknown", checkedAt: null } };
+      if (deviceGate) { await applyGate(); reconcileSelection(); }
+      emit();
+      return { tier: key, info: tiers[key], fileSet: Boolean(entry.fileSet) };
+    },
     subscribe(fn) { subscribers.add(fn); fn(snapshot()); return () => subscribers.delete(fn); },
     provider() { if (!client) throw new Error("the model host has not been started; call init()"); return client; },
     /** A MessagePort wired to the shared host for one mind worker. Transfer it: mindWorker.postMessage({ port }, [port]). */
@@ -384,6 +415,7 @@ export function createModelHost({
     },
 
     async inspect(tier = state.selection.tier) {
+      if (fileSetManaged(tier)) return state.tiers[tier].install;   // nothing in the runtime's own storage to inspect: the application's file set is checked by the application and by load
       const r = await runTransfer("inspect", tier, async (c, signal, onProgress) => {
         const res = await c.storage(engineOf(tier), "inspect", storageArgs(tier), { signal, onProgress });
         slotOf(tier).install = summarize(res); return res;
@@ -393,7 +425,7 @@ export function createModelHost({
 
     /** Download everything missing or bad (complete files are kept: that is resume). Checks size and SHA-256 of every file. */
     async install(tier = state.selection.tier) {
-      refuseWithheld(tier);
+      refuseWithheld(tier); refuseFileSetManaged(tier, "download");
       assertOffered(tier);
       const sources = sourceArgs();
       return runTransfer("install", tier, async (c, signal, onProgress) => {
@@ -405,7 +437,7 @@ export function createModelHost({
 
     /** Re-check the files. deep:true also hashes every file against the pinned SHA-256 (slow). */
     async verify({ deep = false, tier = state.selection.tier } = {}) {
-      refuseWithheld(tier);
+      refuseWithheld(tier); refuseFileSetManaged(tier, "verify");
       return runTransfer(deep ? "verify-deep" : "verify", tier, async (c, signal, onProgress) => {
         const res = await c.storage(engineOf(tier), "verify", storageArgs(tier, { deep }), { signal, onProgress });
         state.tiers[tier].install = summarize(res);
@@ -415,7 +447,7 @@ export function createModelHost({
 
     /** Delete exactly the bad or partial files and download them again. */
     async repair(tier = state.selection.tier) {
-      refuseWithheld(tier);
+      refuseWithheld(tier); refuseFileSetManaged(tier, "repair");
       assertOffered(tier);
       if (state.load.state === "ready" && state.load.tier === tier) await api.unload();
       const sources = sourceArgs();
@@ -430,6 +462,7 @@ export function createModelHost({
     /** Delete the downloaded files of a tier (the human confirmed). Unloads the model first if it is the loaded one. */
     async remove(tier = state.selection.tier, { confirmed = false } = {}) {
       if (confirmed !== true) throw Object.assign(new Error("deleting model files needs the human's confirmation (confirmed: true)"), { class: "invalid-request", code: "not-confirmed" });
+      refuseFileSetManaged(tier, "remove");
       if (state.load.tier === tier && state.load.state !== "unloaded") await api.unload();
       return runTransfer("remove", tier, async (c, signal) => {
         const res = await c.storage(engineOf(tier), "remove", storageArgs(tier), { signal });

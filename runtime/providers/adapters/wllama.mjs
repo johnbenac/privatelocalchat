@@ -203,20 +203,85 @@ export const storageOps = {
   repair: (args, hooks) => useCacheLock("exclusive", hooks?.signal, () => install({ ...args, deep: true }, hooks))
 };
 
+// ---- loading from a verified file set (config.fileSet) ----------------------------------------------------------------
+// The files of a model can be kept by the application as a verified file set (file-set-installer.mjs) instead of in the runtime's own URL-keyed cache. The load config then carries
+//   fileSet: { setId, entrypoint: { name, bytes, sha256 }, directory?: [folder names] }      (data only: it crosses to the host Worker)
+// and the adapter obtains the entrypoint (the GGUF) as a Blob/File through a READER, checks it against the pinned size (and, unless fileSet.checkHash is false, SHA-256), and hands it to wllama's
+// loadModel([blob]): nothing is stored a second time. The reader is
+//   new WllamaAdapter({ readFile })     readFile(setId, name, { signal }) -> Blob | File | null (null: the file is not there), supplied by an application's own Worker entry
+// or, without one, the default: the file `name` under the OPFS folders `fileSet.directory` (names are plain relative paths; `/` separates folders).
+// Typed errors: ConfigError (a malformed fileSet or no way to read it), ModelCacheError with code not-installed (the file is absent) or cache-corrupt (size or SHA-256 differs from the pin),
+// AbortError (stopped before or while reading, hashing or loading). The URL-cache path (no fileSet) is unchanged.
+const configError = (message) => Object.assign(new Error(message), { name: "ConfigError" });
+const abortError = () => Object.assign(new Error("cancelled"), { name: "AbortError" });
+const HEX64 = /^[0-9a-f]{64}$/;
+const plainSegments = (path) => typeof path === "string" && path.length > 0 && path.split("/").every((seg) => seg !== "" && seg !== "." && seg !== ".." && !/[\u0000-\u001f\u007f\\]/.test(seg));
+
+/** Check the shape of config.fileSet; returns it. Refuses a path that could climb out of the folder. */
+export function checkFileSetConfig(fileSet) {
+  const e = fileSet?.entrypoint;
+  if (typeof fileSet?.setId !== "string" || !fileSet.setId) throw configError("wllama fileSet needs a setId");
+  if (!e || !plainSegments(e.name) || !Number.isSafeInteger(e.bytes) || e.bytes <= 0 || !HEX64.test(e.sha256 ?? "")) throw configError("wllama fileSet.entrypoint needs a plain name and a pinned size and SHA-256");
+  if (fileSet.directory !== undefined && !(Array.isArray(fileSet.directory) && fileSet.directory.every(plainSegments))) throw configError("wllama fileSet.directory must be a list of plain folder names");
+  return fileSet;
+}
+
+/** The default reader: the file under the OPFS folders of the config. null when a folder or the file is missing. */
+export async function readOpfsFile(fileSet, name) {
+  let dir;
+  try {
+    dir = await navigator.storage.getDirectory();
+    for (const seg of fileSet.directory ?? []) dir = await dir.getDirectoryHandle(seg);
+    const parts = name.split("/");
+    for (const seg of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(seg);
+    return await (await dir.getFileHandle(parts[parts.length - 1])).getFile();
+  } catch (e) {
+    if (e?.name === "NotFoundError" || e?.name === "TypeMismatchError") return null;
+    throw e;
+  }
+}
+
+/** The entrypoint as a checked Blob: present, the pinned size, and (by default) the pinned SHA-256. */
+async function verifiedEntrypoint(fileSet, readFile, signal) {
+  const { name, bytes, sha256 } = fileSet.entrypoint;
+  const stopIfAborted = () => { if (signal?.aborted) throw abortError(); };
+  stopIfAborted();
+  let blob;
+  const reading = readFile ? readFile(fileSet.setId, name, { signal }) : readOpfsFile(fileSet, name);
+  let onAbort;
+  const stopped = signal ? new Promise((_, reject) => { onAbort = () => reject(abortError()); signal.addEventListener("abort", onAbort, { once: true }); }) : null;   // a reader that never answers does not hold a stop
+  try { blob = await (stopped ? Promise.race([reading, stopped]) : reading); }
+  catch (error) { if (error?.name === "AbortError") throw error; throw Object.assign(new Error(`not-installed: the model file ${name} could not be read from its file set (${error?.message || error})`), { name: "ModelCacheError", code: "not-installed", detail: { missing: [name] } }); }
+  finally { if (onAbort) signal.removeEventListener("abort", onAbort); }
+  stopIfAborted();
+  if (!blob) throw Object.assign(new Error(`not-installed: the model file ${name} is not in its file set`), { name: "ModelCacheError", code: "not-installed", detail: { missing: [name] } });
+  if (blob.size !== bytes) throw Object.assign(new Error(`cache-corrupt: ${name} is ${blob.size} bytes, expected ${bytes}`), { name: "ModelCacheError", code: "cache-corrupt", detail: { bad: [{ path: name, got: blob.size, want: bytes }] } });
+  if (fileSet.checkHash !== false) {
+    const got = await sha256OfBlob(blob, { signal });
+    stopIfAborted();
+    if (got !== sha256) throw Object.assign(new Error(`cache-corrupt: checksum mismatch for ${name}: sha256 ${got}, the pin says ${sha256}`), { name: "ModelCacheError", code: "cache-corrupt", detail: { bad: [{ path: name, got, want: sha256, why: "sha256" }] } });
+  }
+  return blob;
+}
+
 export class WllamaAdapter {
-  constructor() { this.w = null; this.info = null; this.cfg = null; }
+  /** options.readFile(setId, name, {signal}) -> Blob | File | null: how a config.fileSet is read (default: OPFS folders named in the config). */
+  constructor({ readFile = null } = {}) { this.w = null; this.info = null; this.cfg = null; this.readFile = readFile; }
 
   async load(config, hooks) {
     return useCacheLock("shared", hooks.signal, () => this.loadFromCache(config, hooks));
   }
 
-  async loadFromCache(config, { onProgress }) {
+  async loadFromCache(config, { onProgress, signal }) {
     const cfg = this.cfg = config;
     const rt = cfg.runtime;
-    if (!Array.isArray(cfg.files) || cfg.files.length === 0) throw Object.assign(new Error("wllama load config needs the catalogue file list (config.files)"), { name: "ConfigError" });
-    // 1) the OPFS cache must hold exactly the catalogue
+    const fileSet = cfg.fileSet === undefined ? null : checkFileSetConfig(cfg.fileSet);   // a verified file set instead of the runtime's own cache
+    if (!fileSet && (!Array.isArray(cfg.files) || cfg.files.length === 0)) throw Object.assign(new Error("wllama load config needs the catalogue file list (config.files)"), { name: "ConfigError" });
+    // 1) the OPFS cache must hold exactly the catalogue (a file set: the entrypoint must be there and match its pin)
     const tr = performance.now();
-    const inv = await inspect({ files: cfg.files, runtimeDir: rt.dir });
+    let gguf = null;
+    if (fileSet) gguf = await verifiedEntrypoint(fileSet, this.readFile, signal);
+    const inv = fileSet ? { ok: true } : await inspect({ files: cfg.files, runtimeDir: rt.dir });
     const cacheCheckMs = Math.round(performance.now() - tr);
     if (!inv.ok) {
       const what = inv.state === "corrupt"
@@ -244,7 +309,7 @@ export class WllamaAdapter {
       useMultiThread: false, parallelDownloads: 1, allowOffline: true, expectedBuildId: rt.buildId, forceCompat: rt.cls === "compat", logger: quiet
     });
     this.w.setCompat({ wasm: base + "compat.wasm", worker: { code: compatCode } }, "firefox_safari");
-    await useStorage(this.w); // the same storage the files were saved to (OPFS, or the Cache API where OPFS cannot be opened)
+    if (!fileSet) await useStorage(this.w); // the same storage the files were saved to (OPFS, or the Cache API where OPFS cannot be opened); a file set is read by its reader
     const res = this.w.getWorkerResources();
     if ((rt.cls === "compat") !== (res.compat === true)) throw new Error(`runtime class mismatch: wanted ${rt.cls}, got compat=${res.compat}`);
     /* DEV_DIAGNOSTICS_START */
@@ -256,37 +321,48 @@ export class WllamaAdapter {
     /* DEV_DIAGNOSTICS_END */
     if (k.initialMemoryMiB) this.w.setFlightKnobs?.({ initialMemoryMiB: k.initialMemoryMiB });
     if (k.offloadTiedEmbedding) this.w.enableTiedEmbeddingOffload?.({ schemaField: true });
-    if (k.progressiveSourceRelease) this.w.enableProgressiveSourceRelease?.({ recycleWindowBytes: k.recycleWindowBytes || 0 });
+    // a file set's blob is a disk-backed File that stays readable, and the runtime can re-open only cache entries: no progressive release for it
+    const releaseSource = k.progressiveSourceRelease && !fileSet;
+    if (releaseSource) this.w.enableProgressiveSourceRelease?.({ recycleWindowBytes: k.recycleWindowBytes || 0 });
 
-    const url = new URL(cfg.modelUrl, self.location.href).href;
     const timings = { cacheCheckMs };
+    let url = null;
+    if (fileSet) { timings.stagedFrom = "file-set"; timings.stagedBytes = gguf.size; }
+    else {
+    url = new URL(cfg.modelUrl, self.location.href).href;
     const models = await this.w.modelManager.getModels();
     const model = models.find((m) => m.url === url);
     if (!model) throw Object.assign(new Error("not-installed: wllama's own model list does not contain the verified files (run Repair)"), { name: "ModelCacheError" });
     timings.stagedFrom = "cache"; timings.stagedBytes = model.size;
+    }
 
     const c = cfg.context || {};
     const tCons0 = performance.now();
     onProgress?.({ phase: "construct-begin" });
-    try { await this.w.loadModelFromUrl(url, {
+    const loadParams = {
       n_ctx: c.n_ctx ?? 4096, n_batch: c.n_batch, n_ubatch: c.n_ubatch, n_threads: 1, n_parallel: 1,
       cache_type_k: c.cache_type_k ?? "f16", cache_type_v: c.cache_type_v ?? "f16",
       flash_attn_policy: c.flash_attn_policy, fused_gdn_auto: c.fused_gdn_auto, fused_gdn_ar: c.fused_gdn_ar, fused_gdn_ch: c.fused_gdn_ch,
       sched_max_splits_hint: c.sched_max_splits_hint, ctx_checkpoints: c.ctx_checkpoints, checkpoint_every_n_tokens: c.checkpoint_every_n_tokens, checkpoint_clear_policy: c.checkpoint_clear_policy, jinja: c.jinja ?? true, reasoning: false, reasoning_budget_tokens: 0, n_gpu_layers: c.n_gpu_layers ?? -1,
       no_kv_offload: false, cache_idle_slots: false, warmup: c.warmup ?? false, useCache: true, parallelDownloads: 1,
       progressCallback: () => {}
-    });
+    };
+    try {
+      if (fileSet && signal?.aborted) throw abortError();
+      if (fileSet) await this.w.loadModel([gguf], loadParams); else await this.w.loadModelFromUrl(url, loadParams);
+      if (fileSet && signal?.aborted) throw abortError();   // stopped while the model was loading: it is not kept
     } catch (error) {
+      if (fileSet && error?.name === "AbortError" && this.w) { try { await shutdownNativeRuntime(this.w); } catch { /* the stop is reported, not the cleanup */ } this.w = null; throw error; }
       error.detail = {...error.detail, nativeLog: this.nativeLines.slice(-30)};
       error.message += ' ' + this.nativeLines.slice(-4).join(' | ');
       throw error;
     }
     onProgress?.({phase:"construct-returned"});
     timings.constructMs = Math.round(performance.now() - tCons0);
-    if (k.progressiveSourceRelease) { try { this.w.releaseModelSource?.(); } catch (e) { this._native([`releaseModelSource failed: ${e?.message || e}`]); } }
+    if (releaseSource) { try { this.w.releaseModelSource?.(); } catch (e) { this._native([`releaseModelSource failed: ${e?.message || e}`]); } }
 
     onProgress?.({phase:"source-released"});
-    this.w.cacheManager.sb.forget?.(); // the Cache API backend keeps the file's Blob while the runtime may re-open it; the model is loaded now
+    if (!fileSet) this.w.cacheManager.sb.forget?.(); // the Cache API backend keeps the file's Blob while the runtime may re-open it; the model is loaded now
     const ctx = this.w.getLoadedContextInfo();
     const meta = ctx.metadata || {};
     this.info = {
