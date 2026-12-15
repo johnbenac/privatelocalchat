@@ -957,6 +957,7 @@
       const assistant = createAssistant({
         el, events, messageDecorators, messageActionHandlers, actionButton, model: () => M.model, prefs, savePrefs, readJson, writeJson, messageInput, systemPromptInput, threadTitleInput, openAppDialog, promptDialog, showToast,
         saveThreads, currentThread, generateThreadId, growComposer, persistDraftNow, renderMessages, renderThreadList, updateComposerHint, moduleBase,
+        reviewRichPackage: (text, listing) => characters.reviewListed(text, listing), // a listed rich package goes to the rich character review (declared later in this script; used only when a person chooses a file)
         enterSends, callSoundsOn: () => callSoundsOn(), loadSpeech: () => loadSpeech(), speechAvailable: () => speechAvailable, voiceButton: () => voiceUi.voiceButton()
       });
       const { addMemory, openPreferences } = assistant;

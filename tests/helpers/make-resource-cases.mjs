@@ -32,6 +32,9 @@ export function cases(){
   const packageAtLimit=w({family:'character-package',bytes:2097152});
   out.push({name:'character package at the byte ceiling',builds:packageAtLimit,fragment:encodeResourceFragment(packageAtLimit),expect:'ok'});
   add('character package above the byte ceiling',frag({...packageAtLimit,bytes:2097153}),'bad-bytes');
+  const richAtLimit=w({family:'interaction-package',bytes:1399128});
+  out.push({name:'rich character package at the byte ceiling (format 5)',builds:richAtLimit,fragment:encodeResourceFragment(richAtLimit),expect:'ok'});
+  add('rich character package above the byte ceiling',frag({...richAtLimit,bytes:1399129}),'bad-bytes');
   add('title blank',frag(w({title:'  '})),'bad-title');add('title with a line break',frag(w({title:'A\nB'})),'bad-title');add('title with a line separator',frag(w({title:'A B'})),'bad-title');
   add('title with a direction override',frag(w({title:'A‮B'})),'bad-title');add('title one unit too long',frag(w({title:'t'.repeat(121)})),'bad-title','120 UTF-16 code units, as PLC counts');
   add('title of 61 emoji (122 units)',frag(w({title:'\u{1F600}'.repeat(61)})),'bad-title');

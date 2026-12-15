@@ -2,17 +2,18 @@
 // the person downloads it from that page and chooses it here; PLC checks that it is exactly the listed file, and only then does the family's own reader run (a preset file goes to PLC's preset review box, where
 // only Add adds anything). Opening the link changes nothing. PLC never fetches the file or the page: the download is the browser's, on the person's click.
 //   createResourceOpen(host) returns { openFromAddress }
-// host: el, openAppDialog, location (window.location, read only), reviewPreset(result, origin, extra) (PLC's preset review), readPreset(text) (parsePresetCandidate), alert(title, message) (defaults to window.plcDialogs.alert)
+// host: el, openAppDialog, reviewRichPackage(text, listing) (the rich character review), location (window.location, read only), reviewPreset(result, origin, extra) (PLC's preset review), readPreset(text) (parsePresetCandidate), alert(title, message) (defaults to window.plcDialogs.alert)
 import { readResourceFragment, checkResourceFile, RESOURCE_FAMILIES } from "./resource-link.mjs";
 
 const KIND = Object.freeze({
   "preset-candidate": "A plain character preset (a name and instructions)",
-  "character-package": "A character presentation package"
+  "character-package": "A character presentation package",
+  "interaction-package": "A rich character package (lore, prepared interaction, media)"
 });
 const short = (hex) => hex;   // the checksum is shown in full (it wraps): an abbreviated hash cannot be compared by eye
 
 export function createResourceOpen(host) {
-  const { el, openAppDialog, reviewPreset, readPreset, previewPackage } = host;
+  const { el, openAppDialog, reviewPreset, readPreset, previewPackage, reviewRichPackage } = host;
   const tell = host.alert || ((title, message) => window.plcDialogs.alert(title, message));
   const win = () => (host.location ? { location: host.location } : window);
   let showing = null; // the open box: a second one is not stacked on it
@@ -51,6 +52,12 @@ export function createResourceOpen(host) {
           if (resource.family === "character-package") {
             handle.close();
             await previewPackage(text);
+            return;
+          }
+          if (resource.family === "interaction-package") {
+            // the exact listed bytes go to the rich character review (the one intake port, source "catalogue"): requirements, omissions, purpose and Save are all there; nothing is kept here
+            handle.close();
+            await reviewRichPackage(text, resource);
             return;
           }
           const result = readPreset(text);

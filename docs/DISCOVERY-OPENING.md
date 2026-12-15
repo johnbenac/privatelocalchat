@@ -37,6 +37,17 @@ Public listing-file preview for character packages requires a deployed PLC recei
 the right file reaches the preset review and only Add adds; six kinds of bad link give one message and change nothing; preset links and ordinary addresses are unchanged). The real preset used is Cosmogenitor's producer output (`tests/fixtures/presets/`).
 No offline test is part of this (John's decision: T726 to T729).
 
+## Rich character packages (T707)
+
+Discovery format 5 (T1826) lists a selected public rich authored bundle as family `interaction-package` (`cosmogenitor/bundle/0`, at most 1,399,128 bytes, `aspects` lore, prepared, media). The same link, the same box and the same exact check
+(size, then SHA-256) apply; the family takes the file to the rich character review (`characters.reviewListed` in `chat/characters/characters-ui.mjs`, the intake port's `catalogue` source) instead of the preset or presentation
+box. That review shows what it comes with, what it omits, the claims it makes about itself (not checked), and an explicit "How to keep it"; only **Save as new character** (or an update of a character the person chooses) writes, through the
+existing store and write scope. The source is provenance only and is not stored. Tests: `tests/discovery-rich-admission.test.mjs` (envelope, exact-file check, catalogue review writes nothing, parallel and abrupt cases, 20 repeats) and, in Chromium,
+`node scripts/e2e.mjs discovery-rich`.
+
+Not published by the discovery side (format 5 `RULES.md`, the catalogue generator): an Open envelope or a PLC `listing-file` claim for `interaction-package` (its rows carry `compatibility: []` and the page generator emits no PLC link for it). PLC accepts the family in
+`#resource=` with the format's published bound; a page may not offer the link until aiofourown releases that envelope and a tested claim with evidence.
+
 ## Not done
 
 - Presentation packages are not a family of the discovery format yet; when T452 releases it, the same route takes it with the 2 MiB bound and the preview first.

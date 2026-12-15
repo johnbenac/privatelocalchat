@@ -69,7 +69,7 @@ distributor; source location does not change admission or create a continuing in
 | kind | the caller supplies | notes |
 | --- | --- | --- |
 | `file` | `{ text }` | a chosen package file (wired: Import character…) |
-| `catalogue` | `{ text }` | a package a chosen catalogue gave (T707 is a future caller; admission does not change) |
+| `catalogue` | `{ text }` | a package a chosen catalogue gave (T707: a discovery listing's rich package, `chat/assistant/resource-open.mjs`, through `characters.reviewListed`; admission does not change) |
 | `peer` | `{ text }` | a package a chosen peer offered (`chat/characters/peer-offers.mjs` is its caller, T1643; admission does not change) |
 | `link` | `{ hash }` | an address fragment (`#character=`): **a link carries no bytes**, so only a package without resources is accepted; one with resources refuses as `fragment-assets` and says to open the file (this is the property of an address, stated, not hidden) |
 | `store` | `{ stored }` | a saved record's own source, reopened through the same validators (Details, Make a copy); the bytes it holds are the only bytes it can use |

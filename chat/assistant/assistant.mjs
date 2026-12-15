@@ -137,7 +137,8 @@ export function createAssistant(host) {
   const resourceOpen = createResourceOpen({
     el, openAppDialog, readPreset: parsePresetCandidate,
     reviewPreset: (...args) => presetImport.reviewResult(...args),
-    previewPackage: presentationPreview.open
+    previewPackage: presentationPreview.open,
+    reviewRichPackage: (text, listing) => host.reviewRichPackage(text, listing)
   });
   document.getElementById('previewCharacterBtn')?.addEventListener('click', () => presentationPreview.chooseFile());
   // another tab changed the saved presets: show them here too (the list is read again; nothing is written)

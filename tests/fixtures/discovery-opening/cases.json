@@ -183,6 +183,26 @@
    "expect": "bad-bytes"
   },
   {
+   "name": "rich character package at the byte ceiling (format 5)",
+   "builds": {
+    "v": 1,
+    "family": "interaction-package",
+    "title": "Lantern Keeper",
+    "version": "1.0.0",
+    "bytes": 1399128,
+    "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "license": "CC0-1.0",
+    "page": "https://cosmogenitor.example/characters/lantern-keeper"
+   },
+   "fragment": "#resource=eyJ2IjoxLCJmYW1pbHkiOiJpbnRlcmFjdGlvbi1wYWNrYWdlIiwidGl0bGUiOiJMYW50ZXJuIEtlZXBlciIsInZlcnNpb24iOiIxLjAuMCIsImJ5dGVzIjoxMzk5MTI4LCJzaGEyNTYiOiIzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwibGljZW5zZSI6IkNDMC0xLjAiLCJwYWdlIjoiaHR0cHM6Ly9jb3Ntb2dlbml0b3IuZXhhbXBsZS9jaGFyYWN0ZXJzL2xhbnRlcm4ta2VlcGVyIn0",
+   "expect": "ok"
+  },
+  {
+   "name": "rich character package above the byte ceiling",
+   "fragment": "#resource=eyJ2IjoxLCJmYW1pbHkiOiJpbnRlcmFjdGlvbi1wYWNrYWdlIiwidGl0bGUiOiJMYW50ZXJuIEtlZXBlciIsInZlcnNpb24iOiIxLjAuMCIsImJ5dGVzIjoxMzk5MTI5LCJzaGEyNTYiOiIzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwibGljZW5zZSI6IkNDMC0xLjAiLCJwYWdlIjoiaHR0cHM6Ly9jb3Ntb2dlbml0b3IuZXhhbXBsZS9jaGFyYWN0ZXJzL2xhbnRlcm4ta2VlcGVyIn0",
+   "expect": "bad-bytes"
+  },
+  {
    "name": "title blank",
    "fragment": "#resource=eyJ2IjoxLCJmYW1pbHkiOiJwcmVzZXQtY2FuZGlkYXRlIiwidGl0bGUiOiIgICIsInZlcnNpb24iOiIxLjAuMCIsImJ5dGVzIjo1ODUsInNoYTI1NiI6IjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJsaWNlbnNlIjoiQ0MwLTEuMCIsInBhZ2UiOiJodHRwczovL2Nvc21vZ2VuaXRvci5leGFtcGxlL2NoYXJhY3RlcnMvbGFudGVybi1rZWVwZXIifQ",
    "expect": "bad-title"

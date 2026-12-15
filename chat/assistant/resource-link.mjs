@@ -11,7 +11,9 @@ export const RESOURCE_LIMITS = Object.freeze({ valueChars: 2048, envelopeChars: 
 /** The families a link may name, with the largest file each may be. A new family needs a new version of the discovery format (T452). */
 export const RESOURCE_FAMILIES = Object.freeze({
   "preset-candidate": Object.freeze({ maxBytes: 32768 }),
-  "character-package": Object.freeze({ maxBytes: 2 * 1024 * 1024 })
+  "character-package": Object.freeze({ maxBytes: 2 * 1024 * 1024 }),
+  // discovery format 5 (T1826): a selected public rich authored bundle (lore, prepared interaction, media); its file bound is the neutral parser's inline limit
+  "interaction-package": Object.freeze({ maxBytes: 1399128 })
 });
 export const RESOURCE_KEYS = Object.freeze(["v", "family", "title", "version", "bytes", "sha256", "license", "page"]);
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$/;

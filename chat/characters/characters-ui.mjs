@@ -167,7 +167,7 @@ export function createCharactersUi(host) {
     if (reviewing && !reviewing.closed) { showToast('Finish or cancel the character you are reviewing first.'); return false; }
     const here = currentStore();
     const options = { crypto, ...(proposal.adapters || {}) };
-    const reviewed = await reviewIntake({ source: proposal.route === 'file' ? { kind: proposal.kind === 'peer' ? 'peer' : 'file', text: proposal.text } : { kind: 'link', hash: proposal.hash }, ...(proposal.subjectId ? { subjectId: proposal.subjectId } : {}), ...options });
+    const reviewed = await reviewIntake({ source: proposal.route === 'file' ? { kind: proposal.kind === 'peer' ? 'peer' : proposal.kind === 'catalogue' ? 'catalogue' : 'file', text: proposal.text } : { kind: 'link', hash: proposal.hash }, ...(proposal.subjectId ? { subjectId: proposal.subjectId } : {}), ...options });
     if (stale(born)) return false; // the vault or the session changed while the package was being validated: nothing is drawn, said or resumed
     if (reviewed === null) return false;
     if (!reviewed.ok && reviewed.code === 'subject' && !proposal.subjectId && (reviewed.errors || []).filter((e) => e.code === 'subject-option').length >= 2) return chooseSubject(proposal, reviewed, { target, after, born });
@@ -260,7 +260,8 @@ export function createCharactersUi(host) {
     const { store, temporary, threadId } = here;
     const root = el('div', 'char-review');
     root.append(note('Nothing has been saved yet. ' + KEEP_PRIVATE + ' ' + where(temporary)));
-    root.append(note('Read from ' + (proposal.route === 'link' ? 'a link' : proposal.kind === 'peer' ? 'a package a peer you chose delivered' : 'a file') + '.'));
+    root.append(note('Read from ' + (proposal.route === 'link' ? 'a link' : proposal.kind === 'peer' ? 'a package a peer you chose delivered' : proposal.kind === 'catalogue' ? 'a file from a discovery listing' : 'a file') + '.'));
+    if (proposal.kind === 'catalogue' && proposal.listing) root.append(note('It is exactly the listed file: version ' + proposal.listing.version + ', ' + proposal.listing.bytes + ' bytes, checksum ' + proposal.listing.sha256 + '. A listing describes a file; it never chooses a character, grants anything or saves it for you.'));
     const nameLabel = el('label', null, 'Name'); nameLabel.htmlFor = 'charReviewName';
     const nameInput = el('input'); nameInput.type = 'text'; nameInput.id = 'charReviewName'; nameInput.readOnly = true; nameInput.value = candidate.preview.name;
     const textLabel = el('label', null, 'Instructions (exactly as they will be saved)'); textLabel.htmlFor = 'charReviewText';
@@ -369,6 +370,11 @@ export function createCharactersUi(host) {
 
   const openPeerOffers = createPeerOffers({ el, openAppDialog, tell,
     review: (text) => startReview({ route: 'file', kind: 'peer', text }, { born: beginScope() }) });
+
+  /** A file a chosen discovery listing described, already checked against that listing by the caller (chat/assistant/resource-open.mjs): the same review as a chosen file, through the intake port's catalogue source. */
+  function reviewListed(text, listing) {
+    return startReview({ route: 'file', kind: 'catalogue', text, listing: { version: String(listing?.version ?? ''), bytes: Number(listing?.bytes) || 0, sha256: String(listing?.sha256 ?? '') } }, { born: beginScope() });
+  }
 
   // ---- entry points ----
   function chooseFile({ target = null, after: afterRaw = null } = {}) {
@@ -547,5 +553,5 @@ export function createCharactersUi(host) {
   const reportCharacters = { list: persistent.list, open: persistent.open };
   /** A package text that arrived by a sealed file or private endpoint opens the ordinary review; nothing is saved until the person presses Save. */
   const reviewText = (text) => startReview({ route: 'file', text }, { born: beginScope() });
-  return { portableStore: persistent, reviewText, chooseFile, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, preparedCharacters, reportCharacters, openCharacterContext, get temporaryStore() { return temp?.store || null; } };
+  return { portableStore: persistent, reviewText, chooseFile, reviewListed, openFromAddress, addressConflict, openLibrary, closePrivateViews, getStoredCharacter, preparedCharacters, reportCharacters, openCharacterContext, get temporaryStore() { return temp?.store || null; } };
 }
