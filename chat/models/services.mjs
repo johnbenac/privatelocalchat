@@ -104,14 +104,24 @@ export function createModelServices({ moduleBase, isGenerating = () => false, te
   })().catch(() => null));
   // The opt-in "More models" list (chat/models/discovery-controller.mjs, docs/MODEL-DISCOVERY.md): read from the catalogue of the configured model source, each model verified by its own
   // manifest. Its files have their own private folder. Nothing is requested until the person opts in (Settings > Models). Models the app already ships are left out of the list.
+  // The chat engine as the discovery list sees it (docs/MODEL-DISCOVERY.md, "Loading"): window.localModels adds the tier to the running host, chooses and loads it under the memory
+  // manager's 'chat-llm' lease (the one resident of the language-model slot, see registerChat above), and frees it. Nothing here names a model.
+  const DISCOVERED_DIR = 'plc-discovered-models';
+  const chat = {
+    add: entry => window.localModels.addDiscoveredTier(entry),
+    use: tier => window.localModels.useDiscoveredTier(tier),
+    unload: tier => window.localModels.unloadDiscoveredTier(tier),
+    state: () => { const s = window.localModels?.state, l = s?.load; return { selected: s?.selection?.tier ?? null, loaded: l?.state === 'ready' ? l.tier : null, loading: l?.state === 'loading' ? l.tier : null, error: l?.lastError ? (l.lastError.message || String(l.lastError)) : null }; },
+    subscribe: fn => { window.addEventListener('local-model-state', fn); return () => window.removeEventListener('local-model-state', fn); },
+  };
   let discoveryPromise = null;
   const loadDiscovery = () => (discoveryPromise ||= (async () => {
     const [mod, store, cfg, vault, data] = await Promise.all([import(moduleBase() + 'chat/models/discovery-controller.mjs'), import(moduleBase() + 'chat/models/image-files.mjs'), import(moduleBase() + 'runtime/providers/app-config.mjs'),
       import(moduleBase() + 'chat/vault/vault-store.mjs'), import(moduleBase() + 'runtime/providers/catalog-data.mjs')]);
     const dirs = new Set(); const walk = o => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (k === 'dir' && typeof v === 'string') dirs.add('models/' + v); else walk(v); } }; walk(data.CATALOG_DATA);
     const env = async () => { let free = null; try { const e = await navigator.storage?.estimate?.(); if (e?.quota) free = e.quota - (e.usage || 0); } catch { /* unknown */ } return { storageFreeBytes: free, deviceMemoryGB: navigator.deviceMemory }; };
-    const ctl = mod.createModelDiscovery({ getRoot: () => cfg.appConfig().modelRoot(), storage: vault.appLocal, files: store.createOpfsFileSetStore({ dirName: 'plc-discovered-models' }), sha256Hex: store.sha256Hex, hasher: store.hasher,
-      createHttpSource: store.createHttpSource, filesAvailable: () => store.storeAvailable(), env, shipped: dir => dirs.has(dir),
+    const ctl = mod.createModelDiscovery({ getRoot: () => cfg.appConfig().modelRoot(), storage: vault.appLocal, files: store.createOpfsFileSetStore({ dirName: DISCOVERED_DIR }), sha256Hex: store.sha256Hex, hasher: store.hasher,
+      createHttpSource: store.createHttpSource, filesAvailable: () => store.storeAvailable(), env, shipped: dir => dirs.has(dir), chat, directoryOf: setId => [DISCOVERED_DIR, store.setFolderOf(setId)],
       ask: (title, message, label) => (window.plcDialogs ? window.plcDialogs.confirm(title, message, label) : Promise.resolve(false)) });
     window.addEventListener('online', () => ctl.wake());
     await ctl.init();

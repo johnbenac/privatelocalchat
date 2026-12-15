@@ -212,6 +212,36 @@ export function installerManifest(row, manifest) {
   return manifestFromDescriptor(descriptor, { engine: d.engine, adapter: d.engine, needs: { webgpu: false, opfs: true, threadsBasis: "not stated" }, io: { inputs: ["text"], outputs: ["text"] } });
 }
 
+// ---------------------------------------------------------------- the chat-engine entry (docs/MODEL-DISCOVERY.md, "Loading")
+/** Every tier this module makes starts with this, so the page can tell a discovered tier from a shipped one without naming a model. */
+export const DISCOVERED_TIER_PREFIX = "more-";
+export const isDiscoveredTier = (tier) => typeof tier === "string" && tier.startsWith(DISCOVERED_TIER_PREFIX);
+/** The tier key of a row: the prefix, the owner, the family and the start of the revision; letters, digits, dots and hyphens only (what the model host accepts). */
+export function tierKeyFor(row) {
+  const rev = String(row.revision).replace(/[^A-Za-z0-9]/g, "").slice(0, 12);
+  return (DISCOVERED_TIER_PREFIX + slug(row.owner + "-" + row.family) + "-" + rev).slice(0, 120);
+}
+/**
+ * The `createCatalog` entry a running model host takes (host.addTier, model-runtime 1.17.0) for an offered language row, made only from the catalogue row and its verified manifest:
+ * nothing here names a model. `directory` is the private-storage folder names the model's file set is kept under (the same ones the installer wrote), so the engine reads the very files that
+ * were checked while downloading. The engine loads the file `entrypoint` and refuses it unless its size and SHA-256 are the manifest's.
+ */
+export function languageEntry(row, manifest, { directory }) {
+  const d = row.discovery;
+  if (!d || d.kind !== "language" || d.engine !== "wllama" || d.format !== "gguf") throw new RangeError("only a language model for the wllama engine can be loaded");
+  const entry = manifest.files.find((f) => f.path === d.entrypoint);
+  if (!entry) throw new RangeError("the entrypoint is not in the file list");
+  const key = tierKeyFor(row);
+  return {
+    key, engine: "wllama", manifest: installerManifest(row, manifest), dir: folderOf(row.manifest), fileSet: { entrypoint: d.entrypoint, directory: [...directory] },
+    info: {
+      label: d.displayName, modelId: row.family, license: row.license, engine: "wllama", adapter: "wllama", quantization: null, discovered: true,
+      contextWindowTokens: d.engineConfig.contextWindowTokens, maxOutputTokens: d.engineConfig.maxOutputTokens, downloadBytes: entry.bytes, memory: { steadyBytes: null, peakBytes: null },
+      strengths: "Listed by the model source; every file is checked against its published list.", provenance: "catalogue-pinned",
+    },
+  };
+}
+
 // ---------------------------------------------------------------- device fit
 const GB = (n) => (n >= 1e8 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB");
 /** The browser features a required-feature name stands for. A name this version cannot test is "not available in this version". */

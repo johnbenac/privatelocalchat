@@ -14,6 +14,8 @@ export const sha256Hex = async (bytes) => hex(sha256(bytes));
 const isMissing = (e) => e?.name === "NotFoundError";
 const sourceError = (message, code, extra = {}) => Object.assign(new Error(message), { name: "SourceError", code, ...extra });
 const folderOf = (setId) => String(setId).replace(/[^A-Za-z0-9._-]/g, "_");
+/** The folder a set is kept in under the store's own folder (what an engine that reads the files itself needs to find them). */
+export const setFolderOf = folderOf;
 
 /** Whether this browser can keep the files: private storage with a writer that publishes on close. */
 export function storeAvailable(env = globalThis) {

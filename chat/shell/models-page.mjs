@@ -210,13 +210,14 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
 
   // ---------------------------------------------------------------- 4b. More models (opt-in, read from the model source's catalogue: chat/models/discovery-controller.mjs, docs/MODEL-DISCOVERY.md)
   // A separate list: these models are not part of the app, never replace a shipped one and are never chosen for you. A model is listed only after the person turns the list on. This version
-  // downloads, checks and removes them; using one in a chat needs a runtime change that has not landed, so there is no Load or Use here.
+  // downloads, checks and removes them, and loads a downloaded language model for the chat (Load, Unload).
   const moreCard = h("div", { class: "set-card", id: "moreModels" });
   const moreSection = h("section", { id: "moreModelsSection", "aria-labelledby": "moreHead" }, h("h3", { class: "set-sub", id: "moreHead", text: "More models" }),
     h("p", { class: "set-desc", text: "Models the model source offers that do not come with this app. The list is read from the source only when you turn it on. Each model is checked file by file against its own published list, and its licence is shown before you download it." }), moreCard);
   let disCtl = null;
   const DATE = (t) => { try { return new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); } catch { return ""; } };
   const disDone = (r) => { if (r?.started === false && r.reason === "no-storage") app.toast?.("This browser cannot save the model files."); else if (r?.started === false && r.reason === "licence") app.toast?.(r.error); else if (r?.started === false && r.reason === "busy") app.toast?.("Another model is downloading. Wait for it or cancel it first."); };
+  const disUsed = (r) => { if (r?.started === false) app.toast?.(r.reason === "failed" ? "The model could not be loaded. " + (r.error || "") : "This model cannot be loaded here."); };
   function paintMore(snap) {
     moreCard.textContent = "";
     if (!snap) { moreSection.hidden = true; return; }
@@ -233,6 +234,8 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
     for (const vm of rows) {
       const controls = [], act = vm.unavailable ? "wait" : toggleAction(vm);
       if (act === "download" || act === "retry") controls.push(btn(ACTION_LABEL[act], () => disCtl.download(vm.id).then(disDone).catch((e) => app.toast?.(e.message)), "primary"));
+      if (act === "load" && vm.canUse) controls.push(btn("Load", () => disCtl.use(vm.id).then(disUsed).catch((e) => app.toast?.(e.message)), "primary"));
+      if (act === "unload") controls.push(btn("Unload", () => disCtl.unload(vm.id).catch((e) => app.toast?.(e.message))));
       if (act === "cancel") controls.push(btn("Cancel", () => disCtl.cancel(vm.id)));
       if (vm.installed && vm.state !== "downloading") {
         controls.push(btn("Check files", async () => { try { await disCtl.check(vm.id); app.toast?.("Files checked."); } catch (e) { app.toast?.(e.message); } }));
@@ -246,7 +249,7 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
       }
       moreCard.append(rowEl(vm, { controls }));
       if (!vm.unavailable) for (const line of vm.fit) moreCard.append(h("div", { class: "set-note", "data-fit": "1", text: line }));
-      if (vm.installed) moreCard.append(h("div", { class: "set-note", "data-more-note": "downloaded", text: "Downloaded and checked. This version cannot yet use it in a chat." }));
+      if (vm.installed) moreCard.append(h("div", { class: "set-note", "data-more-note": "downloaded", text: vm.canUse ? "Downloaded and checked." + (vm.inUse ? " It is the model used for new replies." : " Load it to use it for new replies.") : "Downloaded and checked. This version cannot use it in a chat on this device." }));
     }
     if (snap.removal) moreCard.append(h("div", { class: "set-note", role: "status", id: "moreRemoved", text: "Removed. " + sizeText(snap.removal.freedBytes) + " freed." }));
   }

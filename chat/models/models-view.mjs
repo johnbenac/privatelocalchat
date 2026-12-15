@@ -5,6 +5,8 @@
 //   none (not downloaded) · downloading · testing · downloaded (on the device, not in memory) · loading · loaded (in memory, ready) · busy (loaded and working) · failed
 // "In use" (the chosen model) is separate from "loaded". The system voice and connected providers are not models on this device: they have no download or memory state.
 
+import { isDiscoveredTier } from "./discovery.mjs";
+
 export const sizeText = (n) => (n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : n >= 1e6 ? (n / 1e6 < 10 ? (n / 1e6).toFixed(1) : Math.round(n / 1e6)) + " MB" : Math.max(1, Math.round((n || 0) / 1e3)) + " KB");
 
 /** The one-line description of a model's state (no cost words: nothing is "free", "light" or "instant"). */
@@ -45,7 +47,7 @@ export const TIER_NOTES = Object.freeze({ default: "", light: "smaller download"
 export function languageRows(lmState, { mode = "local", notes = TIER_NOTES, hide = [] } = {}) {
   if (!lmState) return [];
   const sel = lmState.selection?.tier;
-  return Object.entries(lmState.tiers || {}).filter(([tier]) => !hide.includes(tier) || tier === sel).map(([tier, item]) => {
+  return Object.entries(lmState.tiers || {}).filter(([tier]) => !isDiscoveredTier(tier)).filter(([tier]) => !hide.includes(tier) || tier === sel).map(([tier, item]) => {
     const isSel = tier === sel, installed = item.install?.ok === true, present = item.install?.bytesPresent || 0;
     const loadedHere = lmState.load?.state === "ready" && lmState.load?.tier === tier;
     let state = installed ? "downloaded" : "none", progress = null;
@@ -155,7 +157,7 @@ export function imageRows(snap) {
 
 // ---------------------------------------------------------------- discovered models (the opt-in "More models" list, chat/models/discovery-controller.mjs, docs/MODEL-DISCOVERY.md)
 // The same states and words as every model, plus "Not available in this version" for a record this version cannot offer (an engine, format, kind or setting it does not know, a newer
-// engine version, a manifest that does not match its pin). They are never mixed into the shipped tiers, never chosen, never the default. Nothing here loads a model (see the doc).
+// engine version, a manifest that does not match its pin). They are never mixed into the shipped tiers, never chosen for you, never the default. A downloaded language model with `canUse` can be loaded from its row (the chat engine does it; see the doc).
 const UNAVAILABLE_WORDS = Object.freeze({ "manifest-sha256": "its file list does not match the catalogue", "manifest-missing": "its file list could not be read", "capability-newer": "it needs a newer version of its engine" });
 export function discoveredRows(snap) {
   if (!snap?.optIn) return [];
@@ -164,7 +166,7 @@ export function discoveredRows(snap) {
     const unavailable = r.state === "unavailable" || r.status === "unavailable";
     const state = unavailable ? "none" : r.state;
     const note = [r.engine ? r.engine + " · " + r.format : "", unavailable && UNAVAILABLE_WORDS[r.code] ? UNAVAILABLE_WORDS[r.code] : "", r.partial && !downloading ? sizeText(r.bytesOnDevice) + " of the files are kept" : ""].filter(Boolean).join(" · ");
-    return { id: r.key, kind: "discovered", label: r.label, note, license: r.licence, sizeBytes: r.sizeBytes, bytesOnDevice: r.bytesOnDevice, installed: r.installed, partial: Boolean(r.partial), inUse: false, state,
+    return { id: r.key, kind: "discovered", label: r.label, note, license: r.licence, sizeBytes: r.sizeBytes, bytesOnDevice: r.bytesOnDevice, installed: r.installed, partial: Boolean(r.partial), inUse: Boolean(r.inUse), canUse: Boolean(r.canUse), state,
       progress: downloading && t ? (t.bytesDone || 0) / Math.max(1, t.bytesTotal || 1) : null, progressNote: r.busy === "verify" ? "Checking the saved files…" : null, error: r.error, unavailable,
       unavailableReason: unavailable ? "not-in-this-version" : null, fit: r.fit?.lines || [] };
   });

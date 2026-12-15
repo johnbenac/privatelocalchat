@@ -2,7 +2,10 @@
 // (https://fake-cdn.test/models/, answered through the browser's request interception from tests/helpers/fake-cdn.mjs: a catalogue, manifests and a shrunk file set with real SHA-256).
 // The point: a model the app has NO pin for appears, asks, downloads, is verified byte for byte and shows downloaded WITHOUT any change to the app's code (the test adds nothing to
 // runtime/providers/catalog-data.mjs and checks that the model is not named there). Driven with visible controls only, in a real browser and its real private file system (OPFS).
-// Not shown: a real model from the live CDN, Safari, a phone, or running a discovered model (docs/MODEL-DISCOVERY.md, "Loading").
+// A downloaded language model is then LOADED from its row (Load / Unload): its tier is added to the running model host (model-runtime 1.17.0 addTier), the engine reads the verified files
+// from private storage, and the memory manager's chat-model resident goes to "loaded". The engine itself is a STUB here: the page's wllama.js is answered with a fake class that only records
+// the size of the file it was handed (reported to the fake CDN as /__stub/loadModel). A second model added to the fake CDN afterwards needs no code change either.
+// Not shown: a real model from the live CDN, real generation on a real GGUF, Safari, a phone (docs/MODEL-DISCOVERY.md, "Loading").
 import {writeFileSync,mkdtempSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -25,9 +28,17 @@ const h=await launch({port:19461});const {page}=h;
 page.on('dialog',d=>{console.error('NATIVE DIALOG (not allowed):',d.message());d.dismiss();process.exitCode=1;});
 const ok=n=>console.log('PASS',n);
 let offline=false;
-const hits=[];
+const hits=[],loads=[];
+const STUB_WLLAMA=`export class Wllama{
+ constructor(p,c){this.cacheManager={};}
+ setCompat(){} getWorkerResources(){return {compat:true};} setFlightKnobs(){} enableTiedEmbeddingOffload(){}
+ async loadModel(blobs,params){await fetch('https://fake-cdn.test/__stub/loadModel?size='+blobs[0].size+'&n_ctx='+params.n_ctx+'&jinja='+params.jinja);}
+ getLoadedContextInfo(){return {n_ctx:2048,n_batch:128,n_ubatch:32,n_vocab:10,n_ctx_train:8192,metadata:{'general.architecture':'llama','general.name':'stub','general.file_type':2}};}
+ async getRuntimeMemory(){return {};} async exit(){}
+}`;
+await page.route('**/runtime/providers/vendor/wllama/v1q/wllama.js',route=>route.fulfill({status:200,contentType:'text/javascript',body:STUB_WLLAMA,headers:{'cross-origin-resource-policy':'same-origin'}}));
 await page.route('https://fake-cdn.test/**',async route=>{
- const url=route.request().url();hits.push(url);
+ const url=route.request().url();if(url.includes('/__stub/')){loads.push(url);await route.fulfill({status:200,body:'ok',headers:{'access-control-allow-origin':'*','cross-origin-resource-policy':'cross-origin'}});return;}hits.push(url);
  if(offline){await route.abort('internetdisconnected');return;}
  const res=cdn.respond(url,{headers:await route.request().allHeaders()});
  const body=Buffer.from(await res.arrayBuffer());
@@ -60,7 +71,7 @@ try{
  assert(/Not available in this version/.test(await text('Tampered Model'))&&/does not match/.test(await text('Tampered Model')),'a manifest that does not match its pin is not offered');
  assert(await rowOf('Fresh Test Model').getAttribute('data-state')==='none','the row is in the shared vocabulary');
  assert(await page.locator('#installedModels').innerText().then(x=>!/Fresh Test Model/.test(x)),'it is not mixed into the shipped models');
- assert(await card().getByRole('button',{name:/Load|Use/}).count()===0,'no Load or Use: this version cannot run it yet');
+ assert(await card().getByRole('button',{name:/^(Load|Use)$/}).count()===0,'nothing to load before it is downloaded');
  assert(await card().locator('[data-fit]').first().textContent().then(x=>/Tried on A test device/.test(x)),'device fit is shown in plain words');
  ok('the model appears from the catalogue with no code change; unavailable ones are said so');
 
@@ -77,7 +88,7 @@ try{
  const files=await opfs(),want=[...cdn.urls.entries()].filter(([u])=>u.includes('/'+FAMILY+'/rev1/')&&!u.endsWith('MANIFEST.json')).map(([u,b])=>[u.split('/rev1/')[1],b.length]).sort();
  assert(JSON.stringify(files.map(f=>[f.name.split('/').slice(1).join('/'),f.size]).sort())===JSON.stringify(want),'every file is in private storage with its exact size: '+JSON.stringify(files));
  assert(/Downloaded \(/.test(await text('Fresh Test Model'))&&/not in memory/.test(await text('Fresh Test Model')),'downloaded: '+await text('Fresh Test Model'));
- assert(/cannot yet use it in a chat/.test(await card().innerText()),'it says plainly that this version cannot use it yet');
+ assert(/Load it to use it for new replies/.test(await card().innerText()),'it says plainly how to use it');
  ok('downloaded and verified: every file is in OPFS with its pinned size');
 
  // Check files re-reads every byte against the pin; Read licence shows the text
@@ -85,6 +96,40 @@ try{
  await rowOf('Fresh Test Model').getByRole('button',{name:'Read licence'}).click();
  assert(/FRESH LICENCE TEXT/.test(await dialog('OK')),'the licence text is readable');
  ok('check and read licence');
+
+ // Load: the tier is added to the running host and the engine is handed the verified GGUF
+ const tierOf=()=>page.evaluate(()=>({sel:window.localModels.state.selection.tier,load:window.localModels.state.load.state,loadTier:window.localModels.state.load.tier,tiers:Object.keys(window.localModels.state.tiers)}));
+ const shippedTiers=(await tierOf()).tiers;
+ await rowOf('Fresh Test Model').getByRole('button',{name:'Load',exact:true}).click();
+ await page.waitForFunction(()=>[...document.querySelectorAll('#moreModels .model-row')].find(r=>/Fresh Test Model/.test(r.textContent))?.dataset.state==='loaded',null,{timeout:30000});
+ let t1=await tierOf();
+ assert(t1.load==='ready'&&t1.sel===t1.loadTier&&t1.sel.startsWith('more-')&&t1.tiers.length===shippedTiers.length+1,'the host has the added tier chosen and loaded: '+JSON.stringify(t1));
+ assert(loads.length===1&&/size=6000&/.test(loads[0])&&/jinja=true/.test(loads[0])&&/n_ctx=2048/.test(loads[0]),'the engine was handed the 6000-byte verified file: '+loads);
+ assert(await rowOf('Fresh Test Model').getByRole('button',{name:'Unload',exact:true}).count()===1,'the row now offers Unload');
+ const resident=await page.evaluate(async()=>{const m=await window.plcMemoryReady();return JSON.stringify(m.snapshot());});
+ assert(/chat-llm/.test(resident)&&/loaded/.test(resident),'the memory manager knows the chat model is loaded: '+resident.slice(0,300));
+ assert(await page.locator('#installedModels').innerText().then(x=>!/Fresh Test Model/.test(x)),'the shipped list still does not show it');
+ ok('Load: added to the host, the engine got the verified file, the memory manager has it loaded');
+
+ // a second model published after the first needs no change: the list is refreshed and it is downloaded and loaded the same way
+ {const two=buildFakeCdn({root:'https://fake-cdn.test/',models:[{family:FAMILY,revision:'rev1',discovery:{order:10,displayName:'Fresh Test Model'},ggufBytes:6000,licenseText:'FRESH LICENCE TEXT: use it for tests only.\n'},{family:'Second-Model-Added-Later',revision:'rev7',discovery:{order:15,displayName:'Second Added Model',entrypoint:'second.gguf'},ggufBytes:7000}]});
+  for(const [u,b] of two.urls)if(!cdn.urls.has(u)||u.endsWith('catalog.json'))cdn.urls.set(u,b);}
+ await card().getByRole('button',{name:'Refresh'}).click();
+ await rowOf('Second Added Model').waitFor({timeout:15000});
+ await rowOf('Second Added Model').getByRole('button',{name:'Download',exact:true}).click();await dialog('Download');
+ await page.waitForFunction(()=>[...document.querySelectorAll('#moreModels .model-row')].find(r=>/Second Added Model/.test(r.textContent))?.dataset.state==='downloaded',null,{timeout:30000});
+ await rowOf('Second Added Model').getByRole('button',{name:'Load',exact:true}).click();
+ await page.waitForFunction(()=>[...document.querySelectorAll('#moreModels .model-row')].find(r=>/Second Added Model/.test(r.textContent))?.dataset.state==='loaded',null,{timeout:30000});
+ const t2=await tierOf();
+ assert(t2.sel!==t1.sel&&t2.sel.startsWith('more-')&&t2.tiers.length===shippedTiers.length+2&&t2.load==='ready','the second model is its own tier, loaded: '+JSON.stringify(t2));
+ assert(loads.length===2&&/size=7000&/.test(loads[1]),'the engine was handed the second file: '+loads);
+ assert(!readFileSync('runtime/providers/catalog-data.mjs','utf8').includes('Second-Model-Added-Later'),'still no code names it');
+ ok('a second published model is listed, downloaded and loaded with no code change');
+ await rowOf('Second Added Model').getByRole('button',{name:'Unload',exact:true}).click();
+ await page.waitForFunction(()=>[...document.querySelectorAll('#moreModels .model-row')].find(r=>/Second Added Model/.test(r.textContent))?.dataset.state==='downloaded',null,{timeout:15000});
+ ok('Unload frees the model from memory; its files stay');
+ await rowOf('Second Added Model').getByRole('button',{name:'Remove',exact:true}).click();await dialog('Remove');
+ await page.waitForFunction(()=>[...document.querySelectorAll('#moreModels .model-row')].find(r=>/Second Added Model/.test(r.textContent))?.dataset.state==='none',null,{timeout:15000});
 
  // offline reopen: the saved list is shown, the files are found, nothing needs the network
  offline=true;hits.length=0;await reload();await openModels();

@@ -6,6 +6,7 @@ import {legacyCatalog} from './runtime/providers/catalog.mjs';
 import {createCatalog} from './runtime/providers/catalog-core.mjs';
 import {catalogWithPrivateGguf,preparePrivateGguf,privateGgufCatalogOptions,readPrivateGguf,exportPrivateGgufProfile,importPrivateGgufProfile} from './chat/models/private-model-profile.mjs';
 import {createModelHost} from './runtime/providers/model-host.mjs';
+import {withDeriveEntry} from './chat/models/discovered-catalog.mjs';
 import {gatherEnv} from './runtime/providers/capability-probe.mjs';
 import {bootVault,app,appLocal,appSession,createWriteMode} from './chat/vault/vault-store.mjs';
 import {PERSONAL_SOURCE_KEY,localModelSource,readPersonalSources,runtimeSources,savePersonalSourceEdit} from './chat/models/personal-sources.mjs';
@@ -58,7 +59,7 @@ async function readRegisteredModel(raw) {
   return readPrivateGguf(raw);
 }
 let privateManifest = null, privateModelIssue = null;
-let modelCatalog = legacyCatalog();
+let modelCatalog = withDeriveEntry(legacyCatalog());
 try {
   const saved = await readRegisteredModel(readOwnerRegistration(appLocal) ?? appLocal.getItem(privateKey));
   if (saved) {
@@ -509,6 +510,10 @@ window.localModels={
   persist(){return action(()=>host.requestPersist());},
   async copyDetails(){const text=V.diagnostics;try{await navigator.clipboard.writeText(text);return true;}catch{window.plcDialogs?.copyText('Copy your device details',text);return false;}},
   reloadApp(){$('reloadApp').click();},
+  // ---- a language model from the model source's list (chat/models/discovery-controller.mjs): its tier is added to the running host and loaded from the verified file set the page keeps ----
+  async addDiscoveredTier(entry){await initFinished;if(host.getState().tiers[entry.key])return {tier:entry.key,existing:true};return host.addTier(entry);},
+  async useDiscoveredTier(tier){await initFinished;if(activeGeneration)throw new Error('The chat model is writing a reply.');const lease=await memoryLease();try{computedStart=null;await host.selectTier(tier,{confirmed:true});return await host.load();}finally{lease.release();}},
+  async unloadDiscoveredTier(tier){const s=host.getState();if(s.load.tier===tier&&s.load.state!=='unloaded'){if(activeGeneration)throw new Error('The chat model is writing a reply.');await host.unload();await host.inspect();}},
   async freeMemory(){if(activeGeneration)throw new Error('Wait for the reply to finish, or press Stop.');userFreed=true;await host.unload();await host.inspect();},
   /** Check the downloaded files of every model (storage screen, so each can be removed). Tiers are checked one after another. */
   async inspectAll(){await initFinished;for(const tier of [...Object.keys(host.getState().tiers),...Object.keys(host.getState().withheld||{})]){try{await host.inspect(tier);}catch{/* recorded in the state */}}return host.getState();},
