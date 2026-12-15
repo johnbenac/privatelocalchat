@@ -482,22 +482,28 @@
         "LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
         "THIRD-PARTY-NOTICES.md": "5f9948c5a9f560206279a03ba61f14b66381cb5138105815d93a530bae75c891",
         "browser-voice.mjs": "ecc6bb1d8086e769fe2d2012c7c7f7e2c48819ebff3a31c13416e3a3ec2b9c9e",
-        "index.mjs": "de1d02cf1e80c5634f81d2e24a33ff57e1d9e194cdd085e292f888e8a0e663e8",
-        "kokoro-speaker.mjs": "f7f70a5205c8bff2097fe8db7f24a56638261fa03415a010b0414b38f760bda1",
+        "cpu-recognition.mjs": "1c9a10188edd45ca77bcbea57fefe2e4bf02a21266f86f4f25a4b1a7ff72d0ac",
+        "index.mjs": "bb8ec1db11d8aafd0b4adb5bf02248eea497e852eb1c8d09653f850dcd020ac6",
+        "kokoro-speaker.mjs": "bd8009dd39b01b6986df471390ffd63d87744b3411e77e55a23ccdf1979bdb06",
+        "load-status.mjs": "eed0a638d71d5eec5bcda793fd3698b180aa3de42738f3417ec0dde753c685b0",
+        "player.mjs": "a8818071bffb29ea16537f17f174948c5bddb7b5cd9d1f38a06f40cddb97e170",
         "recognition.mjs": "7a46531cdf5346d61ed28b353ac3d73c0c3126534cae815fe95ab6d918968e5d",
-        "session.mjs": "41b627cbdffe3bd310cc42c1409e1359a03190c3bac87fb219668e1c0d79190c"
+        "server-speaker.mjs": "cf23702dd7e61ca0fcc642a01f02c47950c3b1b000480a61d86f35f896553512",
+        "session.mjs": "41b627cbdffe3bd310cc42c1409e1359a03190c3bac87fb219668e1c0d79190c",
+        "sound-check.mjs": "19824493a5da860f09f004a5f83fce49a71fb7e0cc7b0b2301e6c69672cc0f76",
+        "vad-worklet.js": "fb146e495d282deafd6c59bc25d504413cc1e0726521e76528d625ef660e028e"
       },
       "license": "AGPL-3.0",
       "name": "voice-loop",
       "owner": "plc",
       "package": {
-        "file": "voice-loop-1.0.0.tar.gz",
-        "sha256": "06a16ad17612a30d0649d649ea1b5e0ca94ac7b0947d833c051aaaae836f2754",
+        "file": "voice-loop-1.3.1.tar.gz",
+        "sha256": "ce2287f2b59161c6de6460a5dfd2eb1c94721c7a5ec7a5d23e417276ff22bc27",
         "type": "generic"
       },
       "path": "runtime/voice-loop",
-      "tree_sha256": "5f1553f9f580cdd0a34dd5a58c586b9ec897569a4765467ef83c3f7e8deed90a",
-      "version": "1.0.0"
+      "tree_sha256": "91c28abb80f2b7d332f9ecbd8b2ad5ac7f74a16a662413939191b29d02ea38d6",
+      "version": "1.3.1"
     }
   ],
   "schema": "aiofourown-vendor-lock/1"
