@@ -8,7 +8,7 @@
   "SOURCE_DATE_EPOCH": "0",
   "SITE_DIR": ""
  },
- "fileCount": 400,
+ "fileCount": 402,
  "files": {
   "404.html": {
    "bytes": 101,
@@ -107,8 +107,8 @@
    "sha256": "d833557b2369eade9a0bba9a42a81e2fa27889815584e0e65c85c51797dacb73"
   },
   "index.html": {
-   "bytes": 109007,
-   "sha256": "7e0dea6569c8a4964a84c16fc5d24fbe29e578ebbf65bad720d928b36490a5df"
+   "bytes": 109075,
+   "sha256": "b4203e004af177992aa72dc678bf19603a42c6ca1e767fbb327b69e3aad0de5a"
   },
   "manifest.webmanifest": {
    "bytes": 635,
@@ -554,6 +554,14 @@
    "bytes": 3027,
    "sha256": "4ac826f987f138395dc8e928e8920cff20cd4bfc38e0c8752b9a0ec5b36bba24"
   },
+  "releases/0000000000000000000000000000000000000000/chat/models/discovery-controller.mjs": {
+   "bytes": 17486,
+   "sha256": "744aecd661fdd15d9171e21c5efa21ebbd7ee2370df39dd415148a9dabd51f76"
+  },
+  "releases/0000000000000000000000000000000000000000/chat/models/discovery.mjs": {
+   "bytes": 21255,
+   "sha256": "b88425da3c21451cf897cdbee3c96669424a636e0ecb6f9ea7e1adb5d03068f6"
+  },
   "releases/0000000000000000000000000000000000000000/chat/models/image-files.mjs": {
    "bytes": 7822,
    "sha256": "47faf7a14ccd5e2ed69c13b3a2f7dc311ee5b4ac0db3d51b9d12ec90b3a278fe"
@@ -571,8 +579,8 @@
    "sha256": "dd71fdbd1825c3965a1b3249f516e3d16e8af6dfcfed7ea54a307585a81f0a0e"
   },
   "releases/0000000000000000000000000000000000000000/chat/models/models-view.mjs": {
-   "bytes": 12915,
-   "sha256": "3d564f1e9b2cff2144bc48c9d95a5099d4afd519df12ec6e10bc4a9ef03f001d"
+   "bytes": 14846,
+   "sha256": "51a19047e286da475e4c4e6ad23aa15369a5d1ecbbf20c43c88273adbd1149cb"
   },
   "releases/0000000000000000000000000000000000000000/chat/models/owner-model-install.mjs": {
    "bytes": 1689,
@@ -595,8 +603,8 @@
    "sha256": "8eff0a12ca4eacab3ea6fa861e44c44e516b288efce71d434a7c975b8dbfc86f"
   },
   "releases/0000000000000000000000000000000000000000/chat/models/services.mjs": {
-   "bytes": 9916,
-   "sha256": "f36dd5b0a6da3c5e43fb21233980b7b212e8b995e0e6c92e47b6e7f122f6b3d9"
+   "bytes": 12008,
+   "sha256": "6985facc8026146966e324b568b3f9a239d171a157b9b6b4ccf64d025a1a632e"
   },
   "releases/0000000000000000000000000000000000000000/chat/models/source-notice.mjs": {
    "bytes": 2863,
@@ -731,8 +739,8 @@
    "sha256": "ca8258242833124474ba87e2257bf6cd006497bee656f110d76d5776abed6a93"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell/models-page.mjs": {
-   "bytes": 35957,
-   "sha256": "ca6de513ecc3545a5032022663c6073da927c6f580c08f0eb12a8f6c62d2c8c5"
+   "bytes": 40889,
+   "sha256": "43ae79e4d926996cf53eaa28a1d3674d8a99d4db0d582c9ec08e9b78bff870e2"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell/offline-checklist.mjs": {
    "bytes": 2240,
@@ -847,8 +855,8 @@
    "sha256": "4ba0559cc4984a22f81bb7b0f1195c6082ce7b6862fbda47146785c699c6b276"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/key-classes.mjs": {
-   "bytes": 4600,
-   "sha256": "6c09976485b91b99b8294efe4e3731d7ed56e487eb18b2fd1e223db6180febbc"
+   "bytes": 4670,
+   "sha256": "257afff229571990eb49331ca54159a6dea0b1cd9161c8c58f10a701ab424814"
   },
   "releases/0000000000000000000000000000000000000000/chat/vault/passkey.mjs": {
    "bytes": 6759,
@@ -1063,8 +1071,8 @@
    "sha256": "42dd60b75948c7e119a3a18b973e9bcee7e3f4a558692d1c9e5893654ee9c491"
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
-   "bytes": 57910,
-   "sha256": "e11485f8036f3b237913de05e4f14aae49403967d485f24b4ab484733d352b8c"
+   "bytes": 58218,
+   "sha256": "742ecd0bf31178120e9b991100228e2614d4f79d1a94ee6d1b2b56d1bcb86001"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4920,
@@ -1603,8 +1611,8 @@
    "sha256": "802e46c9e6bf5a295ed08ff9debdd12d3d5c3b6f16d898ffac0ed6a7b40b06f4"
   },
   "sw.js": {
-   "bytes": 37941,
-   "sha256": "afec12d64429b9c0ce1d9aa01a4c196c8ea9d078e3949b57977cbe70f507abf6"
+   "bytes": 38110,
+   "sha256": "c3fcd064464325f4b49e8887a8808e611e2ee5375ae2e7ece7233fc73aa1ef0d"
   },
   "version.json": {
    "bytes": 170,
