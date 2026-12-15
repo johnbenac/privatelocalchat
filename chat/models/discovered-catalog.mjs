@@ -9,8 +9,19 @@ import { appConfig } from "../../runtime/providers/app-config.mjs";
 export function withDeriveEntry(catalog, { root = appConfig().modelRoot(), buildId = LEGACY_WLLAMA_BUILD_ID } = {}) {
   if (typeof catalog.deriveEntry === "function") return catalog;
   const sources = { root, libBase: root, label: "Listed by the model source" };
+  // The one-entry catalogues made for added tiers. The host keeps its own copy of each; this one lets the page ask the SAME catalogue for the files of any tier it was
+  // given (tierFiles below), so a discovered tier needs no code of its own anywhere (the sender asks tierFiles for the selected tier: local-models.js modelArtifact).
+  const derived = new Map();
   return Object.freeze({
     ...catalog,
-    deriveEntry: (key, entry) => createCatalog({ id: key, entries: { [key]: { ...entry, base: entry.base ?? root } }, order: [key], defaultTier: key, sources, loadOptions: { buildId } }),
+    deriveEntry: (key, entry) => {
+      const sub = createCatalog({ id: key, entries: { [key]: { ...entry, base: entry.base ?? root } }, order: [key], defaultTier: key, sources, loadOptions: { buildId } });
+      derived.set(key, sub);
+      return sub;
+    },
+    tierFiles(key, preferred, variant) {
+      const sub = derived.get(key);
+      return sub ? sub.tierFiles(key, preferred ?? sub.resolveSources().sources, variant) : catalog.tierFiles(key, preferred, variant);
+    },
   });
 }

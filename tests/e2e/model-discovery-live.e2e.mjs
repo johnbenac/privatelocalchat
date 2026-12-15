@@ -102,10 +102,9 @@ try {
   ev.steps.engine = await page.evaluate(() => { try { return JSON.stringify(window.localModels.state.load).slice(0, 400); } catch { return null; } });
   ok('loaded into the real wllama engine in ' + ev.steps.loadSeconds + ' s');
 
-  await page.evaluate(() => window.localModels.setMode('local'));
+  assert(ev.steps.hostState.mode === 'local', 'loading a discovered model leaves the app in local mode (no setMode call here): ' + ev.steps.hostState.mode);
   await page.keyboard.press('Escape').catch(() => {});
   await page.evaluate(() => window.plcShell.openChat?.());
-  if (!await page.locator('#messageInput').isVisible()) await page.evaluate(() => window.plcShell.closeSettings?.());
   const before = await page.locator('.message.assistant').count();
   const g0 = Date.now(), refusedBefore = refused.length;
   await page.fill('#messageInput', 'Say hello in one sentence.');

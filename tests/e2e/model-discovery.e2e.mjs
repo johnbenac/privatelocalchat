@@ -5,6 +5,7 @@
 // A downloaded language model is then LOADED from its row (Load / Unload): its tier is added to the running model host (model-runtime 1.17.0 addTier), the engine reads the verified files
 // from private storage, and the memory manager's chat-model resident goes to "loaded". The engine itself is a STUB here: the page's wllama.js is answered with a fake class that only records
 // the size of the file it was handed (reported to the fake CDN as /__stub/loadModel). A second model added to the fake CDN afterwards needs no code change either.
+// After each Load a message is sent through the chat UI and the reply bubble must carry the stub engine's text (witness T2898: the sender threw "unknown tier" for a discovered tier).
 // Not shown: a real model from the live CDN, real generation on a real GGUF, Safari, a phone (docs/MODEL-DISCOVERY.md, "Loading").
 import {writeFileSync,mkdtempSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -32,7 +33,8 @@ const hits=[],loads=[];
 const STUB_WLLAMA=`export class Wllama{
  constructor(p,c){this.cacheManager={};}
  setCompat(){} getWorkerResources(){return {compat:true};} setFlightKnobs(){} enableTiedEmbeddingOffload(){}
- async loadModel(blobs,params){await fetch('https://fake-cdn.test/__stub/loadModel?size='+blobs[0].size+'&n_ctx='+params.n_ctx+'&jinja='+params.jinja);}
+ async loadModel(blobs,params){this.size=blobs[0].size;await fetch('https://fake-cdn.test/__stub/loadModel?size='+blobs[0].size+'&n_ctx='+params.n_ctx+'&jinja='+params.jinja);}
+ async createChatCompletion(p){const text='STUB-REPLY size='+this.size+' for '+(p.messages.at(-1)?.content||'');return {[Symbol.asyncIterator](){let n=0;return {async next(){n++;if(n===1)return {done:false,value:{choices:[{delta:{content:text}}]}};if(n===2)return {done:false,value:{choices:[{delta:{},finish_reason:'stop'}],usage:{prompt_tokens:1,completion_tokens:1}}};return {done:true,value:undefined};}};}};}
  getLoadedContextInfo(){return {n_ctx:2048,n_batch:128,n_ubatch:32,n_vocab:10,n_ctx_train:8192,metadata:{'general.architecture':'llama','general.name':'stub','general.file_type':2}};}
  async getRuntimeMemory(){return {};} async exit(){}
 }`;
@@ -51,6 +53,14 @@ const dialog=async label=>{await page.waitForSelector('.app-dialog');const t=awa
 const openModels=async()=>{await page.evaluate(()=>window.plcShell.openSettings('models'));await page.waitForSelector('#moreModels',{timeout:15000});};
 const reload=async()=>{await page.reload();await page.waitForFunction(()=>window.__plcBooted===true&&Boolean(window.plcShell),null,{timeout:20000});};
 const opfs=()=>page.evaluate(async()=>{const out=[];const walk=async(d,p)=>{for await(const [n,hd] of d.entries()){if(hd.kind==='directory')await walk(hd,p+n+'/');else out.push({name:p+n,size:(await hd.getFile()).size});}};try{await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle('plc-discovered-models'),'');}catch{}return out;});
+const sendInChat=async msg=>{
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('#settingsPage',{state:'hidden',timeout:5000});
+ const before=await page.locator('.message.assistant').count();
+ await page.fill('#messageInput',msg);await page.click('#sendBtn');
+ await page.waitForFunction(n=>{const a=[...document.querySelectorAll('.message.assistant')];return a.length>n&&!a[a.length-1].classList.contains('streaming')&&a[a.length-1].innerText.trim().length>0;},before,{timeout:20000});
+ return (await page.locator('.message.assistant').last().innerText()).trim();
+};
 try{
  await page.waitForFunction(()=>window.__plcBooted===true&&Boolean(window.plcShell),null,{timeout:20000});
  await openModels();
@@ -100,6 +110,7 @@ try{
  // Load: the tier is added to the running host and the engine is handed the verified GGUF
  const tierOf=()=>page.evaluate(()=>({sel:window.localModels.state.selection.tier,load:window.localModels.state.load.state,loadTier:window.localModels.state.load.tier,tiers:Object.keys(window.localModels.state.tiers)}));
  const shippedTiers=(await tierOf()).tiers;
+ await page.evaluate(()=>window.localModels.setMode('api'));
  await rowOf('Fresh Test Model').getByRole('button',{name:'Load',exact:true}).click();
  await page.waitForFunction(()=>[...document.querySelectorAll('#moreModels .model-row')].find(r=>/Fresh Test Model/.test(r.textContent))?.dataset.state==='loaded',null,{timeout:30000});
  let t1=await tierOf();
@@ -109,6 +120,9 @@ try{
  const resident=await page.evaluate(async()=>{const m=await window.plcMemoryReady();return JSON.stringify(m.snapshot());});
  assert(/chat-llm/.test(resident)&&/loaded/.test(resident),'the memory manager knows the chat model is loaded: '+resident.slice(0,300));
  assert(await page.locator('#installedModels').innerText().then(x=>!/Fresh Test Model/.test(x)),'the shipped list still does not show it');
+ assert(await page.evaluate(()=>window.localModels.mode)==='local','loading a discovered model leaves the app in local mode');
+ {const reply=await sendInChat('hello one');assert(/STUB-REPLY size=6000 for hello one/.test(reply),'the chat UI shows the reply the stub engine made for the first model: '+reply);}
+ await openModels();
  ok('Load: added to the host, the engine got the verified file, the memory manager has it loaded');
 
  // a second model published after the first needs no change: the list is refreshed and it is downloaded and loaded the same way
@@ -123,6 +137,8 @@ try{
  const t2=await tierOf();
  assert(t2.sel!==t1.sel&&t2.sel.startsWith('more-')&&t2.tiers.length===shippedTiers.length+2&&t2.load==='ready','the second model is its own tier, loaded: '+JSON.stringify(t2));
  assert(loads.length===2&&/size=7000&/.test(loads[1]),'the engine was handed the second file: '+loads);
+ {const reply=await sendInChat('hello two');assert(/STUB-REPLY size=7000 for hello two/.test(reply),'the chat UI shows the reply for the second model, with no code change: '+reply);}
+ await openModels();
  assert(!readFileSync('runtime/providers/catalog-data.mjs','utf8').includes('Second-Model-Added-Later'),'still no code names it');
  ok('a second published model is listed, downloaded and loaded with no code change');
  await rowOf('Second Added Model').getByRole('button',{name:'Unload',exact:true}).click();

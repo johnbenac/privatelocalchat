@@ -512,7 +512,7 @@ window.localModels={
   reloadApp(){$('reloadApp').click();},
   // ---- a language model from the model source's list (chat/models/discovery-controller.mjs): its tier is added to the running host and loaded from the verified file set the page keeps ----
   async addDiscoveredTier(entry){await initFinished;if(host.getState().tiers[entry.key])return {tier:entry.key,existing:true};return host.addTier(entry);},
-  async useDiscoveredTier(tier){await initFinished;if(activeGeneration)throw new Error('The chat model is writing a reply.');const lease=await memoryLease();try{computedStart=null;await host.selectTier(tier,{confirmed:true});return await host.load();}finally{lease.release();}},
+  async useDiscoveredTier(tier){await initFinished;if(activeGeneration)throw new Error('The chat model is writing a reply.');const lease=await memoryLease();try{computedStart=null;await host.selectTier(tier,{confirmed:true});const loaded=await host.load();if(mode!=='local'){mode='local';applyMode();}return loaded;}finally{lease.release();}},
   async unloadDiscoveredTier(tier){const s=host.getState();if(s.load.tier===tier&&s.load.state!=='unloaded'){if(activeGeneration)throw new Error('The chat model is writing a reply.');await host.unload();await host.inspect();}},
   async freeMemory(){if(activeGeneration)throw new Error('Wait for the reply to finish, or press Stop.');userFreed=true;await host.unload();await host.inspect();},
   /** Check the downloaded files of every model (storage screen, so each can be removed). Tiers are checked one after another. */
