@@ -1,0 +1,46 @@
+{
+  "bytes": 229746550,
+  "discovery": {
+    "architecture": "llama",
+    "deviceFit": {
+      "basis": {
+        "device": "Desktop CPU, actual PLC host worker and retained wllama; RAM not recorded",
+        "evidenceSha256": "c229202424140bff29738a26e41748c7206ee9fc119c7557981fcf2f9f82db4d"
+      },
+      "minimumStorageBytes": 320000000,
+      "requiredFeatures": [
+        "wasm-simd"
+      ]
+    },
+    "displayName": "SmolLM2-360M Instruct",
+    "engine": "wllama",
+    "engineCapabilityVersion": 1,
+    "engineConfig": {
+      "chatTemplate": "gguf-header",
+      "contextWindowTokens": 4096,
+      "maxOutputTokens": 512,
+      "sampling": {
+        "repetitionPenalty": 1.05,
+        "temperature": 0.2,
+        "topK": 40,
+        "topP": 0.9
+      }
+    },
+    "entrypoint": "SmolLM2-360M-Instruct-Q4_0.gguf",
+    "format": "gguf",
+    "kind": "language",
+    "licensePath": "LICENSE.txt",
+    "order": 110,
+    "schema": "aiofourown-cdn-model-discovery/1",
+    "trust": {
+      "manifestSha256": "6040feca8ac2056800af7bd111c1e4cd2460410ed8e3699ea95ce158cf32a5eb",
+      "mode": "catalog-sha256"
+    }
+  },
+  "family": "SmolLM2-360M-Instruct-Q4_0",
+  "files": 4,
+  "license": "Apache-2.0",
+  "manifest": "models/SmolLM2-360M-Instruct-Q4_0/7be6f65f1db715fe5dc5a4634c0d459b4eed42ec/MANIFEST.json",
+  "owner": "plc",
+  "revision": "7be6f65f1db715fe5dc5a4634c0d459b4eed42ec"
+}

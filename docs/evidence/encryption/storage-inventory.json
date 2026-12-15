@@ -239,6 +239,15 @@
       ]
     },
     {
+      "key": "plc.moreModels.v1",
+      "store": "localStorage",
+      "class": "plain",
+      "owner": "chat/models/discovery-controller.mjs",
+      "note": "the choice to show the opt-in More models list, and the last verified copy of the model source's public catalogue and manifests so the list works offline; no chat, prompt or key; read and written through the storage the page passes in (appLocal)",
+      "format": 1,
+      "since": "unreleased"
+    },
+    {
       "key": "plc.offlineHint.v1",
       "store": "localStorage",
       "class": "plain",

@@ -1,0 +1,73 @@
+{
+  "discovery": {
+    "architecture": "llama",
+    "deviceFit": {
+      "basis": {
+        "device": "Desktop CPU, actual PLC host worker and retained wllama; RAM not recorded",
+        "evidenceSha256": "c229202424140bff29738a26e41748c7206ee9fc119c7557981fcf2f9f82db4d"
+      },
+      "minimumStorageBytes": 320000000,
+      "requiredFeatures": [
+        "wasm-simd"
+      ]
+    },
+    "displayName": "SmolLM2-360M Instruct",
+    "engine": "wllama",
+    "engineCapabilityVersion": 1,
+    "engineConfig": {
+      "chatTemplate": "gguf-header",
+      "contextWindowTokens": 4096,
+      "maxOutputTokens": 512,
+      "sampling": {
+        "repetitionPenalty": 1.05,
+        "temperature": 0.2,
+        "topK": 40,
+        "topP": 0.9
+      }
+    },
+    "entrypoint": "SmolLM2-360M-Instruct-Q4_0.gguf",
+    "format": "gguf",
+    "kind": "language",
+    "licensePath": "LICENSE.txt",
+    "order": 110,
+    "schema": "aiofourown-cdn-model-discovery/1"
+  },
+  "family": "SmolLM2-360M-Instruct-Q4_0",
+  "files": [
+    {
+      "bytes": 1149,
+      "path": "DISCLOSURE.json",
+      "sha256": "f418f9d898aeb33d47949d486f8ec4526e2328707b83fbac3af6cec4867027dc",
+      "type": "application/json"
+    },
+    {
+      "bytes": 11358,
+      "path": "LICENSE.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "type": "text/plain"
+    },
+    {
+      "bytes": 763,
+      "path": "NOTICE.txt",
+      "sha256": "dd7df05dd408f663a63d0408e31325e72ce5999d84a1e516996ab5fd364b90f9",
+      "type": "text/plain"
+    },
+    {
+      "bytes": 229733280,
+      "path": "SmolLM2-360M-Instruct-Q4_0.gguf",
+      "sha256": "c3608933eb6e5763b87f769bda40c204dc158333668c7af214644fe39da58627",
+      "type": "application/octet-stream"
+    }
+  ],
+  "license": {
+    "file": "LICENSE.txt",
+    "name": "Apache-2.0"
+  },
+  "owner": "plc",
+  "published": "2026-12-15T14:50:42Z",
+  "revision": "7be6f65f1db715fe5dc5a4634c0d459b4eed42ec",
+  "schema": "aiofourown-cdn-manifest/1",
+  "source": {
+    "url": "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/tree/7be6f65f1db715fe5dc5a4634c0d459b4eed42ec"
+  }
+}

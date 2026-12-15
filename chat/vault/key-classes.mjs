@@ -29,6 +29,7 @@ export const KEY_CLASSES = Object.freeze({
   "plc.shell.collapsed": { store: "local", class: "plain", format: 1 },
   "plc.downloadIntent.v1": { store: "local", class: "plain", format: 1 },
   "plc.imageDownloadIntent.v1": { store: "local", class: "plain", format: 1 },
+  "plc.moreModels.v1": { store: "local", class: "plain", format: 1 },
   "plc.offlineHint.v1": { store: "local", class: "plain", format: 1 },
   "plc.lockSplash.v1": { store: "local", class: "plain", format: 1 },
   "plc.privateGguf.v1": { store: "local", class: "setting", format: 1 },

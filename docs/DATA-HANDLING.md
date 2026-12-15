@@ -73,7 +73,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `user` | what the person wrote or chose to keep (chats, drafts, memory, documents, API keys): goes into the vault |
 | `vault` | the encrypted store itself: nothing in it is readable without the passphrase |
 
-**Keys in local and session storage (49)**
+**Keys in local and session storage (50)**
 
 | Key | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
@@ -103,6 +103,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.modelMemory.v1` | local storage | `setting` | One model at a time, and whether the offer was declined | 1 | v0.47.0 |
 | `plc.modelSourceNotice.v1` | local storage | `plain` | the model-source notice was shown | 1 | v0.61.0 |
 | `plc.models.v1` | local storage | `setting` | which on-device model is chosen | 1 | v0.6.0 |
+| `plc.moreModels.v1` | local storage | `plain` | the choice to show the opt-in More models list, and the last verified copy of the model source's public catalogue and manifests so the list works offline; no chat, prompt or key; read and written through the storage the page passes in (appLocal) | 1 | unreleased |
 | `plc.offlineHint.v1` | local storage | `plain` | the offline hint was shown | 1 | v0.37.0 |
 | `plc.pendingToken.v1` | session storage | `transient` | a settings link waiting for the person's choice | 1 | v0.13.0 |
 | `plc.personalModelSources.v1` | local storage | `setting` | ordered personal model source descriptors without credentials | 1 | unreleased |
