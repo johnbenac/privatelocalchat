@@ -1,5 +1,5 @@
 // Settings > Models: every model the app can use, on one page, in one order, with one kind of row:
-//   Language model (where replies run, the on-device chat models) · Ready for offline use · Connected provider · Voice · Other models · Memory and storage.
+//   Language model (where replies run, the on-device chat models) · Ready for offline use · Connected provider · Voice · Speech input · Other models · Memory and storage.
 // The rows come from chat/models/models-view.mjs (the same words the composer pickers use). Actions go through app.models (the chat model controller), the voice picker
 // controller and the memory manager; nothing here reads or writes the legacy model form, which stays in the page, hidden, only because local-models.js still renders into it.
 
@@ -9,7 +9,7 @@ import { siteLinks } from "../site/site-links.mjs";
 import { appConfig } from "../../runtime/providers/app-config.mjs";
 import { personalSource } from "../models/personal-sources.mjs";
 import { sourceLabelAndHost } from "../models/source-notice.mjs";
-import { languageRows, withheldRows, withheldChoiceNote, voiceRows, otherRows, stateLine, toggleAction, ACTION_LABEL, sizeText } from "../models/models-view.mjs";
+import { speechInputRows, languageRows, withheldRows, withheldChoiceNote, voiceRows, otherRows, stateLine, toggleAction, ACTION_LABEL, sizeText } from "../models/models-view.mjs";
 
 export const UPDATED_BY_HOST_LINE = "This copy is updated by whoever hosts it.";
 
@@ -143,6 +143,36 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
     if (voiceHint) voiceCard.append(h("div", { class: "set-desc", text: voiceHint }));
   }
   async function startVoice() { vctl = await app.loadVoice?.(); if (!vctl) { paintVoice(null); return; } voffs?.(); voffs = vctl.subscribe(paintVoice); paintVoice(vctl.snapshot()); vctl.advise(); }
+
+  // ---------------------------------------------------------------- 3b. Speech input
+  // How dictation and voice calls turn speech into text: the browser's own recogniser (the default; the browser may send audio to its speech service), or downloaded
+  // Whisper on this device (the audio stays on the page). A chosen mode is never replaced by the other: if it cannot listen, the microphone buttons say why.
+  const si = app.speechInput;
+  const speechCard = h("div", { class: "set-card", id: "speechInputCard" });
+  const speechSection = si ? h("section", { id: "speechInputSection", "aria-labelledby": "speechInputHead" }, h("h3", { class: "set-sub", id: "speechInputHead", text: "Speech input" }),
+    h("p", { class: "set-desc", text: "How what you say becomes text, for dictation and voice calls. Only the one you choose is used; the other never steps in." }), speechCard) : null;
+  const siBrowser = btn("Browser", () => si.setMode("browser")), siLocal = btn("On this device", () => si.setMode("local"));
+  const siSeg = h("div", { class: "set-seg", role: "group", "aria-label": "How speech is recognised", id: "speechInputSeg" }, siBrowser, siLocal);
+  function paintSpeechInput(snap) {
+    if (!si || !snap) return;
+    speechCard.textContent = "";
+    siBrowser.setAttribute("aria-pressed", String(snap.mode === "browser")); siLocal.setAttribute("aria-pressed", String(snap.mode === "local"));
+    siLocal.disabled = !snap.localSupported;
+    speechCard.append(row("Recogniser", snap.mode === "local"
+      ? "Downloaded Whisper on this device. The audio is recognised here and is not sent anywhere."
+      : "The browser's own speech recognition" + (snap.browserAvailable ? ". It may send audio to its speech service (Apple's on an iPhone, Google's in Chrome)." : ", which this browser does not have. Dictation and voice calls are off unless you choose this device."), siSeg));
+    if (snap.problem && snap.mode === "local") speechCard.append(h("div", { class: "set-note", role: "status", text: snap.problem }));
+    for (const vm of speechInputRows(snap)) {
+      const controls = [];
+      if (vm.state === "none" || vm.state === "failed") controls.push(btn(vm.state === "failed" ? "Try again" : "Download", () => si.download(), "primary"));
+      else if (vm.state === "downloading") controls.push(btn("Cancel", () => si.cancel()));
+      else if (vm.state === "downloaded") controls.push(btn("Remove", async () => { if (await ask("Remove speech recognition?", "The files are deleted from this device. If you chose recognition on this device, dictation and voice calls stop until you download them again.", "Remove")) si.remove(); }, "danger"));
+      speechCard.append(rowEl(vm, { controls, extraDesc: ["Loaded into memory only while it recognises, then released"] }));
+    }
+    if (!snap.localSupported) speechCard.append(h("div", { class: "set-desc", text: "This browser cannot record and recognise speech on this device (it needs the microphone, audio processing and WebAssembly)." }));
+  }
+  let sioff = null;
+  function startSpeechInput() { if (!si) return; sioff?.(); sioff = si.subscribe((snap) => { if (speechCard.isConnected || w.isConnected) paintSpeechInput(snap); }); paintSpeechInput(si.snapshot()); void si.refresh(); }
 
   // ---------------------------------------------------------------- 4. Other models
   const otherCard = h("div", { class: "set-card", id: "otherModels" });
@@ -407,8 +437,8 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
         h("label", {}, acceptOwner, "I accept the owner’s terms"), installOwner), status);
     try { paint(); status.textContent = lm()?.privateModelIssue?.() ?? ""; } catch { status.textContent = "The saved model source list could not be read."; }
   }
-  w.append(offlineNote, langSection, offlineSection, providerSection, voiceSection, otherSection, memSection, sourceSection);
-  paintLanguage(); paintProvider(); startVoice(); startMemory();
-  w.addEventListener("shell-refresh", () => { paintLanguage(); paintProvider(); if (vctl) { paintVoice(vctl.snapshot()); vctl.advise(); } if (mm) { paintMemory(mm.snapshot()); paintOther(mm.snapshot()); } });
+  w.append(offlineNote, langSection, offlineSection, providerSection, voiceSection, ...(speechSection ? [speechSection] : []), otherSection, memSection, sourceSection);
+  paintLanguage(); paintProvider(); startVoice(); startSpeechInput(); startMemory();
+  w.addEventListener("shell-refresh", () => { paintLanguage(); paintProvider(); if (si) { paintSpeechInput(si.snapshot()); void si.refresh(); } if (vctl) { paintVoice(vctl.snapshot()); vctl.advise(); } if (mm) { paintMemory(mm.snapshot()); paintOther(mm.snapshot()); } });
   return w;
 }

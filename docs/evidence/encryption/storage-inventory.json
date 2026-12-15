@@ -143,6 +143,15 @@
       "since": "v0.47.0"
     },
     {
+      "key": "plc.speechInput.v1",
+      "store": "localStorage",
+      "class": "setting",
+      "owner": "chat/voice/speech-input-choice.mjs",
+      "note": "how speech is recognised: the browser's recogniser (default) or downloaded Whisper on this device; no audio, no text",
+      "format": 1,
+      "since": "unreleased"
+    },
+    {
       "key": "plc.voice.v2",
       "store": "localStorage",
       "class": "setting",
@@ -605,6 +614,7 @@
       "chat/vault/vault-control.mjs",
       "chat/vault/vault-db.mjs",
       "chat/vault/vault-store.mjs",
+      "chat/voice/speech-input-choice.mjs",
       "chat/voice/voice-choice.mjs",
       "chat/voice/voice-engine.mjs",
       "chat/voice/voice-ui.mjs",

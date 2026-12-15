@@ -93,6 +93,14 @@ export function voiceRows(snap) {
   });
 }
 
+/** The speech recognition files (chat/voice/speech-input.mjs snapshot) as one row. "In use" only while the person chose recognition on this device. It sits in memory only while it recognises. */
+export function speechInputRows(snap) {
+  if (!snap?.localSupported && !snap?.local?.bytes) return [];
+  const l = snap.local;
+  return [{ id: "whisper-recognition", kind: "speech", label: l.label, note: l.source ? "from " + l.source : "", license: "", sizeBytes: l.megabytes ? l.megabytes * 1e6 : null, bytesOnDevice: l.bytes,
+    inUse: snap.mode === "local", state: l.state, progress: l.progress, error: l.error }];
+}
+
 /** Everything else the memory manager knows about (the embedding model, later image and OCR models), as read-only rows. */
 export function otherRows(memorySnap, skipIds = ["chat-llm", "voice"]) {
   return (memorySnap?.residents || []).filter((r) => !skipIds.includes(r.id)).map((r) => ({

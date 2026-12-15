@@ -5,7 +5,14 @@ import { createGaplessPlayer } from "./voice-player.mjs";
 
 // The recognition and the system voice are the shared package voice-loop (runtime/voice-loop, read-only: see docs/VOICE-LOOP.md); only the downloaded-voice route below is PLC's.
 import { speakSystem } from "../../runtime/voice-loop/browser-voice.mjs";
-export { speechSupport, dictationMessage, probeMicrophone, startDictation } from "../../runtime/voice-loop/recognition.mjs";
+import { startDictation as startBrowserDictation } from "../../runtime/voice-loop/recognition.mjs";
+export { speechSupport, dictationMessage, probeMicrophone } from "../../runtime/voice-loop/recognition.mjs";
+
+// Listening goes through the live capture (chat/voice/live-capture.mjs, docs/LIVE-CAPTURE.md) once the page has given it over, so the person's choice of
+// recogniser (browser or on this device) holds for dictation, the voice call, voice notes and Roberta alike. Until then it is the browser's own, as before.
+let liveCapture = null;
+export const setLiveCapture = (capture) => { liveCapture = capture; };
+export const startDictation = (handlers) => (liveCapture ? liveCapture.startDictation(handlers) : startBrowserDictation(handlers));
 export { voices, bestVoice, whenVoicesReady, speechChunks } from "../../runtime/voice-loop/browser-voice.mjs";
 
 /**

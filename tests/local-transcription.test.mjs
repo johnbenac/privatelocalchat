@@ -107,3 +107,24 @@ test('cancellation waiting for model preparation delivers no audio invocation an
   await assert.rejects(pending, { name: 'AbortError' });
   assert.deepEqual({ unloaded, released, invokes }, { unloaded: 1, released: 1, invokes: 0 });
 });
+
+test('saved-file status reads only the cache, saving verifies and stores each file, forgetting removes them', async () => {
+  const { whisperSaved, whisperSave, whisperForget } = await import('../runtime/transcription/whisper-artifacts.mjs');
+  const entries = new Map();
+  const cacheStorage = { async open() {
+    return { match: async key => entries.get(key)?.clone(), put: async (key, response) => { entries.set(key, response); }, delete: async key => entries.delete(key) };
+  } };
+  let fetches = 0;
+  const fetchFile = async () => { fetches++; return new Response(content); };
+  const root = 'https://qualified.example/models/whisper/';
+  assert.deepEqual(await whisperSaved([file], root, { cacheStorage }), { bytes: 0, complete: false });
+  assert.equal(fetches, 0, 'asking what is saved fetches nothing');
+  const progress = [];
+  await whisperSave([file], root, { readVerified: createWhisperResourceReader({ origin: 'https://qualified.example', cacheStorage, fetchFile, digest: hash }), onProgress: (done, total) => progress.push([done, total]) });
+  assert.deepEqual(progress, [[content.length, content.length]]);
+  assert.deepEqual(await whisperSaved([file], root, { cacheStorage }), { bytes: content.length, complete: true });
+  await whisperForget([file], root, { cacheStorage });
+  assert.equal((await whisperSaved([file], root, { cacheStorage })).complete, false);
+  const stopped = new AbortController(); stopped.abort();
+  await assert.rejects(whisperSave([file], root, { signal: stopped.signal, readVerified: createWhisperResourceReader({ cacheStorage, fetchFile, digest: hash }) }), { name: 'AbortError' });
+});

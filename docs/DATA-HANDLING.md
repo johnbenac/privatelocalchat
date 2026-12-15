@@ -72,7 +72,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `user` | what the person wrote or chose to keep (chats, drafts, memory, documents, API keys): goes into the vault |
 | `vault` | the encrypted store itself: nothing in it is readable without the passphrase |
 
-**Keys in local and session storage (46)**
+**Keys in local and session storage (47)**
 
 | Key | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
@@ -113,6 +113,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.receiverPolicy.v1` | local storage | `setting` | what a receiving individual may be told: personal items, older lines, kinds of recorded line, and the names reports use; the safe default shares nothing personal | 1 | unreleased |
 | `plc.shell.collapsed` | local storage | `plain` | side panel open or closed | 1 | v0.15.0 |
 | `plc.shell.pins.v1` | local storage | `user` | pinned items; may name chats | 1 | v0.15.0 |
+| `plc.speechInput.v1` | local storage | `setting` | how speech is recognised: the browser's recogniser (default) or downloaded Whisper on this device; no audio, no text | 1 | unreleased |
 | `plc.speechInputUnusable` | local storage | `plain` | this browser's speech input did not work | 1 | v0.11.0 |
 | `plc.test.voice` | local storage | `test` | development hook, stripped from production | 1 | v0.19.0 |
 | `plc.theme.v1` | local storage | `plain` | the resolved theme (light or dark), so the unlock screen matches it before anything is unlocked | 1 | v0.47.0 |
@@ -144,7 +145,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | OPFS model and voice files | `device` | runtime/providers/, chat/voice/voice-engine.mjs |
 | throw-away IndexedDB probe databases | `plain` | chat/connection/connection-glue.mjs, chat/connection/private-mode.mjs |
 
-45 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
+46 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
 <!-- data-handling:storage:end -->
 
 ## 2. What the app sends over the network

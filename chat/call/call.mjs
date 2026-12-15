@@ -245,7 +245,7 @@ export function createCall(host) {
       call.failed = true; clearInterval(call.ticker); call.ticker = null;
       ui.status.textContent = 'Call failed'; ui.who.textContent = ''; ui.caption.textContent = ''; ui.hint.textContent = info.message || '';
       ui.sendNow.hidden = ui.resume.hidden = ui.skip.wrap.hidden = ui.mute.wrap.hidden = true; ui.end.text.textContent = 'Close'; ui.end.b.setAttribute('aria-label', 'Close the call screen');
-      host.explainSpeechInputFailure(info.code).then(m => { ui.hint.textContent = ['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(info.code) ? m : (info.message || m); }).catch(() => {});
+      host.explainSpeechInputFailure(info.code, info).then(m => { ui.hint.textContent = ['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(info.code) ? m : (info.message || m); }).catch(() => {});
       return;
     }
     if (call.startedAt === null) { startTimer(); if (before === 'connecting') { host.callSounds()?.connected(); buzz(25); } }
@@ -362,7 +362,8 @@ export function createCall(host) {
     voiceSession.stop(); setPressed(false);
     messageInput.focus({ preventScroll: true });
   }
-  host.voiceButton()?.addEventListener('click', () => { if (voiceSession?.active) endVoice(); else startVoice(); });
+  // delegated: the button follows the person's choice of recogniser (Settings > Models > Speech input), so it can appear after the page has started
+  document.addEventListener('click', e => { const b = host.voiceButton(); if (b && e.target instanceof Node && b.contains(e.target)) { if (voiceSession?.active) endVoice(); else startVoice(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && voiceSession?.active && !document.querySelector('.app-dialog')) endVoice(); });
   // the reply, as it is written, goes to the voice
   events.on('reply:start', thread => { replyBegan = true; if (voiceSession?.active && thread.id === host.currentThreadId()) voiceSession.replyStarted(); });

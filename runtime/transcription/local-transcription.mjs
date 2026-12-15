@@ -1,4 +1,5 @@
 import { appConfig } from '../providers/app-config.mjs';
+import { createWhisperResourceReader, whisperSaved, whisperSave, whisperForget } from './whisper-artifacts.mjs';
 import { WHISPER_MODEL_ID, WHISPER_NEEDS, WHISPER_REVISION, whisperFiles } from '../providers/whisper-manifest.mjs';
 
 const ENGINE = 'whisper';
@@ -10,6 +11,20 @@ export function createLocalTranscription({ provider, memoryManager, config = app
     const source = config().activeSource();
     return source && { label: source.label, megabytes: MB };
   }
+  const baseUrl = () => new URL(`Whisper-tiny.en-ONNX-q8/${WHISPER_REVISION}/`, config().modelRoot()).href;
+  /** What is saved on this device: { source, megabytes, bytes, installed }. Reads no model file. */
+  async function status({ cacheStorage } = {}) {
+    const source = describe();
+    if (!source) return { source: null, megabytes: MB, bytes: 0, installed: false };
+    const saved = await whisperSaved(whisperFiles, baseUrl(), { cacheStorage });
+    return { source: source.label, megabytes: MB, bytes: saved.bytes, installed: saved.complete };
+  }
+  /** Download and verify the files so a later use needs no connection. Only the person's own action calls this. */
+  async function install({ signal, onProgress, readVerified, cacheStorage } = {}) {
+    if (!describe()) throw Object.assign(new Error('There is no configured source for the recognition files.'), { code: 'no-source' });
+    await whisperSave(whisperFiles, baseUrl(), { signal, onProgress, readVerified: readVerified || createWhisperResourceReader({ cacheStorage }) });
+  }
+  async function remove({ cacheStorage } = {}) { await whisperForget(whisperFiles, baseUrl(), { cacheStorage }); }
   async function transcribe(audio, { signal, onPhase } = {}) {
     if (active) throw new Error('Transcription is already running.');
     active = true;
@@ -49,5 +64,5 @@ export function createLocalTranscription({ provider, memoryManager, config = app
       finally { lease?.release(); unregister?.(); active = false; }
     }
   }
-  return { describe, transcribe };
+  return { describe, status, install, remove, transcribe };
 }

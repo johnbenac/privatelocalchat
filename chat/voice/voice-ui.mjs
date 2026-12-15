@@ -9,6 +9,8 @@
 //       saveThreads, scheduleDraftSave, showToast, growComposer, updateSendButtonDisabled(), currentThread(), renderMessages(thread, opts), nodeFor(id), sendMessage(),
 //       isCallActive(), isTouchDevice(), loadDocModules(), loadVoiceChoice(), voiceRoute(), voiceOpts(), loadCallSounds(), robotName, clockText(seconds)
 import { siteLinks } from '../site/site-links.mjs';
+import { createSpeechInput } from './speech-input.mjs';
+import { CAPTURE_MESSAGES } from './live-capture.mjs';
 
 export function createVoiceUi(host) {
   const { el, events, createEmoji, actionButton, messageDecorators, messageActionHandlers, messageForm, messageInput, saveThreads, scheduleDraftSave, showToast, growComposer } = host;
@@ -19,13 +21,19 @@ export function createVoiceUi(host) {
     synth: Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance),
     recognition: Boolean(window.SpeechRecognition || window.webkitSpeechRecognition)
   };
+  // How speech is recognised is the person's choice (Settings > Models > Speech input): the browser's own recogniser (the default) or downloaded Whisper on this device.
+  // Neither stands in for the other (chat/voice/live-capture.mjs). The controls follow the choice.
+  const speechInput = createSpeechInput({ win: window });
   const noteSupport = speechAvailable.synth;   // voice notes need the browser's text-to-speech
   // Speech input is never hidden because of an earlier failure: a failure shows its message and the buttons stay. (An older version hid them for
   // days after one refusal; that stored flag is removed here so nobody stays locked out by it.)
   try { localStorage.removeItem('plc.speechInputUnusable'); } catch { /* private mode */ }
-  const speechInputOk = speechAvailable.recognition;
+  const inputAvailable = () => speechInput.available();
   let speechMod = null, voiceMod = null;
-  const loadSpeech = async () => (speechMod ||= await import(host.moduleBase() + 'chat/voice/speech.mjs'));
+  const loadSpeech = async () => {
+    if (!speechMod) { const mod = await import(host.moduleBase() + 'chat/voice/speech.mjs'); mod.setLiveCapture(speechInput.capture); speechMod = mod; }
+    return speechMod;
+  };
   const loadVoice = async () => (voiceMod ||= await import(host.moduleBase() + 'runtime/voice-loop/session.mjs'));
   let speaking = null;
   const setListenButton = (btn, on) => { btn.setAttribute('aria-pressed', String(on)); host.icons().setIconLabel(btn, on ? '@stop Stop' : '@volume Listen'); };
@@ -67,20 +75,33 @@ export function createVoiceUi(host) {
     b.appendChild(createEmoji(icon === 'mic' ? '@mic' : icon === 'phone' ? '@phone' : icon === 'waveform' ? '@waveform' : '@headphones')); return b;
   };
   let recordAvailable = false;
-  let micBtn = speechInputOk ? toolButton('micBtn', 'mic', 'Dictate') : null;
-  let voiceBtn = speechInputOk && speechAvailable.synth ? toolButton('voiceModeBtn', 'phone', 'Voice call') : null;
-  [micBtn, voiceBtn].forEach(b => b && host.composerTools.append(b));
+  let dictation = null; // dictation in progress: { handle, committed, shown }
+  let micBtn = null, voiceBtn = null;
   const setPressed = (btn, on) => btn?.setAttribute('aria-pressed', String(on));
   const hideSpeechInput = () => { micBtn?.remove(); voiceBtn?.remove(); micBtn = voiceBtn = null; recordAvailable = false; };
-  // WebKit only shows the microphone prompt for a recognition that starts inside the tap, so the code it needs is loaded up front.
-  if (speechInputOk) { loadSpeech().catch(() => hideSpeechInput()); if (voiceBtn) { voiceBtn.classList.add('call-start'); voiceBtn.title = 'Start a voice call'; loadVoice().catch(() => {}); host.loadCallSounds().catch(() => {}); } }
+  // The Dictate and Voice call buttons exist only while the chosen recogniser could listen (the browser's, or the downloaded one); they follow the choice at once.
+  let callCodeLoaded = false;
+  function syncSpeechInput() {
+    if (!inputAvailable()) { if (dictation) endDictation({ abort: true }); hideSpeechInput(); return; }
+    if (!micBtn) { micBtn = toolButton('micBtn', 'mic', 'Dictate'); micBtn.addEventListener('click', () => { if (dictation) endDictation(); else beginDictation(); }); host.composerTools.append(micBtn); }
+    if (!voiceBtn && speechAvailable.synth) { voiceBtn = toolButton('voiceModeBtn', 'phone', 'Voice call'); voiceBtn.classList.add('call-start'); voiceBtn.title = 'Start a voice call'; host.composerTools.append(voiceBtn); }
+    recordAvailable = true;
+    // WebKit only shows the microphone prompt for a recognition that starts inside the tap, so the code it needs is loaded up front.
+    loadSpeech().catch(() => hideSpeechInput());
+    if (voiceBtn && !callCodeLoaded) { callCodeLoaded = true; loadVoice().catch(() => {}); host.loadCallSounds().catch(() => {}); }
+  }
+
+  syncSpeechInput();
+  speechInput.subscribe(() => syncSpeechInput());
 
   // Why speech recognition could not start, in words that say what to do. A blocked microphone is the person's to allow;
   // a browser that exposes speech recognition but never lets sites use it is not, so the controls go away.
   let speechFailures = 0;
+  const OWN_CODES = ['browser-absent', 'local-unsupported', 'local-not-ready', 'local-memory', 'local-files-invalid', 'local-timeout', 'local-failed'];
   // a Get help button on the speech messages, only when this copy has a Help page (chat/site/site-links.mjs)
   const speechHelpAction = siteLinks().has('help') ? { label: 'Get help', run: () => window.open(siteLinks().href('help', 'speech-availability'), '_blank', 'noopener') } : undefined;
-  async function explainSpeechInputFailure(code) {
+  async function explainSpeechInputFailure(code, error) {
+    if (error?.recogniser === 'local' || OWN_CODES.includes(code)) return error?.message || CAPTURE_MESSAGES[code] || 'Speech input stopped.';
     const sp = await loadSpeech();
     if (code === 'audio-capture' || code === 'network') return sp.dictationMessage(code);
     if (code !== 'not-allowed' && code !== 'service-not-allowed') return sp.dictationMessage(code);
@@ -93,9 +114,8 @@ export function createVoiceUi(host) {
   }
 
   // dictation: words go into the composer while the microphone is on
-  let dictation = null; // { handle, committed, shown }
   function endDictation({ abort = false } = {}) {
-    const d = dictation; dictation = null; setPressed(micBtn, false);
+    const d = dictation; dictation = null; setPressed(micBtn, false); if (micBtn) { delete micBtn.dataset.state; micBtn.title = 'Dictate'; }
     if (!d) return;
     if (abort) d.handle?.abort(); else d.handle?.stop();
   }
@@ -109,11 +129,11 @@ export function createVoiceUi(host) {
     if (!host.isTouchDevice()) messageInput.focus();
     d.handle = sp.startDictation({
       onText: ({ final, interim }) => { if (dictation !== d) return; if (final) d.committed += final.trim() + ' '; writeDictation(d, d.committed + interim); },
+      onState: st => { if (dictation === d && micBtn) { micBtn.dataset.state = st; micBtn.title = st === 'preparing' ? 'Preparing speech recognition on this device…' : st === 'transcribing' ? 'Recognising what you said…' : 'Dictate'; } },
       onEnd: () => { if (dictation !== d) return; if (messageInput.value === d.shown) writeDictation(d, d.committed.trimEnd()); endDictation(); },
-      onError: err => { if (dictation !== d) return; endDictation({ abort: true }); explainSpeechInputFailure(err.code).then(m => showToast(m, 9000, speechHelpAction)).catch(() => showToast(err.message, 9000, speechHelpAction)); }
+      onError: err => { if (dictation !== d) return; endDictation({ abort: true }); explainSpeechInputFailure(err.code, err).then(m => showToast(m, 9000, speechHelpAction)).catch(() => showToast(err.message, 9000, speechHelpAction)); }
     });
   }
-  micBtn?.addEventListener('click', () => { if (dictation) endDictation(); else beginDictation(); });
   // typing while dictating is the person's edit: later words are added after it, never over it
   messageInput.addEventListener('input', () => { if (dictation && messageInput.value !== dictation.shown) { dictation.committed = messageInput.value.replace(/\s*$/, ' '); dictation.shown = messageInput.value; } });
   // sending (or leaving the conversation) ends the microphone for good: a recogniser keeps delivering late words after it is stopped
@@ -146,7 +166,6 @@ export function createVoiceUi(host) {
 
   // recording a voice note (also behind "leave a voice message" in Roberta's menu)
   let recorder = null, recorderUi = null, pendingVoice = null;
-  recordAvailable = Boolean(speechInputOk);
   function buildRecorderUi() {
     const root = el('section', 'vn-recorder'); root.id = 'voiceRecorder'; root.hidden = true; root.setAttribute('role', 'group'); root.setAttribute('aria-label', 'Voice note');
     const top = el('div', 'vnr-top'); const dot = el('span', 'vnr-dot'); dot.setAttribute('aria-hidden', 'true');
@@ -175,7 +194,7 @@ export function createVoiceUi(host) {
     if (!ui.edit.hidden) return;
     ui.live.textContent = s.text || 'Listening… start talking.';
     ui.live.scrollTop = ui.live.scrollHeight;
-    if (s.state === 'stopped' && s.error) { ui.err.textContent = s.error.message; if (s.error.keep === false || !s.text) { explainSpeechInputFailure(s.error.code).then(m => { ui.err.textContent = m; }).catch(() => {}); } else reviewRecording(); }
+    if (s.state === 'stopped' && s.error) { ui.err.textContent = s.error.message; if (s.error.keep === false || !s.text) { explainSpeechInputFailure(s.error.code, s.error).then(m => { ui.err.textContent = m; }).catch(() => {}); } else reviewRecording(); }
   }
   async function startVoiceNote() {
     if (host.isCallActive() || recorderOpen()) return;
@@ -216,7 +235,7 @@ export function createVoiceUi(host) {
   const toggleVoiceNote = () => { if (!recordAvailable) return; if (recorderOpen()) closeRecorder(); else startVoiceNote(); };
 
   return {
-    speechAvailable, speechInputOk, noteSupport, loadSpeech, loadVoice, speech: () => speechMod, stopSpeaking, speakText, explainSpeechInputFailure, endDictation,
+    speechAvailable, get speechInputOk() { return inputAvailable(); }, speechInput, noteSupport, loadSpeech, loadVoice, speech: () => speechMod, stopSpeaking, speakText, explainSpeechInputFailure, endDictation,
     micButton: () => micBtn, voiceButton: () => voiceBtn, recordAvailable: () => recordAvailable, startVoiceNote, toggleVoiceNote, mountMessageVoiceNote, loadNoteModules, recorderOpen, stopNotes
   };
 }

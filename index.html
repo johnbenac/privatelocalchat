@@ -1626,7 +1626,7 @@
         openSidebar: () => openSidebar(), closeSidebar: () => closeSidebar({ restoreFocus: true }),
         moveCurrentToProject: () => { if (currentThreadId) moveToFolder(currentThreadId); },
         setThreadView: view => { convoList.setView(view); renderThreadList(); },
-        callOpen: () => Boolean(roberta.api()?.callOpen), loadVoice: () => loadVoiceChoice(), loadMemory: () => memoryManager(), getEmbedder: () => sharedEmbedder(),
+        callOpen: () => Boolean(roberta.api()?.callOpen), speechInput: voiceUi.speechInput, loadVoice: () => loadVoiceChoice(), loadMemory: () => memoryManager(), getEmbedder: () => sharedEmbedder(),
         async openResult(result, query) { searchModule ||= await import(moduleBase() + 'chat/search.mjs'); if (result.messageId || result.title !== undefined) openSearchResult(result, query || ''); }
       };
       offline.gate(refreshModelsBtn, 'refresh', () => offline.providerPlace() === 'internet'); // a provider on this device or network can still answer

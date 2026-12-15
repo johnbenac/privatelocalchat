@@ -55,3 +55,40 @@ export function createWhisperResourceReader({
     } finally { await reader.cancel().catch(() => {}); }
   };
 }
+
+// What is saved on this device, without reading any model file into memory: the cache entry exists and has the pinned size.
+// The digest is checked again whenever the files are read for use, so a damaged entry fails loudly there instead of passing here.
+const cacheKey = (base, file) => {
+  const key = new URL(file.path, base);
+  key.searchParams.set('plc-whisper-sha256', file.sha256);
+  return key.href;
+};
+
+export async function whisperSaved(files, base, { cacheStorage = globalThis.caches } = {}) {
+  const cache = await cacheStorage?.open('plc-whisper-models-v1').catch(() => null);
+  if (!cache) return { bytes: 0, complete: false };
+  let bytes = 0, complete = true;
+  for (const file of files) {
+    const hit = await cache.match(cacheKey(base, file)).catch(() => null);
+    const blob = await hit?.blob().catch(() => null);
+    if (blob && blob.size === file.bytes) bytes += blob.size; else complete = false;
+  }
+  return { bytes, complete };
+}
+
+/** Fetch and verify every file (the reader saves each one); `onProgress(bytesDone, bytesTotal)` after each file. */
+export async function whisperSave(files, base, { signal = new AbortController().signal, readVerified = createWhisperResourceReader(), onProgress } = {}) {
+  const total = files.reduce((n, f) => n + f.bytes, 0);
+  let done = 0;
+  for (const file of files) {
+    signal?.throwIfAborted();
+    for await (const part of readVerified(file, { signal, base })) { void part; }
+    done += file.bytes;
+    onProgress?.(done, total);
+  }
+}
+
+export async function whisperForget(files, base, { cacheStorage = globalThis.caches } = {}) {
+  const cache = await cacheStorage?.open('plc-whisper-models-v1').catch(() => null);
+  for (const file of files) await cache?.delete(cacheKey(base, file)).catch(() => {});
+}

@@ -98,6 +98,8 @@ Settings gets one **Models** page (the separate **Voice** nav item goes away; op
    - Quick-start endpoints, endpoint, model list with refresh, API token (the legacy form, moved as is at first, then restyled as rows). Collapsed by default when replies run on this device; open when they run on a provider. The provider's models also appear as rows in the composer picker (section 6).
 3. **Voice** (reading aloud)
    - The System voice row (listed first, labelled "Built in", with no cost words) and the downloadable voices (Kitten, Kokoro) as the same row component. Hear a sample, Remove, Unload are the shared overflow actions. Voice speed and call sounds stay in Personalization as today.
+3b. **Speech input** (added 2026-12-15, `docs/LIVE-CAPTURE.md`)
+   - A two-way control, **Browser | On this device**, for how dictation and voice calls turn speech into text (default Browser; stored as `plc.speechInput.v1`). One model row, the downloaded Whisper files, in the same vocabulary (none / downloading / downloaded / failed; "In use" while this device is chosen; loaded into memory only while it recognises). Download and Remove are the person's own buttons; nothing downloads by choosing the mode.
 4. **Other models**
    - The embedding model (Roberta and search): a read-only row with its state and an Unload action. Future image and OCR models appear here by registering.
 5. **Memory and storage**

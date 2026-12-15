@@ -519,6 +519,15 @@ window.localModels={
   async refreshStorage(){await host.refreshStorage();return state?.storage;},
   async requestPersist(){return host.requestPersist();},
   async describeTranscription(){return (await transcription()).describe();},
+  /** What speech recognition files are saved on this device (nothing is read or sent). */
+  async transcriptionStatus(){return (await transcription()).status();},
+  /** The person's own download of the recognition files (Settings > Models > Speech input). */
+  async installTranscription(options){
+    if (!await ensureSourceNotice({storage:appLocal,dialogs:window.plcDialogs})) throw new DOMException('Download stopped.','AbortError');
+    options?.signal?.throwIfAborted();
+    return (await transcription()).install(options);
+  },
+  async removeTranscription(){return (await transcription()).remove();},
   async transcribeRecording(audio, options){
     if (!await ensureSourceNotice({storage:appLocal,dialogs:window.plcDialogs})) throw new DOMException('Transcription stopped.','AbortError');
     options?.signal?.throwIfAborted();

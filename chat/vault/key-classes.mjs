@@ -19,6 +19,7 @@ export const KEY_CLASSES = Object.freeze({
   "plc.memory.v1": { store: "local", class: "user", format: 1 },
   "plc.characters.v1": { store: "local", class: "user", format: 1 },
   "plc.modelMemory.v1": { store: "local", class: "setting", format: 1 },
+  "plc.speechInput.v1": { store: "local", class: "setting", format: 1 },
   "plc.voice.v2": { store: "local", class: "setting", format: 2 },
   "plc.voice.v1": { store: "local", class: "setting", format: 1 },
   "plc.inferenceMode.v1": { store: "local", class: "setting", format: 1 },
