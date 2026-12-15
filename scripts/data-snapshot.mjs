@@ -188,6 +188,12 @@ try{
     await page.click('.app-dialog .dialog-actions button:has-text("Cancel")');await noDialog();
     console.log('characters: '+(hasCharacters?'this build can save them, so three are captured':'this build cannot save them yet, so none are captured'));
   }
+  { // plc.speechInput.v1 (T1977): choosing the recogniser writes the key; a build without the control captures nothing for it
+    await openSettings('models');
+    const seg=page.locator('#speechInputSeg button:has-text("On this device")');
+    if(await seg.count()&&await seg.isEnabled()){await seg.click();await page.waitForFunction(()=>localStorage.getItem('plc.speechInput.v1')!==null);console.log('speech input: the choice is written, so it is captured');}
+    await closeSettings();
+  }
   let plainProbe,characterStateAfterAdmission=null;
   if(hasCharacters){
     const before=await probe();
