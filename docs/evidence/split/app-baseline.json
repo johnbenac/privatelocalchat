@@ -8,7 +8,7 @@
   "SOURCE_DATE_EPOCH": "0",
   "SITE_DIR": ""
  },
- "fileCount": 416,
+ "fileCount": 421,
  "files": {
   "404.html": {
    "bytes": 101,
@@ -467,12 +467,12 @@
    "sha256": "0210bce6436f77073f0c4ea638b525dd3884be681da4922740b5cc2f4defb543"
   },
   "releases/0000000000000000000000000000000000000000/chat/encounters/thread-exchange-review.mjs": {
-   "bytes": 7249,
-   "sha256": "6404b4954b8bf80d7a9a6b468dfa66498b70b8d7c4800176f9bd60d7691c2166"
+   "bytes": 10000,
+   "sha256": "a151b593654c620c2710ff98e1dd3ce1b2b10ba0b67d14514eb450bd5ba18103"
   },
   "releases/0000000000000000000000000000000000000000/chat/encounters/thread-exchange-ui.mjs": {
-   "bytes": 13129,
-   "sha256": "5c92e3563053238abf5f3626b4091a8715aa058311e844d17266783b120400f9"
+   "bytes": 14390,
+   "sha256": "f4ae930c15792ec26346af0d9f73b3db3b51accb7d0a087bae05456ebdbbfd8d"
   },
   "releases/0000000000000000000000000000000000000000/chat/encounters/thread-patch.mjs": {
    "bytes": 5278,
@@ -1115,8 +1115,8 @@
    "sha256": "696981794e182d921352984a32617b0ff08994995e8e1fcde3fe9f35646daba9"
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
-   "bytes": 60908,
-   "sha256": "3409eeab16a7902d37f1cc2ff435fc3b8b14885eecf36c27208d69088e18482f"
+   "bytes": 61769,
+   "sha256": "0325e2b48590e4643c7ce4cfcea4066116caa9e2a527b7e96b01ce160b141eb6"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4969,
@@ -1594,9 +1594,17 @@
    "bytes": 36950,
    "sha256": "27a4b8fa49006424dbfa3c1c4a101434519eb4aec259a2185de1424e5068a723"
   },
+  "releases/0000000000000000000000000000000000000000/vendor/authored-profiles/src/core/content-schema.mjs": {
+   "bytes": 8931,
+   "sha256": "cc945736df4470192a8373518b42f1f89117a6e3f09ffae7ce5149434b0b8df7"
+  },
   "releases/0000000000000000000000000000000000000000/vendor/authored-profiles/src/core/content-schema.neutral.mjs": {
    "bytes": 8882,
    "sha256": "faefc9a5167efa829ad538e609ae0c8480167a786599c746069dac93dd30bbaf"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/authored-profiles/src/core/content.mjs": {
+   "bytes": 589,
+   "sha256": "5730bc96a93b104706155330bbd4b886131ceea17e242434abdc1aae4e478dad"
   },
   "releases/0000000000000000000000000000000000000000/vendor/authored-profiles/src/core/plc-projection.mjs": {
    "bytes": 2048,
@@ -1609,6 +1617,18 @@
   "releases/0000000000000000000000000000000000000000/vendor/authored-profiles/src/core/providers.mjs": {
    "bytes": 17448,
    "sha256": "ec6a493a562e3ce60b302daacb610262293a158e144d1f9673f99255853f1af4"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/authored-profiles/src/core/workflow-resource.mjs": {
+   "bytes": 6414,
+   "sha256": "c31b36a7f93a4130e4bf17c1413e9a6fe36bb11800022995761ef088e45e59f6"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/authored-profiles/src/core/workflows.mjs": {
+   "bytes": 66590,
+   "sha256": "34743406b8d2bf985ce5c7a232760e6781d01c1ebc428a7e54274e5ccb8e6bb0"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/authored-profiles/workflow-resource/index.mjs": {
+   "bytes": 400,
+   "sha256": "065c8aef47922034b6a8423f582ae55156af0b401282798c6e12f1d837731490"
   },
   "releases/0000000000000000000000000000000000000000/vendor/connector-browser-esm/LICENSE": {
    "bytes": 34523,
@@ -1667,8 +1687,8 @@
    "sha256": "802e46c9e6bf5a295ed08ff9debdd12d3d5c3b6f16d898ffac0ed6a7b40b06f4"
   },
   "sw.js": {
-   "bytes": 39738,
-   "sha256": "8c56a1551ecd69b5023ff8e41138b611368971645396456d7fee9abbe4111bf6"
+   "bytes": 40259,
+   "sha256": "6f71be1a9df118cd32949393692e12b454b5af977e750975e1a7c7917cd4b541"
   },
   "version.json": {
    "bytes": 170,
