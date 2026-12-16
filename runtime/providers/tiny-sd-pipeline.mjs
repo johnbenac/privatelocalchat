@@ -109,13 +109,25 @@ const VAE_SCALE = 8;
 const LATENT_SCALE = 0.18215;
 const TILE_HALO = 8;
 
-/** Decode one full frame, or crop each overlapped tile back to its own region. */
+/** How much one tile counts at a pixel along one axis. Where a neighbour overlaps (a band of
+ * 2 * halo latents centred on the boundary) it falls linearly from 1 to 0, and the neighbour's
+ * rises from 0 to 1, so the two always add up to 1; elsewhere, and at the frame's own edges, 1.
+ * The VAE normalises each tile by its own statistics, so a hard crop leaves a visible seam. */
+function axisWeight(pixel, own0, own1, dec0, dec1, halo) {
+  const u = (pixel + 0.5) / VAE_SCALE;
+  let w = 1;
+  if (dec0 < own0) w = Math.min(w, Math.max(0, (u - (own0 - halo)) / (2 * halo)));
+  if (dec1 > own1) w = Math.min(w, Math.max(0, ((own1 + halo) - u) / (2 * halo)));
+  return w;
+}
+
+/** Decode one full frame, or overlapped tiles blended across their overlap. */
 export async function decodeLatents({ort, vae, latents, side, tileSize = 0, signal}) {
   if (tileSize !== 0 && tileSize !== 32) throw new RangeError('Unsupported VAE tile size.');
   const tile = tileSize || side;
   const halo = tileSize ? TILE_HALO : 0;
   const width = side * VAE_SCALE;
-  const rgba = new Uint8ClampedArray(width * width * 4);
+  const sum = new Float64Array(width * width * 3), weight = new Float64Array(width * width);
   for (let y = 0; y < side; y += tile) {
     for (let x = 0; x < side; x += tile) {
       signal?.throwIfAborted();
@@ -143,14 +155,20 @@ export async function decodeLatents({ort, vae, latents, side, tileSize = 0, sign
             sample.dims[2] !== dh || sample.dims[3] !== dw) throw new Error('Unexpected VAE output shape.');
         const pixels = sample.data;
         if (pixels.length !== 3 * dh * dw) throw new Error('Unexpected VAE output length.');
-        for (let row = y * VAE_SCALE; row < Math.min(y + tile, side) * VAE_SCALE; row++) {
-          for (let col = x * VAE_SCALE; col < Math.min(x + tile, side) * VAE_SCALE; col++) {
-            const target = (row * width + col) * 4;
-            const source = (row - top * VAE_SCALE) * dw + col - left * VAE_SCALE;
+        const ownRight = Math.min(x + tile, side), ownBottom = Math.min(y + tile, side);
+        const wx = new Float32Array(dw);
+        for (let col = 0; col < dw; col++) wx[col] = axisWeight(left * VAE_SCALE + col, x, ownRight, left, right, halo);
+        for (let row = 0; row < dh; row++) {
+          const wy = axisWeight(top * VAE_SCALE + row, y, ownBottom, top, bottom, halo);
+          if (wy === 0) continue;
+          for (let col = 0; col < dw; col++) {
+            const wt = wy * wx[col];
+            if (wt === 0) continue;
+            const target = (top * VAE_SCALE + row) * width + left * VAE_SCALE + col, source = row * dw + col;
             for (let channel = 0; channel < 3; channel++) {
-              rgba[target + channel] = Math.round((pixels[channel * dh * dw + source] / 2 + 0.5) * 255);
+              sum[target * 3 + channel] += wt * (pixels[channel * dh * dw + source] / 2 + 0.5) * 255;
             }
-            rgba[target + 3] = 255;
+            weight[target] += wt;
           }
         }
       } finally {
@@ -158,6 +176,11 @@ export async function decodeLatents({ort, vae, latents, side, tileSize = 0, sign
         tensor.dispose?.();
       }
     }
+  }
+  const rgba = new Uint8ClampedArray(width * width * 4);
+  for (let i = 0; i < width * width; i++) {
+    for (let channel = 0; channel < 3; channel++) rgba[i * 4 + channel] = Math.round(sum[i * 3 + channel] / weight[i]);
+    rgba[i * 4 + 3] = 255;
   }
   return {rgba, w: width, h: width};
 }

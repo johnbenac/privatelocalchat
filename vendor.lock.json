@@ -377,7 +377,7 @@
         "structured.mjs": "868ad990d64ff28e4e8c94dd0d6692b5db12bbb163f30dd02e8ddbf40b1f4fe8",
         "tar-core.mjs": "63f6ae435bd3a846d08d168a2033a0aad38f01641afbc4363b52ce89b6f701c5",
         "think.mjs": "62a8326cc7d05d249e59e2d22dbd5ffb37be9a1eb5c3114918a5780a8d15e663",
-        "tiny-sd-pipeline.mjs": "5cafe0825fdda321717fa6acebbf76a9cb4d4f7602c741eb101ccf01c833490c",
+        "tiny-sd-pipeline.mjs": "6fde044bb60be500822cd3189ffc64f55effe9ca1dc5fb71c96dbc8921486f36",
         "vendor/noble-hashes/2.4.0/LICENSE": "4f221aee6e072336700c408c68ab3b96a3fc09f6aebe6f48f1bd99e5ef13faec",
         "vendor/noble-hashes/2.4.0/_md.js": "60cf3010fda89e3e4d3f0e7ff1ce249e9c467f34b4fd41b6fd6101d9f69be763",
         "vendor/noble-hashes/2.4.0/_u64.js": "b09da8c07fe8187c07649494cdb7cd0bcf13df90b506a9473d19e4d5f8c2e102",
@@ -404,13 +404,13 @@
       "name": "model-runtime",
       "owner": "plc",
       "package": {
-        "file": "model-runtime-1.17.0.tar.gz",
-        "sha256": "81ba513453b6bb37d388d2ef890f26be1e97c7bf5e98b364da720c7c4a9bc679",
+        "file": "model-runtime-1.17.1.tar.gz",
+        "sha256": "9790318d9f05299799b1564f9e445da2770fde83dbd18798ad330aeff81507ff",
         "type": "generic"
       },
       "path": "runtime/providers",
-      "tree_sha256": "a3e18c255efa56261075a1058e5e8b77f503e62b116260433e1cad32e41cec8e",
-      "version": "1.17.0"
+      "tree_sha256": "74e2b35444bd3ed317b68611e9296ef59a40568489299fc85adb3bff8a1caec4",
+      "version": "1.17.1"
     },
     {
       "files": {

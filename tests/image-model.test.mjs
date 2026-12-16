@@ -87,12 +87,12 @@ test("without WebGPU it is not available: the row says so in plain words, Downlo
   assert.deepEqual(r.asked, []); assert.deepEqual(r.source.opens, []);
 });
 
-test("a phone is told the plain warning and still may download; the ten-gigabyte peak is only ever 'measured on one computer'", async () => {
+test("a phone is told the plain warning and still may download; the ten-gigabyte peak is only ever 'on one computer'", async () => {
   const phone = rig({ env: { ...WEBGPU, deviceMemoryGB: 4, webgpu: { ...WEBGPU.webgpu, maxBufferSize: 2 ** 30 } }, ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)" });
   const [vm] = imageRows(await phone.model.init());
   const text = vm.advisories.map((a) => a.text);
   assert.ok(text.includes("On a phone this may be slow, or may not work."));
-  assert.ok(text.some((t) => /about 10 GB of memory at its peak \(measured on one computer\)/.test(t)));
+  assert.ok(text.some((t) => /^On one computer drawing peaked near 10 GB\./.test(t)));
   assert.ok(vm.advisories.some((a) => a.code === "buffer-limit"));
   assert.equal(vm.unavailable, false);
   assert.deepEqual(await phone.model.download(), { started: true }, "advice never stops a download");

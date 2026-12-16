@@ -178,6 +178,10 @@ The questions as they were asked:
 - Accessibility: alt text, focus on Stop, reduced motion.
 - Every timing figure carries a quiet-host load note. The report lists what is not shown (anyone looking at the pictures, quality of output, other devices).
 - CI uses a fixture engine, not Tiny SD; one real Tiny SD run on a desktop is retained as evidence (T1596).
+- Done 2026-12-16 (T3065): the first real Tiny SD drawing, on live privatelocal.chat (92eccb8) in Chrome 159 on an Apple M-series MacBook (18 GB): download 135 s, Step 1 at 20.8 s,
+  picture at 31.3 s, peak Chrome memory 4.1 GB in total. Its picture showed a seam where the four 256 px VAE tiles met (each tile is normalised by its own statistics and was cropped
+  hard); model-runtime 1.17.1 blends the overlap instead. That Mac's managed Chrome makes site data session-only, which caps a site at about 300 MB: the run used a disposable Chrome
+  with `--unlimited-storage`. Evidence: `/cosmoshot/store/privatelocalchat/qualification/t3065-mac-chrome-drawing-20261216/`.
 
 ## 17. Step plan: what each later card builds
 
