@@ -1,5 +1,6 @@
 // Builds the app, serves dist/, starts the fake provider and returns a Playwright page already configured for API mode.
 import {execFileSync,spawn} from 'node:child_process';
+import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 const playwright=createRequire(import.meta.url)('playwright');
 // PLC_E2E_ENGINE picks the browser engine: chromium (the default), firefox or webkit. An unknown name is refused rather than falling back.
@@ -17,7 +18,18 @@ export async function launch({build=true,port:basePort=18271,viewport={width:128
  if(build)execFileSync('node',['scripts/build.mjs'],{stdio:'pipe',env:{...process.env,DEPLOY_BRANCH:process.env.PLC_E2E_BRANCH||'local',...devSite(process.env.PLC_E2E_BRANCH)}});
  const web=spawn('node',['scripts/serve.mjs'],{env:{...process.env,PORT:String(port)},stdio:'pipe'});
  const api=await startFakeApi();
+ let webLog='';web.stdout.on('data',d=>{webLog+=d;});web.stderr.on('data',d=>{webLog+=d;});
  for(let i=0;i<50;i++){try{if((await fetch(`http://127.0.0.1:${port}/`)).ok)break;}catch{}await sleep(100);}
+ // the page must be served by THIS server from the dist/ just built: another program already on the port (a server left from an earlier run)
+ // would answer instead and every check would run against some other build
+ if(build){
+  const built=JSON.parse(readFileSync('dist/version.json','utf8'));
+  let served=null;try{served=await (await fetch(`http://127.0.0.1:${port}/version.json`)).json();}catch{}
+  if(web.exitCode!==null||!served||served.commit!==built.commit||served.builtAt!==built.builtAt){
+   web.kill();await api.close?.();
+   throw new Error(`E2E harness: port ${port} is not served by this run's server (it answers ${served?JSON.stringify({commit:served.commit,builtAt:served.builtAt}):'nothing'}, this build is ${JSON.stringify({commit:built.commit,builtAt:built.builtAt})}). Another program is probably using the port: stop it, or set E2E_PORT_OFFSET. Server output: ${webLog.trim().slice(0,300)}`);
+  }
+ }
  const contextOptions={viewport,serviceWorkers,...(touch?{isMobile:true,hasTouch:true,deviceScaleFactor:2}:{})};
  const browser=profileDir?null:await browserType.launch({args:launchArgs});
  const context=profileDir?await browserType.launchPersistentContext(profileDir,{...contextOptions,args:launchArgs}):await browser.newContext(contextOptions);

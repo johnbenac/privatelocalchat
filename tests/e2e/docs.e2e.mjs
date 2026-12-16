@@ -38,7 +38,9 @@ const more=async(loc,action)=>{await loc.locator('[data-action="more"]').click()
 
 const requests=async()=>(await (await fetch(`http://127.0.0.1:${h.api.port}/__requests`)).json());
 const settle=async()=>{await page.waitForFunction(()=>/^(Response complete\.|The response was interrupted)/.test(document.querySelector('#generationStatus').textContent));await page.waitForFunction(()=>!document.querySelector('#stopGeneration').offsetParent);};
-const send=async text=>{await page.fill('#messageInput',text);await page.click('#sendBtn');await settle();};
+// a send is stored before it is shown and sent, so the status line can still say the previous chat's "Response complete." for a moment:
+// wait until the fake provider has received this request (or a moment has passed, for a send that is not meant to reach it), then settle
+const send=async text=>{const before=(await requests()).length;await page.fill('#messageInput',text);await page.click('#sendBtn');for(let i=0;i<100&&(await requests()).length<=before;i++)await page.waitForTimeout(50);await settle();};
 // attach the way a person does: composer + menu, then "Add photos & files" opens the file picker
 const attach=async f=>{await page.click('#shellPlus');const [fc]=await Promise.all([page.waitForEvent('filechooser'),page.click('.shell-pop-row:has-text("Add photos & files")')]);await fc.setFiles(f);};
 const library=async()=>{await page.click('#shellRail button[aria-label="Library"]');};
