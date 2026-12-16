@@ -9,6 +9,7 @@
 import {
   PICTURE_LIMITS, pictureDocument, pictureSentence, pictureAlt, honestyLine, LOOK_NOTE, pictureDetails, roomForPicture, checkDrawRequest, randomSeed, makePictureRecord, SAFARI_LINE
 } from "./pictures-model.mjs";
+import { deriveTitle, hasDefaultTitle } from "../threads.mjs";
 
 export const MEMORY_NOTE = "Drawing needs a lot of memory. On one computer it peaked near 10 GB. Your device may need more or less.";
 export const LICENCE_LINE = "Shared under the OpenRAIL-M licence, which limits some uses.";
@@ -63,7 +64,7 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     const where = el("p", "muted", WHERE);
     const memory = el("p", "muted", MEMORY_NOTE);
     const licence = el("p", "muted"); licence.append(LICENCE_LINE + " ");
-    const read = el("button", "link-button", "Read the licence"); read.type = "button";
+    const read = el("button", "link-btn", "Read the licence"); read.type = "button";
     read.addEventListener("click", async () => {
       const text = await ctl?.readLicence?.().catch(() => null);
       openDialog({ title: "Tiny SD licence", content: el("pre", "licence-text", text || "The licence is saved beside the model when it is downloaded. Download the model to read it here."), actions: [{ label: "Close", primary: true }] });
@@ -119,9 +120,19 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     const room = roomForPicture(thread);
     if (!room.ok) { showToast(room.message, 9000); return; }
     const userMessage = makeMessage("user", request.prompt);
+    // a chat that begins with a drawing is named after its prompt, as one that begins with a message is (chat/core/sender.mjs)
+    const titleBefore = thread.title;
+    const derived = thread.messages.every((m) => m.role !== "user") && hasDefaultTitle(thread) ? deriveTitle(request.prompt) || null : null;
+    if (derived) thread.title = derived;
     thread.messages.push(userMessage); touch(thread);
+    const showTitle = () => { const input = doc.getElementById("threadTitleInput"); if (input && app.currentThreadId() === thread.id) input.value = thread.title || ""; };
+    showTitle();
     const saved = await app.persistThreads(thread.id, "Your prompt was not saved, so nothing was drawn");
-    if (!saved.saved && !saved.unknown) { const i = thread.messages.indexOf(userMessage); if (i >= 0) thread.messages.splice(i, 1); renderMessages(thread); return; }
+    if (!saved.saved && !saved.unknown) {
+      const i = thread.messages.indexOf(userMessage); if (i >= 0) thread.messages.splice(i, 1);
+      if (derived && thread.title === derived) { thread.title = titleBefore; showTitle(); }
+      renderMessages(thread); app.renderThreadList(); return;
+    }
     const answer = makeMessage("assistant", "Drawing a picture…", { status: STATUS.STREAMING, model: "Tiny SD" });
     thread.messages.push(answer);
     const controller = new AbortController();

@@ -100,6 +100,7 @@ try{
  const kept=d.find(x=>x.id===msgs[0].pictures[0].docId);
  assert(kept&&kept.kind==='picture'&&kept.png&&kept.sha256===msgs[0].pictures[0].sha256,'the bytes are a picture document with their hash: '+JSON.stringify(d));
  assert(outside.length===0,'nothing was sent off this device: '+outside.join(', '));
+ assert(await page.evaluate(id=>JSON.parse(localStorage.getItem('chatThreads')||'[]').find(t=>t.id===id)?.title,msgs[0].thread)==='A lighthouse on a cliff at dusk','a chat that begins with a drawing is named after its prompt');
  ok('draws in the chat with progress, keeps the picture and its record, sends nothing');
 
  // a reload shows it again from storage
