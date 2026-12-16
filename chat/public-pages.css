@@ -114,7 +114,8 @@ main { padding-block: var(--plc-space-8) 0; display: block; }
 .issue-summary { list-style: none; padding: 0; }
 .issue-summary li { padding: var(--plc-space-2) 0; border-bottom: 1px solid var(--plc-border); }
 .update-meta, .update-links { color: var(--plc-muted); font-size: 0.95rem; }
-.update h3 a { color: inherit; text-decoration: none; }
+/* an entry title is a link on its own line, so it gets a target at least 24 px high */
+.update h3 a { color: inherit; text-decoration: none; display: inline-block; min-height: 24px; padding-block: 2px; }
 .update h3 a:hover { text-decoration: underline; }
 .feed-link { display: inline-flex; align-items: center; min-height: var(--plc-control-min); font-weight: 600; }
 
