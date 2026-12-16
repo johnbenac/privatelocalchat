@@ -7,7 +7,7 @@
 // memory only for a temporary chat). Nothing here sends anything anywhere: the engine runs in a worker on this device (chat/pictures/picture-engine.mjs), under the memory
 // manager's lease (chat/models/image-resident.mjs), and the model's files are the ones the person downloaded in Settings > Models.
 import {
-  PICTURE_LIMITS, pictureDocument, pictureSentence, pictureAlt, honestyLine, LOOK_NOTE, pictureDetails, roomForPicture, checkDrawRequest, randomSeed, makePictureRecord
+  PICTURE_LIMITS, pictureDocument, pictureSentence, pictureAlt, honestyLine, LOOK_NOTE, pictureDetails, roomForPicture, checkDrawRequest, randomSeed, makePictureRecord, SAFARI_LINE
 } from "./pictures-model.mjs";
 
 export const MEMORY_NOTE = "Drawing needs a lot of memory. On one computer it peaked near 10 GB. Your device may need more or less.";
@@ -77,11 +77,12 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     const refresh = () => {
       if (handle && !handle.root.isConnected) { unsubscribe(); return; }
       const snap = ctl?.snapshot?.() || null;
-      // no WebGPU, or WebGPU without 16-bit shader numbers: the engine refuses to start on either (picture-worker.mjs), so nothing is offered to download or draw
-      const cannot = snap?.device?.ok === false || Boolean(snap?.device?.advisory?.some((x) => x.code === "no-shader-f16"));
+      // no WebGPU, WebGPU without 16-bit shader numbers, or Safari (canRun in chat/models/image-model.mjs): nothing is offered to download or draw
+      const cannot = snap?.device?.ok === false;
       ready = Boolean(snap?.installed) && !cannot;
       let line = "";
-      if (!ctl || cannot) line = "On-device images are not available in this browser.";
+      if (snap?.device?.reason === "safari") line = SAFARI_LINE;
+      else if (!ctl || cannot) line = "On-device images are not available in this browser.";
       else if (!snap?.installed) line = snap?.busy ? "Tiny SD is downloading. You can draw when it has finished."
         : "Tiny SD is not on this device yet. Download the model while you are online (" + (snap ? (snap.sizeBytes / 1e9).toFixed(2) + " GB" : "about 1.1 GB") + ").";
       else if (snap?.device?.advisory?.some((x) => x.reason === "phone" || x.code === "phone")) line = "On a phone this may be slow, or may not work.";

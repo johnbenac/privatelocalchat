@@ -52,3 +52,17 @@ test("the words: phone, graphics, memory; the peak is always 'measured on one co
   assert.deepEqual(imageAdvisories(null), []);
 });
 test("nothing without a snapshot", () => assert.deepEqual(imageRows(null), []));
+
+test("Tiny SD is not offered where it cannot draw: no 16-bit shaders, or Safari; other advice stays advice", async () => {
+  const { canRun } = await import("../chat/models/image-model.mjs");
+  const CHROME = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
+  const SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15";
+  const ok = { kind: "image", ok: true, reason: null, advisory: [{ code: "memory-unknown" }] };
+  assert.deepEqual(canRun(ok, CHROME), ok);
+  assert.deepEqual(canRun({ ...ok, advisory: [{ code: "no-shader-f16" }] }, CHROME), { kind: "image", ok: false, reason: "no-shader-f16", advisory: [{ code: "no-shader-f16" }] });
+  assert.equal(canRun(ok, SAFARI).reason, "safari");
+  assert.equal(canRun(ok, SAFARI).ok, false);
+  const none = { kind: "image", ok: false, reason: "no-webgpu", advisory: [] };
+  assert.equal(canRun(none, SAFARI), none, "no WebGPU stays the reason");
+  assert.equal(canRun(null, CHROME), null);
+});

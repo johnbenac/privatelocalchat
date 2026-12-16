@@ -17,6 +17,7 @@ import { createDownloadRecovery } from "../../runtime/providers/prepare-device.m
 import { deviceVerdict } from "../../runtime/providers/device-policy.mjs";
 import { hasher, sha256Hex } from "./image-files.mjs";
 import { TINY_SD_REF, TINY_SD_LICENCE, TINY_SD_LICENCE_FILE, tinySdManifest } from "./image-manifest.mjs";
+import { webKitBrowser } from "../pictures/pictures-model.mjs";
 
 /** The storage key of the pending download request (classified in chat/vault/key-classes.mjs), and the Web Lock name that keeps two tabs from downloading at once. */
 export const IMAGE_INTENT_KEY = "plc.imageDownloadIntent.v1";
@@ -28,6 +29,15 @@ export function consentText({ label, downloadBytes, remainingBytes }) {
   const left = remainingBytes > 0 && remainingBytes < downloadBytes ? `${GB(remainingBytes)} still to download (${GB(downloadBytes)} in all)` : `The download is ${GB(downloadBytes)}`;
   return `${label} draws pictures on this device. ${left}, and it is saved in this browser. Your prompts and pictures are not sent anywhere. ` +
     `${label} is licensed under ${TINY_SD_LICENCE}: its use restrictions apply to everyone who uses it, and the licence text is saved beside the files.`;
+}
+
+// The shared policy gates only on WebGPU. Tiny SD's engine also refuses an adapter without 16-bit shader numbers (chat/pictures/picture-worker.mjs), and in Safari on a
+// Mac the drawing ended the page 2 of 2 times, so in both the model is not offered: no 1.09 GB download that can never draw. The other advice stays advice.
+export function canRun(verdict, userAgent = "") {
+  if (!verdict || verdict.ok === false) return verdict;
+  if (verdict.advisory?.some((a) => a.code === "no-shader-f16")) return { ...verdict, ok: false, reason: "no-shader-f16" };
+  if (webKitBrowser(userAgent)) return { ...verdict, ok: false, reason: "safari" };
+  return verdict;
 }
 
 export function createImageModel({
@@ -65,7 +75,7 @@ export function createImageModel({
     };
   }
   async function judge() {
-    try { verdict = deviceVerdict({ kind: "image", env: await getEnv(), userAgent: userAgent(), maxTouchPoints: maxTouchPoints() }); envError = null; }
+    try { verdict = canRun(deviceVerdict({ kind: "image", env: await getEnv(), userAgent: userAgent(), maxTouchPoints: maxTouchPoints() }), userAgent()); envError = null; }
     catch (e) { verdict = null; envError = String(e?.message || e); }
   }
 

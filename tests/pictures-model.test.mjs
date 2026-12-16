@@ -143,3 +143,22 @@ test("the document a picture is kept in: a PNG data URL with its size and hash, 
   const big = new Uint8Array(200000).map((_, i) => i & 255);
   assert.equal(pictureDocument({ id: "d3", bytes: big, width: 1, height: 1, sha256: "" }).dataUrl, "data:image/png;base64," + Buffer.from(big).toString("base64"), "large pictures are encoded in slices, the same bytes");
 });
+
+test("Safari and the browsers on its engine are told drawing does not work there yet; Chrome, Edge and Firefox are not", async () => {
+  const { webKitBrowser, SAFARI_LINE } = await import("../chat/pictures/pictures-model.mjs");
+  const webkit = [
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1",
+  ];
+  const other = [
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/147.0.7727.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.0; rv:133.0) Gecko/20100101 Firefox/133.0",
+    "",
+  ];
+  for (const ua of webkit) assert.equal(webKitBrowser(ua), true, ua);
+  for (const ua of other) assert.equal(webKitBrowser(ua), false, ua);
+  assert.match(SAFARI_LINE, /^Drawing does not work in Safari yet\./);
+});

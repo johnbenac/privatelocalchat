@@ -119,6 +119,14 @@ export function pictureDetails(record) {
 export const pictureCount = (thread) => (Array.isArray(thread?.messages) ? thread.messages : []).reduce((n, m) => n + (Array.isArray(m?.pictures) ? m.pictures.length : 0), 0);
 
 /** Whether one more picture fits in the chat: { ok } or { ok:false, message }. Nothing is ever deleted to make room. */
+/** Safari and every browser built on its engine (all of them on iPhone and iPad): on a Mac the drawing ended the page before a picture was drawn, 2 of 2 tries, so
+ * drawing is not offered there until it has been shown to work. Chromium (Chrome, Edge) and Firefox say so in their own words and are not caught. */
+export const SAFARI_LINE = "Drawing does not work in Safari yet. On a Mac it stopped the page before a picture was drawn.";
+export function webKitBrowser(userAgent = "") {
+  const ua = String(userAgent);
+  return /AppleWebKit\//.test(ua) && !/(Chrome|Chromium|HeadlessChrome)\//.test(ua);
+}
+
 export function roomForPicture(thread, limits = PICTURE_LIMITS) {
   const n = pictureCount(thread);
   if (n >= limits.perChat) return { ok: false, message: `This chat already holds ${limits.perChat} pictures, the most one chat can keep. Delete a picture, or save pictures to your device and delete them here, then draw again.` };
