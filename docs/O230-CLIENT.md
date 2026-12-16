@@ -114,3 +114,55 @@ passing runs, their comparison in `COMPARISON.md`, `SHA256SUMS`). Both runs meas
 `navigator.storage.persisted()` as false: the browser may evict the profile's data under storage
 pressure, and with it both people. The model's replies were identical across the runs because
 generation is deterministic here; the driver requires only a committed, non-empty reply.
+
+## Combined witness leg
+
+PLC reproduces Sonalon's T2615 receipts, then runs a new encounter through
+the unmodified loopback HTTP adapter. Use Node 22.24.0, GNU tar, Playwright
+1.59.1 and its headless Chromium 147.0.7727.15. Download the archive first.
+
+```sh
+node tools/o230/combined-leg.mjs --out /absolute/new-run --sonalon /absolute/sonalon-3291ed1f.tar.gz --platform /absolute/platform --scratch /absolute/private
+```
+
+Only `--out` is required on the qualification host. Scratch defaults to its
+parent. The driver removes its own temporary tree and fresh browser profile.
+Keep `receipts.json` and `witness.md`. Each scenario must have `pass: true`.
+
+- Sonalon release `3291ed1fd8ba8a3531d8b76dec62620d30d2dc88` (AGPL-3.0-only),
+  [source archive](https://cdn.aiofourown.com/sonalon/source/sonalon-ee8b2174ae7a-3291ed1fd8ba8a3531d8b76dec62620d30d2dc88.tar.gz),
+  SHA-256 `503aad9bfd4c40e5b37be3faf7b811d6cf4c8a88591c94921fca23f9697cee27`.
+  Default file `/var/lib/cosmoshot/plc-t2593c/input/sonalon-3291ed1f.tar.gz`.
+- Platform `d2ac73d9b12779358ab409d7dbfa74cbfa06dc0a`,
+  `foundation/o230-effects/store.mjs` under the supplied directory, SHA-256
+  `48d06e2e593bdeff4583150338c79cea2aefb78cf35335df4c5100cb2a42cbb8`.
+  By default git reads that revision from `/cosmoshot/platform`.
+- Published receipts SHA-256 `167488c6007d52436dadbb610bf287557f8b40c40114a007207ac36e89382bec`.
+  Canonical SHA-256 `ca8842ab40e79b4f766996088279bdeebaadf181de1142ff9b87efe8897752cc`.
+
+| Acceptance item | Scenario | Receipt fields | Limit |
+| --- | --- | --- | --- |
+| Published receipts | Run Sonalon's replay command and check all 20 results and both hashes. | reproduction | Separate process and world. |
+| Two humans | Compare principals, bodies, presences and controllers for both Alex labels. | scenarios.identity | Labels come from the pinned config. |
+| Overlap | Send two poses and two motions together. Tick each body of the same person in a different place. | scenarios.overlap | One logical instant. The adapter serializes requests. |
+| Shared act | Try the first human's cupboard offer as the other human, then as its owner. | scenarios.act | Scripted act only. |
+| Private episodes | Check each offers list and workshop activity. | scenarios.act, scenarios.receiving.views | Workshop belongs to the person alone. |
+| Reconnect | Replace the first human and garden controllers. Check higher epochs, stable handles, world IDs and stale refusals. | scenarios.reconnect, ledger.epochs | The spatial permit command gives party and body IDs. Only the producer replay checks world count. |
+| Human revocation | Retire the second human. Probe readmission and all survivors. | scenarios.humanRevocation | Keeper action. |
+| Body revocation | Revoke garden. Check the first human and workshop still act. | scenarios.bodyRevocation | Separate body leases. |
+| Local stop | Try workshop motion and an effect after stop. | scenarios.stop | Process lifetime only. |
+| Exclusive effect | Try too early and as stale holder. Commit once, retry and conflict at version zero. | scenarios.effects | Compare original sink responses. Every successful replay also emits an effect episode. Only the producer replay inspects the sink directly. |
+| Attribution and scope | Compare every PLC view with the source episodes by ID and principal. | scenarios.receiving, ledger.episodes | One trusted page sees the entire fixture ledger. No wire filtering. |
+| Limits | Record provider, transport and scope. | provider, limits | No phone, inference, real admission or restart claim. |
+
+T2615 emits controller handles and audience strings. PLC expects participants
+and audience lists. The driver joins admissions to participants by handle,
+including past controllers. It uses the unchanged `chat/encounters/records.mjs`
+in Chromium. It records each episode as external JSON in a scratch ledger
+with its original occurrence ID. Shared maps to the encounter, private human
+offers to that principal, and bare private to the shared person. PLC's
+`audienceWithin` selects each historical view. The check covers ledger rules
+only. It does not exercise the chat UI, live access after revocation or storage.
+The person has two simulated bodies and a bound presence in the encounter.
+The resident avatar is idle. The scripted provider uses no model or speech.
+Hosted invitations belong to the hosted leg. Phone proof remains T2616.
