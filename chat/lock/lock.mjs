@@ -1,6 +1,6 @@
 // The app lock and the "not locked" reminder.
 //   With a passcode the app opens on a closed padlock and a passphrase field. It is a screen lock: it hides chats, it does not encrypt what the browser stores.
-//   With no passcode the app opens on a short reminder (an open padlock inside a countdown ring) with a button to add one; doing nothing continues into the app.
+//   With no passcode the app opens on a reminder (an open padlock) with a button to add one; it waits for a choice, and Escape continues into the app.
 //   With the encrypted vault on (chat/vault/), locking is real: "Lock now" forgets the key and reloads, and the next visit asks for the passphrase (or Face ID / Touch ID) before anything is read.
 // Everything the page provides is passed in, so this file reads on its own. createLock({...}).start() runs once as the page starts.
 // `vault` is chat/vault/vault-control.mjs (or null where there is none).
@@ -291,42 +291,29 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
     ] });
   }
 
-  // ---- the "not locked" reminder: when the app opens with no passcode, a short splash says so, with a countdown ring and a big open padlock to add one ----
-  const SPLASH_KEY = 'plc.lockSplash.v1', SPLASH_MS = 2500;
+  // ---- the "not locked" reminder: when the app opens with no passcode, a splash says so, with a big open padlock to add one, and waits for a choice ----
+  const SPLASH_KEY = 'plc.lockSplash.v1';
   function showLockSplash() {
     const root = el('div', 'lock-splash'); root.id = 'lockSplash'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-labelledby', 'splashTitle');
     const card = el('div', 'lock-splash-card');
     const title = el('h2', null, 'This app is not locked'); title.id = 'splashTitle';
     const lead = el('p', 'lock-splash-lead', 'Anyone who can use this device can open it and read your chats.');
-    const NS = 'http://www.w3.org/2000/svg', ring = document.createElementNS(NS, 'svg'); ring.setAttribute('viewBox', '0 0 100 100'); ring.setAttribute('class', 'lock-ring'); ring.setAttribute('aria-hidden', 'true');
-    const track = document.createElementNS(NS, 'circle'), arc = document.createElementNS(NS, 'circle');
-    for (const c of [track, arc]) { c.setAttribute('cx', '50'); c.setAttribute('cy', '50'); c.setAttribute('r', '46'); c.setAttribute('fill', 'none'); c.setAttribute('stroke-width', '5'); }
-    track.setAttribute('class', 'lock-ring-track'); arc.setAttribute('class', 'lock-ring-arc'); arc.style.animationDuration = SPLASH_MS + 'ms'; ring.append(track, arc);
     const add = el('button', 'lock-add'); add.type = 'button'; add.id = 'splashAdd'; add.setAttribute('aria-label', 'Add a passcode');
-    add.append(ring, padlock(true, 'lock-add-icon'), el('span', 'lock-add-label', 'Add a passcode'));
+    add.append(padlock(true, 'lock-add-icon'), el('span', 'lock-add-label', 'Add a passcode'));
     const skip = el('button', 'link-btn lock-skip', 'Continue without a passcode'); skip.type = 'button'; skip.id = 'splashSkip';
     const never = el('button', 'link-btn lock-never', 'Don’t remind me again'); never.type = 'button'; never.id = 'splashNever';
-    const status = el('p', 'sr-only'); status.setAttribute('role', 'status'); status.textContent = 'This app is not locked. Continuing in a moment.';
+    const status = el('p', 'sr-only'); status.setAttribute('role', 'status'); status.textContent = 'This app is not locked. Choose “Add a passcode” or “Continue without a passcode”.';
     const fine = el('p', 'lock-disclaimer', DISCLAIMER);
     card.append(title, lead, add, skip, never, fine, status); root.appendChild(card); document.body.appendChild(root);
     appEl.inert = true; appEl.setAttribute('aria-hidden', 'true');
-    let done = false, timer = null;
+    let done = false;
     const finish = after => {
-      if (done) return; done = true; window.clearTimeout(timer);
+      if (done) return; done = true;
       root.remove(); document.documentElement.classList.remove('splashing'); appEl.inert = false; appEl.removeAttribute('aria-hidden');
       if (after) after(); else focusComposer?.({ preventScroll: true });
     };
-    timer = window.setTimeout(() => finish(), SPLASH_MS);
-    // the countdown is only for someone who does nothing: any key, touch, pointer over the card or focus change stops it, and then it waits for a choice
-    // (someone reading slowly, with a screen reader or the keyboard, does not lose it); Escape continues without a passcode; Tab stays inside
-    let armed = false; // the splash's own first focus is not the person
-    const hold = () => {
-      if (!armed || done || timer === null) return;
-      window.clearTimeout(timer); timer = null;
-      arc.style.animationPlayState = 'paused'; root.classList.add('lock-splash-held');
-      status.textContent = 'This app is not locked. Choose “Add a passcode” or “Continue without a passcode”.';
-    };
-    for (const type of ['keydown', 'pointerdown', 'pointermove', 'focusin', 'wheel']) root.addEventListener(type, hold, { passive: true });
+    // no timer: a reminder that closed itself took the choice from anyone reading slowly, with a screen reader or magnification, or who looked away
+    // (Brand's decision of 16 Dec 2026, T1323, WCAG 2.2.1). It waits for a choice; Escape is "Continue without a passcode"; Tab stays inside.
     const stops = [add, skip, never];
     root.addEventListener('keydown', e => {
       if (e.key === 'Escape') { e.preventDefault(); finish(); return; }
@@ -339,7 +326,6 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
     skip.addEventListener('click', () => finish());
     never.addEventListener('click', () => { try { localStorage.setItem(SPLASH_KEY, 'off'); } catch { /* ignore */ } showToast('The reminder is off. You can turn it back on in Settings > Security.'); finish(); });
     add.focus({ preventScroll: true });
-    armed = true;
   }
   const reminderOn = () => { try { return localStorage.getItem(SPLASH_KEY) !== 'off'; } catch { return true; } };
   const setReminder = on => { try { if (on) localStorage.removeItem(SPLASH_KEY); else localStorage.setItem(SPLASH_KEY, 'off'); } catch { /* ignore */ } };

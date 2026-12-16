@@ -1,6 +1,8 @@
 import {chromium} from 'playwright';
 import {writeFile} from 'node:fs/promises';
 const c=await chromium.launchPersistentContext(process.env.BROWSER_PROOF_PROFILE || 'work/cancellation-browser-profile',{headless:true,executablePath:process.env.CHROME_EXECUTABLE,env:process.env,args:JSON.parse(process.env.BROWSER_ARGS || '[]')});
+// the not-locked reminder waits for a choice (no timer), so this run turns it off, as the e2e harness does
+await c.addInitScript(()=>{if(!localStorage.getItem('plc.lockSplash.v1'))localStorage.setItem('plc.lockSplash.v1','off');});
 const p=await c.newPage();
 p.on('pageerror',e=>console.log('pageerror',e.message));
 const ticker=setInterval(async()=>{try{console.log('STATUS',await p.locator('#generationStatus').textContent());}catch{}},10000);

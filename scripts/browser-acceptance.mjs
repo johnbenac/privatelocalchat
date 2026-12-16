@@ -4,6 +4,9 @@ const origin=process.env.PROOF_ORIGIN||'https://dev.privatelocal.chat';
 await mkdir('work/evidence',{recursive:true});
 const evidence={origin,startedAt:new Date().toISOString(),steps:[],errors:[],unexpectedRequests:[]};
 let context=await chromium.launchPersistentContext(process.env.BROWSER_PROOF_PROFILE || 'work/browser-profile',{headless:true,executablePath:process.env.CHROME_EXECUTABLE,env:process.env,args:JSON.parse(process.env.BROWSER_ARGS || '[]')});
+// the not-locked reminder waits for a choice (no timer), so this run turns it off, as the e2e harness does
+const noReminder=c=>c.addInitScript(()=>{if(!localStorage.getItem('plc.lockSplash.v1'))localStorage.setItem('plc.lockSplash.v1','off');});
+await noReminder(context);
 let page=await context.newPage();
 page.on('pageerror',e=>evidence.errors.push(e.message));
 context.on('request',r=>{if(r.method()==='POST'||/benac\.dev|192\.168\./.test(r.url()))evidence.unexpectedRequests.push({method:r.method(),url:r.url()});});
@@ -44,7 +47,7 @@ try{
  await context.close();
  context=await chromium.launchPersistentContext(process.env.BROWSER_PROOF_PROFILE || 'work/browser-profile',{headless:true,executablePath:process.env.CHROME_EXECUTABLE,env:process.env,args:JSON.parse(process.env.BROWSER_ARGS || '[]')});
  context.on('request',r=>{if(r.method()==='POST'||/benac\.dev|192\.168\./.test(r.url()))evidence.unexpectedRequests.push({method:r.method(),url:r.url()});});
- await context.route(/benac\.dev|192\.168\./,r=>r.abort());await context.setOffline(true);page=await context.newPage();page.on('pageerror',e=>evidence.errors.push(e.message));
+ await noReminder(context);await context.route(/benac\.dev|192\.168\./,r=>r.abort());await context.setOffline(true);page=await context.newPage();page.on('pageerror',e=>evidence.errors.push(e.message));
  await page.goto(origin);await page.waitForFunction(()=>window.localModels?.state?.host.state==='running',null,{timeout:120000});await idle();
  await page.locator('#loadModel').click();const reopened=await idle();if(reopened.load.state!=='ready')throw Error('Offline reload failed: '+JSON.stringify(reopened.lastError));
  await page.locator('#messageInput').fill('In one short sentence, say that you are ready.');await page.locator('#sendBtn').click();
