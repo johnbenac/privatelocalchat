@@ -104,7 +104,7 @@ try{
  await flag('lie','vae_decoder/model.onnx');await reload();await openModels();
  await card().getByRole('button',{name:'Download',exact:true}).click();await dialog('Download');
  await page.waitForFunction(()=>document.querySelector('#imageModel .model-row')?.dataset.state==='failed',null,{timeout:30000});
- assert(/checksum mismatch/.test(await rowText()),'the row says why: '+await rowText());
+ assert(/^Did not download\. Checksum mismatch/i.test((await page.locator('#imageModel .model-row .set-desc').textContent()).trim()),'the row says what did not happen, then why: '+await rowText());
  assert(!(await opfsFiles()).some(f=>f.name.includes('/vae_decoder/')),'the refused file is not kept');
  assert(await card().getByRole('button',{name:'Try again'}).count()===1,'and offers to try again');
  ok('a wrong file is refused');

@@ -266,7 +266,7 @@ export function createShell(app) {
     rows.push({ heading: "Voice for reading aloud" });
     for (const vm of voiceVMs(snap)) {
       const extra = vm.kind === "system" ? [] : [vm.recommended ? "Recommended for this device" : vm.advice, vm.failures && vm.state !== "failed" ? "failed before: " + vm.failures.reason : ""];
-      rows.push({ label: vm.label, parts: rowParts(vm, extra), checked: vm.inUse, keepOpen: true, onClick: () => pickVoice(vm.id) });
+      rows.push({ label: vm.label, parts: rowParts(vm, extra, { picker: true }), checked: vm.inUse, keepOpen: true, onClick: () => pickVoice(vm.id) });
     }
     rows.push({ divider: true });
     const total = snap.totalBytes;
@@ -346,7 +346,7 @@ export function createShell(app) {
     const lm = host.models, rows = [{ heading: "On this device" }];
     // the same rows as Settings > Models, built from the same view-model (chat/models/models-view.mjs)
     for (const vm of lm?.state ? langVMs(lm.state, { mode: lm.mode, hide: lm.qualityAvailable === false ? ["default"] : [] }) : []) {
-      rows.push({ label: vm.label, parts: rowParts(vm), checked: vm.inUse, keepOpen: true, onClick: () => toggleLocal(vm.id) });
+      rows.push({ label: vm.label, parts: rowParts(vm, [], { picker: true }), checked: vm.inUse, keepOpen: true, onClick: () => toggleLocal(vm.id) });
     }
     const api = $("modelSelect");
     if (api && [...api.options].some((o) => o.value)) {

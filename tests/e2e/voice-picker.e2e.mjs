@@ -91,7 +91,7 @@ try{
  await open();
  assert(/could not be set up: Connection timed out/.test(await page.locator('.shell-pop-note').first().textContent()),'the failure is explained in the menu');
  assert(await page.locator('.shell-pop-row[aria-checked="true"]',{hasText:'Kitten'}).count()===1,'the voice the person had stays selected');
- assert(/Failed: Connection timed out\. Tap to try again\./.test(await rowText('Kokoro')),'Kokoro says why it failed: '+await rowText('Kokoro'));
+ assert(/Did not download\. Connection timed out\. Choose it to try again\./.test(await rowText('Kokoro')),'Kokoro says why it failed: '+await rowText('Kokoro'));
  confirms=[];
  await vrow('Kokoro').click();
  await answer('Try again');

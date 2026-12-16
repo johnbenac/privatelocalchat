@@ -19,8 +19,16 @@ export const plainError = (text) => (isStorageLimit(text) ? STORAGE_LIMIT_LINE :
 export const approxSize = (n) => (n >= 1e10 ? Math.round(n / 1e9) + " GB" : n >= 1e9 ? (n / 1e9).toFixed(1).replace(/\.0$/, "") + " GB" : Math.max(1, Math.round((n || 0) / 1e6)) + " MB");
 export const sizeText = (n) => (n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : n >= 1e6 ? (n / 1e6 < 10 ? (n / 1e6).toFixed(1) : Math.round(n / 1e6)) + " MB" : Math.max(1, Math.round((n || 0) / 1e3)) + " KB");
 
-/** The one-line description of a model's state (no cost words: nothing is "free", "light" or "instant"). */
-export function stateLine(vm) {
+/** What a failed row says (Brand, 16 Dec 2026): what did not happen, then the reason as whole sentences in plain words. */
+const FAILED_WORDS = { download: "Did not download.", load: "Did not load.", test: "Did not work on this device." };
+const sentence = (text) => { const t = String(text).trim(); return t ? (t.charAt(0).toUpperCase() + t.slice(1)).replace(/[.\s]*$/, ".") : ""; };
+export function failedLine(vm) {
+  return [FAILED_WORDS[vm.failedStage] || FAILED_WORDS.download, vm.error ? sentence(vm.error) : ""].filter(Boolean).join(" ");
+}
+
+/** The one-line description of a model's state (no cost words: nothing is "free", "light" or "instant").
+ * `picker`: the row is in a composer menu, where choosing the row is the only way to try again (Settings has a "Try again" button beside it). */
+export function stateLine(vm, { picker = false } = {}) {
   switch (vm.state) {
     case "none": return vm.unavailable ? (vm.unavailableReason === "not-in-this-version" ? "Not available in this version" : "Not available in this browser") : "Not downloaded" + (vm.sizeBytes ? " (" + sizeText(vm.sizeBytes) + ")" : "");
     case "downloading": return vm.progressNote || (vm.progress != null ? "Downloading " + Math.round(vm.progress * 100) + "%" : "Downloading…");
@@ -29,7 +37,7 @@ export function stateLine(vm) {
     case "loading": return "Loading into memory…";
     case "loaded": return "In memory, ready";
     case "busy": return "Working now";
-    case "failed": return "Failed" + (vm.error ? ": " + String(vm.error).replace(/[.\s]*$/, "") : "") + ". Tap to try again.";
+    case "failed": return failedLine(vm) + (picker ? " Choose it to try again." : "");
     default: return "";
   }
 }
@@ -69,7 +77,9 @@ export function languageRows(lmState, { mode = "local", notes = TIER_NOTES, hide
     const failed = isSel && lmState.lastError && state !== "loaded" && !lmState.busy;
     return { id: tier, kind: "language", label: item.info?.label || item.info?.modelId || tier, modelId: item.info?.modelId, note: notes[tier] || (item.info?.provenance === "user-supplied-unverified" ? item.info.strengths : ""),
       sizeBytes: item.info?.downloadBytes ?? null, memoryBytes: item.info?.memory?.steadyBytes ?? null, bytesOnDevice: present, installed, partial: present > 0 && !installed,
-      inUse: mode === "local" && isSel, state: failed ? "failed" : state, progress, error: failed ? (lmState.lastError.message || String(lmState.lastError)) : null };
+      inUse: mode === "local" && isSel, state: failed ? "failed" : state, progress, error: failed ? (lmState.lastError.message || String(lmState.lastError)) : null,
+      // a download (install, repair) or a load into memory (load, the host, the engine) failed
+      failedStage: failed ? (["install", "repair"].includes(lmState.lastError.context) ? "download" : "load") : null };
   });
 }
 
@@ -100,7 +110,7 @@ export function voiceRows(snap) {
     let state = "none";
     if (v.state === "installing") state = "downloading"; else if (v.state === "testing") state = "testing"; else if (v.state === "failed") state = "failed";
     else if (v.state === "ready") state = v.memory === "loading" ? "loading" : v.memory === "speaking" ? "busy" : v.memory === "loaded" ? "loaded" : "downloaded";
-    return { id: v.id, kind: "voice", label: v.label, note: v.note, license: v.license, sizeBytes: v.size, bytesOnDevice: v.bytesOnDevice, inUse: v.selected, state,
+    return { id: v.id, kind: "voice", label: v.label, note: v.note, license: v.license, sizeBytes: v.size, bytesOnDevice: v.bytesOnDevice, inUse: v.selected, state, failedStage: state === "failed" ? (v.failedStage === "test" ? "test" : "download") : null,
       progress: v.progress?.total ? v.progress.done / v.progress.total : null,
       progressNote: v.progress?.phase === "connecting" ? "Connecting to the download server…" : v.progress?.phase === "retry" ? "Connection problem, trying again" + (v.progress.attempt ? " (" + v.progress.attempt + ")" : "") + "…" : null, error: plainError(v.error), failures: v.failures, advice: v.advice, recommended: v.recommended };
   });
@@ -111,7 +121,7 @@ export function speechInputRows(snap) {
   if (!snap?.localSupported && !snap?.local?.bytes) return [];
   const l = snap.local;
   return [{ id: "whisper-recognition", kind: "speech", label: l.label, note: l.source ? "from " + l.source : "", license: "", sizeBytes: l.megabytes ? l.megabytes * 1e6 : null, bytesOnDevice: l.bytes,
-    inUse: snap.mode === "local", state: l.state, progress: l.progress, error: l.error }];
+    inUse: snap.mode === "local", state: l.state, progress: l.progress, error: l.error, failedStage: l.state === "failed" ? "download" : null }];
 }
 
 /** Everything else the memory manager knows about (the embedding model, later image and OCR models), as read-only rows. */
@@ -119,7 +129,7 @@ export function speechInputRows(snap) {
 // listed here only while it is in memory (to offer Unload), never as "Downloaded" when it is not.
 export function otherRows(memorySnap, skipIds = ["chat-llm", "voice"]) {
   return (memorySnap?.residents || []).filter((r) => !skipIds.includes(r.id) && !(r.kind === "image" && r.state === "unloaded")).map((r) => ({
-    id: r.id, kind: r.kind, label: r.label.charAt(0).toUpperCase() + r.label.slice(1), state: r.busy && r.state === "loaded" ? "busy" : r.state === "unloaded" ? "downloaded" : r.state, sizeBytes: null, inUse: false, memoryBytes: r.estimateBytes }));
+    id: r.id, kind: r.kind, label: r.label.charAt(0).toUpperCase() + r.label.slice(1), state: r.busy && r.state === "loaded" ? "busy" : r.state === "unloaded" ? "downloaded" : r.state, failedStage: r.state === "failed" ? "load" : null, sizeBytes: null, inUse: false, memoryBytes: r.estimateBytes }));
 }
 
 // ---------------------------------------------------------------- the image model (Tiny SD, chat/models/image-model.mjs)
@@ -158,10 +168,10 @@ export function imageRows(snap) {
     else if (r.phase === "retrying") progressNote = r.reason === "stalled" ? "The download stalled, trying again…" : "Connection problem, trying again…";
     else if (r.phase === "pending" || r.phase === "checking" || r.phase === "waiting") progressNote = "Starting the download…";
   } else if (busy === "verify") { state = "downloading"; progressNote = "Checking the saved files…"; }
-  else if (r.phase === "download-failed") { state = "failed"; error = plainError(r.detail) || "The files could not be downloaded"; }
+  else if (r.phase === "download-failed") { state = "failed"; error = plainError(r.detail) || null; } // "Did not download." already says what happened
   const partial = !snap.installed && snap.bytesOnDevice > 0;
   const note = [unavailable ? "" : "draws pictures on this device", partial && state !== "downloading" ? sizeText(snap.bytesOnDevice) + " of the files are kept" : ""].filter(Boolean).join(" · ");
-  return [{ id: snap.ref, kind: "image", label: snap.label, note, license: snap.licence, sizeBytes: snap.sizeBytes, bytesOnDevice: snap.bytesOnDevice, installed: snap.installed, partial,
+  return [{ id: snap.ref, kind: "image", failedStage: state === "failed" ? "download" : null, label: snap.label, note, license: snap.licence, sizeBytes: snap.sizeBytes, bytesOnDevice: snap.bytesOnDevice, installed: snap.installed, partial,
     inUse: false, state, progress, progressNote, error, unavailable: unavailable && state === "none", unavailableReason: snap.device?.reason || (snap.filesAvailable === false ? "no-storage" : null),
     advisories: imageAdvisories(snap.device) }];
 }

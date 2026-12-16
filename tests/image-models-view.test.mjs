@@ -28,7 +28,7 @@ test("downloaded: hollow, with the size on the device, 'not in memory'; the inst
 });
 test("failed: the reason is on the row and the action is to try again", () => {
   const vm = one({ recovery: { pending: false, phase: "download-failed", detail: "checksum mismatch for vae" } });
-  assert.equal(vm.state, "failed"); assert.match(stateLine(vm), /^Failed: checksum mismatch for vae\. Tap to try again\.$/); assert.equal(toggleAction(vm), "retry");
+  assert.equal(vm.state, "failed"); assert.equal(stateLine(vm), "Did not download. Checksum mismatch for vae."); assert.equal(stateLine(vm, { picker: true }), "Did not download. Checksum mismatch for vae. Choose it to try again."); assert.equal(toggleAction(vm), "retry");
 });
 test("a download the browser cut short for lack of room for this site says so plainly, not the browser's quota message", () => {
   const vm = one({ recovery: { pending: false, phase: "download-failed", detail: "The operation failed because it would cause the application to exceed its storage quota." } });

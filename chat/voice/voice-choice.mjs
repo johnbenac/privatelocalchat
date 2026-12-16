@@ -139,7 +139,7 @@ export function createVoiceChoice({
           const s = status[v.id] || { state: "ready", progress: null, bytes: 0, error: null, metrics: null };
           const f = record.failures[v.id];
           return { id: v.id, label: v.label, note: v.note, license: v.license, size: v.bytes, selected: record.selected === v.id,
-            state: v.id === "os" ? "ready" : s.state, memory: v.id === "os" || s.state !== "ready" ? null : mem[v.id], progress: s.progress, bytesOnDevice: s.bytes, error: s.error, metrics: s.metrics,
+            state: v.id === "os" ? "ready" : s.state, memory: v.id === "os" || s.state !== "ready" ? null : mem[v.id], progress: s.progress, bytesOnDevice: s.bytes, error: s.error, failedStage: s.state === "failed" ? s.stage || null : null, metrics: s.metrics,
             failures: f ? { ...f } : null, advice: advice?.notes?.[v.id] || "", recommended: advice?.recommended === v.id };
         }),
         totalBytes: ENGINE_IDS.reduce((n, id) => n + (status[id].state === "ready" ? status[id].bytes : 0), 0),
@@ -371,7 +371,7 @@ export function createVoiceChoice({
       await removeFiles(id); // never leave half a download behind
       if (err?.name === "AbortError") { status[id] = { state: "none", progress: null, bytes: 0, error: null, metrics: null }; save(); emit(); return { ok: false, cancelled: true }; }
       noteFailure(id, plain(err));
-      status[id] = { state: "failed", progress: null, bytes: 0, error: plain(err), metrics: null };
+      status[id] = { state: "failed", progress: null, bytes: 0, error: plain(err), metrics: null, stage }; // stage: the download or the test on this device
       let stale = false; try { stale = await outdated(); } catch { /* ignore */ }
       if (stale) onOutdated();
       say("error", voiceOf(id).label + " could not be set up: " + plain(err) + ". Nothing was kept. " + (stale ? "The app was updated while this page was open: reload the page, then try again." : "You can try again."), { stale, memory: stage === "test" && !stale });

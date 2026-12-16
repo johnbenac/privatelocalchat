@@ -128,7 +128,7 @@ export function createModelDiscovery({
     if (usable && s.busy == null && cs?.loaded === tierKey) state = "loaded"; else if (usable && s.busy == null && cs?.loading === tierKey) state = "loading";
     const chatError = usable && !e.error && cs?.selected === tierKey && cs?.error ? cs.error : null;
     if (chatError && state === "downloaded") state = "failed";
-    return { ...base, tier: tierKey, canUse: usable, inUse: Boolean(usable && cs?.selected === tierKey), state, chatError, installed, bytesOnDevice: present, remainingBytes: tier.info.remainingBytes, busy: s.busy, transfer: s.transfer, error: e.error ?? chatError, fit, filesAvailable: filesAvailable(), partial: !installed && present > 0 };
+    return { ...base, tier: tierKey, canUse: usable, inUse: Boolean(usable && cs?.selected === tierKey), state, chatError, failedStage: state === "failed" ? (chatError ? "load" : "download") : null, installed, bytesOnDevice: present, remainingBytes: tier.info.remainingBytes, busy: s.busy, transfer: s.transfer, error: e.error ?? chatError, fit, filesAvailable: filesAvailable(), partial: !installed && present > 0 };
   }
   function snapshot() {
     const rows = [...entries.values()].map(rowSnapshot).sort((a, b) => a.order - b.order || (a.family < b.family ? -1 : 1));

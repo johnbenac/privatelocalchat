@@ -20,7 +20,12 @@ test("the same words for the same state, with no cost words", () => {
   assert.equal(stateLine({ state: "downloading", progress: 0.42 }), "Downloading 42%");
   assert.equal(stateLine({ state: "downloaded", bytesOnDevice: 28e6 }), "Downloaded (28 MB) · not in memory");
   assert.equal(stateLine({ state: "loaded" }), "In memory, ready");
-  assert.match(stateLine({ state: "failed", error: "boom." }), /^Failed: boom\. Tap to try again\.$/);
+  // Brand's wording (16 Dec 2026): what did not happen, then the reason as sentences; only a picker adds how to try again (Settings has a button)
+  assert.equal(stateLine({ state: "failed", error: "boom." }), "Did not download. Boom.");
+  assert.equal(stateLine({ state: "failed", failedStage: "load", error: "out of memory" }), "Did not load. Out of memory.");
+  assert.equal(stateLine({ state: "failed", failedStage: "test" }), "Did not work on this device.");
+  assert.equal(stateLine({ state: "failed", failedStage: "load", error: "out of memory" }, { picker: true }), "Did not load. Out of memory. Choose it to try again.");
+  assert.doesNotMatch(stateLine({ state: "failed", error: "x" }, { picker: true }), /Failed|Tap/);
   for (const st of ["none", "downloading", "testing", "downloaded", "loading", "loaded", "busy", "failed"]) assert.doesNotMatch(stateLine({ state: st, sizeBytes: 1e6 }), /free|instant|light|fast/i);
   assert.equal(sizeText(2.1e9), "2.10 GB");
 });
@@ -74,4 +79,22 @@ test("a download the browser refused for lack of room says so plainly, in every 
   assert.equal(plainError("HTTP 404"), "HTTP 404");
   assert.equal(isStorageLimit(null), false);
   assert.match(STORAGE_LIMIT_LINE, /clear this site's data when it closes/);
+});
+
+test("a failed row knows what failed: the chat model's download or load, a voice's download or its test", async () => {
+  const { languageRows, voiceRows } = await import("../chat/models/models-view.mjs");
+  assert.equal(typeof languageRows, "function");
+  const voice = (failedStage) => voiceRows({ voices: [{ id: "k", label: "Kokoro", state: "failed", failedStage, error: "no sound" }] })[0];
+  assert.equal(voice("test").failedStage, "test");
+  assert.equal(voice("download").failedStage, "download");
+  assert.equal(voice(undefined).failedStage, "download");
+  assert.equal(stateLine(voice("test")), "Did not work on this device. No sound.");
+});
+
+test("the chat model's failure is a download when the install or a repair failed, otherwise a load", () => {
+  const row = (context) => languageRows({ ...base(), lastError: { context, message: "stopped" } })[0];
+  assert.equal(row("install").failedStage, "download");
+  assert.equal(row("repair").failedStage, "download");
+  for (const c of ["load", "host", "engine", undefined]) assert.equal(row(c).failedStage, "load", String(c));
+  assert.equal(stateLine(row("install")), "Did not download. Stopped.");
 });

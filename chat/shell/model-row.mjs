@@ -2,10 +2,11 @@
 // its name, an "In use" badge, one line of state words (chat/models/models-view.mjs), a progress bar while it downloads, and the action a click will do.
 import { stateLine, toggleAction } from "../models/models-view.mjs";
 
-export function rowParts(vm, extra = []) {
+// `picker`: drawn in a composer menu, where choosing the row is how a failed model is tried again (stateLine)
+export function rowParts(vm, extra = [], { picker = false } = {}) {
   return {
     label: vm.label, inUse: Boolean(vm.inUse), state: vm.state, kind: vm.kind,
-    desc: [stateLine(vm), vm.note, vm.license, ...extra].filter(Boolean).join(" · "),
+    desc: [stateLine(vm, { picker }), vm.note, vm.license, ...extra].filter(Boolean).join(" · "),
     progress: vm.state === "downloading" && vm.progress != null ? vm.progress : null,
     action: toggleAction(vm),
   };
