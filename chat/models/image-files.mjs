@@ -6,6 +6,7 @@
 // Writing uses FileSystemFileHandle.createWritable(): the bytes land in a swap file and only close() publishes them, so a reader sees the whole file or the old one. A browser
 // without createWritable cannot keep these files (`storeAvailable()` says so, and the row says "Not available in this browser").
 import { sha256 } from "../../runtime/providers/vendor/noble-hashes/2.4.0/sha2.js";
+import { MAX_FILE_SET_CHUNK_BYTES } from "../../runtime/providers/file-set-installer.mjs";
 
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 export const hasher = () => { const h = sha256.create(); return { update: (b) => { h.update(b); }, digest: async () => hex(h.digest()) }; };
@@ -84,6 +85,34 @@ export function createOpfsFileSetStore({ getRoot = () => globalThis.navigator.st
   };
 }
 
+// The installer takes a chunk only when its backing buffer is within MAX_FILE_SET_CHUNK_BYTES. Some browsers (Safari) hand a fetch body over in views of a larger
+// buffer, so the body is passed on in pieces that own their bytes: a chunk that already fits goes through untouched, any other is copied out in slices of at most
+// PIECE bytes. Pull-based, so the installer's backpressure still reaches the network, and a cancel reaches the response.
+const PIECE = 1024 * 1024;
+export function boundedChunks(body, limit = MAX_FILE_SET_CHUNK_BYTES, piece = Math.min(PIECE, limit)) {
+  if (!body?.getReader) return body;
+  const reader = body.getReader();
+  let pending = null, at = 0;
+  return new ReadableStream({
+    async pull(controller) {
+      for (;;) {
+        if (pending) {
+          if (at >= pending.byteLength) { pending = null; continue; }
+          const end = Math.min(at + piece, pending.byteLength);
+          controller.enqueue(pending.slice(at, end)); at = end; return;
+        }
+        const { done, value } = await reader.read();
+        if (done) { controller.close(); return; }
+        if (!(value instanceof Uint8Array)) { controller.enqueue(value); return; } // the installer names the bad chunk itself
+        if (value.byteLength === 0) continue;
+        if (value.buffer.byteLength <= limit) { controller.enqueue(value); return; }
+        pending = value; at = 0;
+      }
+    },
+    cancel(reason) { pending = null; return reader.cancel(reason); },
+  });
+}
+
 /** The source: `base()` is the folder address (read per request, so a changed model source is honoured), ranged requests resume a cut-off file. */
 export function createHttpSource({ base, fetchImpl = (...a) => globalThis.fetch(...a), connectTimeoutMs = 30000 } = {}) {
   return {
@@ -105,9 +134,9 @@ export function createHttpSource({ base, fetchImpl = (...a) => globalThis.fetch(
       if (offset > 0 && response.status === 206) {
         const from = Number(/^bytes (\d+)-/.exec(response.headers.get("content-range") || "")?.[1]);
         if (from !== offset) { try { await response.body?.cancel(); } catch { /* ignore */ } throw sourceError(`${name}: the server started at ${from}, not ${offset}`, "bad-range"); }
-        return { body: response.body, offset };
+        return { body: boundedChunks(response.body), offset };
       }
-      return { body: response.body, offset: 0 }; // a whole file: the installer starts the file again
+      return { body: boundedChunks(response.body), offset: 0 }; // a whole file: the installer starts the file again
     },
   };
 }

@@ -96,3 +96,38 @@ test("a connection that never answers is given up on with a plain message, and S
   stop.abort();
   await assert.rejects(pending, { name: "AbortError" });
 });
+
+test("a body handed over in views of a large buffer (Safari) reaches the installer in pieces that own their bytes, in order, within the limit", async () => {
+  const { MAX_FILE_SET_CHUNK_BYTES } = await import("../runtime/providers/file-set-installer.mjs");
+  const { boundedChunks } = await import("../chat/models/image-files.mjs");
+  const big = bytes(MAX_FILE_SET_CHUNK_BYTES + 3 * 1024 * 1024 + 5, 3);
+  const backing = new Uint8Array(big.byteLength + 64); backing.set(big, 32);
+  const small = bytes(100, 9);
+  const tiny = new Uint8Array(backing.buffer, 40, 10); // a small view whose backing buffer is still too large
+  const body = new ReadableStream({ start(c) { c.enqueue(new Uint8Array(backing.buffer, 32, big.byteLength)); c.enqueue(small); c.enqueue(new Uint8Array(0)); c.enqueue(tiny); c.close(); } });
+  const reader = boundedChunks(body).getReader(), parts = [];
+  for (;;) { const s = await reader.read(); if (s.done) break; parts.push(s.value); }
+  for (const p of parts) assert.ok(p.buffer.byteLength <= MAX_FILE_SET_CHUNK_BYTES, "piece backing " + p.buffer.byteLength);
+  assert.equal(parts.filter((p) => p === small).length, 1, "a chunk that already fits goes through untouched");
+  assert.deepEqual(Buffer.concat(parts), Buffer.concat([big, small, tiny]));
+});
+
+test("a bounded body pulls one piece at a time and a cancel reaches the response", async () => {
+  const { boundedChunks } = await import("../chat/models/image-files.mjs");
+  let pulls = 0, cancelled = null;
+  const body = new ReadableStream({ pull(c) { pulls++; c.enqueue(new Uint8Array(new ArrayBuffer(20 << 20))); }, cancel(r) { cancelled = r; } }, { highWaterMark: 0 });
+  const reader = boundedChunks(body).getReader();
+  await reader.read(); await reader.read();
+  assert.equal(pulls, 1, "two 1 MiB pieces of one 20 MiB chunk need one network read");
+  await reader.cancel("stop");
+  assert.equal(cancelled, "stop");
+});
+
+test("the source's body goes through the bound, so an installer never sees an oversized chunk from it", async () => {
+  const { MAX_FILE_SET_CHUNK_BYTES } = await import("../runtime/providers/file-set-installer.mjs");
+  const whole = new Uint8Array(MAX_FILE_SET_CHUNK_BYTES * 2);
+  const source = createHttpSource({ base: () => "https://m.test/", fetchImpl: async () => ({ ok: true, status: 200, headers: new Headers(), body: new ReadableStream({ start(c) { c.enqueue(whole); c.close(); } }) }) });
+  const { body } = await source.open({ name: "f" });
+  const r = body.getReader();
+  for (;;) { const s = await r.read(); if (s.done) break; assert.ok(s.value.buffer.byteLength <= MAX_FILE_SET_CHUNK_BYTES); }
+});
