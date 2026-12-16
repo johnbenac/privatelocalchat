@@ -1,0 +1,176 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>PLC hosted person witness</title>
+<script type="module">
+import { discover, operation } from './client.mjs'
+import { createDraftReceiver } from '/fabric/spine/draft-receiver.mjs'
+
+const json = async path => (await fetch(path)).json()
+const check = (condition, reason) => { if (!condition) throw new Error(reason) }
+const sorted = entries => [...entries].sort((a, b) => a.occurrence.localeCompare(b.occurrence))
+const fields = ({ occurrence, participant, origin, sequence, kind, value }) =>
+  ({ occurrence, participant, origin, sequence, kind, value })
+
+async function history(client, expected, cursor = 0) {
+  const { entries, gap, more } = await client.replay(cursor)
+  check(!gap && !more, 'incomplete replay')
+  const actual = sorted(entries).map(fields)
+  check(JSON.stringify(actual) === JSON.stringify(sorted(expected).map(fields)), 'unexpected replay or attribution')
+  return { ...client.identity, entries: actual }
+}
+
+async function refusal(call, status, code) {
+  try { await call() } catch (error) {
+    check(error.status === status && error.code === code, 'unexpected refusal')
+    return { status: error.status, code: error.code }
+  }
+  throw new Error('expected refusal')
+}
+
+window.run = async ({ invitations, sessions, residents }) => {
+  const rows = []
+  async function scenario(name, limits, test) {
+    try {
+      rows.push({ name, pass: true, observed: await test(), limits })
+    } catch (error) {
+      rows.push({ name, pass: false, observed: {}, limits, reason: error.code || error.message })
+    }
+  }
+  const service = await discover(location.origin)
+  const manifest = await json('/manifest.json')
+  const draft = await json('/design.json')
+  const expected = await json('/expectations.json')
+  const data = await json('/contracts/spine/reserved-identities.json')
+  const validate = createDraftReceiver({ data, residentSchema: await json('/contracts/resident/resident.schema.json') })
+  const [one, two, shared] = expected.individuals
+  const person = row => 'sonalon-fixture:' + row.residentId
+  const { participant: a, otherParticipant: b, beforeClient, afterClient, otherClient } = expected.replacement
+  function join(row, who, encounter, expectedPerson = person(row)) {
+    const invitation = invitations.find(i => i.principal === who && i.encounter === encounter && i.person === person(row))
+    return service.admit({ session: sessions[who], invitation: invitation.handle,
+      expectedPerson, clientId: who === a ? beforeClient : otherClient })
+  }
+
+  await scenario('design', 'Packaged design and receiver. No lifecycle replay.', async () => {
+    const hashes = {}
+    for (const [file, hash] of Object.entries(manifest.files)) {
+      const bytes = await (await fetch('/' + file)).arrayBuffer()
+      hashes[file] = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).toHex()
+      check(hashes[file] === hash, 'manifest mismatch ' + file)
+    }
+    const { verdict } = await validate(draft)
+    check(verdict === 'accept' && draft.design.name === expected.displayName, 'unexpected draft')
+    check(service.info.service === 'sonalon-reference' && service.info.audience === 'urn:sonalon:o230:reference',
+      'unexpected installation')
+    return { hashes, verdict, discovery: service.info }
+  })
+
+  // Four writers race in two private streams while a fifth reader checks
+  // for a whole prefix. Each duplicate must have the exact first receipt.
+  async function race(left, right, initial) {
+    const previous = initial.map(item => [item])
+    for (let round = 1; round <= 20; round++) {
+      const x = entry(left, 'east-' + round, 'East ' + round, round + 1)
+      const y = entry(right, 'west-' + round, 'West ' + round, round + 1)
+      const [first, second, third, fourth, read] = await Promise.all([
+        left.contribute(x), left.contribute(x), right.contribute(y), right.contribute(y), left.replay()
+      ])
+      check(JSON.stringify(first) === JSON.stringify(second) && JSON.stringify(third) === JSON.stringify(fourth),
+        'duplicate receipt changed')
+      previous[0].push(attributed(left, x))
+      previous[1].push(attributed(right, y))
+      check(!read.more && !read.gap && [round, round + 1].includes(read.entries.length) &&
+        JSON.stringify(read.entries.map(fields)) === JSON.stringify(previous[0].slice(0, read.entries.length).map(fields)),
+        'inconsistent concurrent read')
+      await refusal(() => left.contribute({ ...x, value: 'changed' }), 409, 'conflicting_occurrence')
+    }
+    const final = await Promise.all([history(left, previous[0]), history(right, previous[1])])
+    return { rounds: 20, writers: 4, readers: 1, counts: final.map(h => h.entries.length) }
+  }
+
+  let group, peer, sent, histories, own
+  const entry = (client, id, value, seq = 1) => operation(client.identity, id, seq, value)
+  const attributed = (client, op) => ({ ...op, participant: client.identity.participant })
+  const send = async (client, op) => {
+    const result = await client.contribute(op)
+    check(result.disposition === 'retained' && result.occurrence === op.occurrence, 'missing receipt')
+    return attributed(client, op)
+  }
+  await scenario('dedicated', 'Created at fixture startup.', async () => {
+    const clients = await Promise.all([join(one, a, 'dedicated'), join(two, b, 'dedicated')])
+    check(clients[0].identity.person !== clients[1].identity.person, 'same person')
+    const messages = await Promise.all(clients.map((c, i) => send(c, entry(c, 'own-' + i, 'My map ' + i))))
+    own = await Promise.all(clients.map((c, i) => history(c, [messages[i]])))
+    return { histories: own }
+  })
+
+  await scenario('shared', 'Two synthetic participants in one page. No bodies or live model.', async () => {
+    const clients = await Promise.all([join(shared, a, 'group'), join(shared, b, 'group'),
+      join(shared, a, 'private-' + a), join(shared, b, 'private-' + b)])
+    ;[group, peer] = clients
+    const words = ['The bridge is open.', 'The bridge is closed.', 'My private east map.', 'My private west map.']
+    sent = await Promise.all(clients.map((c, i) => send(c, entry(c, 'map-' + i, words[i]))))
+    histories = await Promise.all(clients.map((c, i) => history(c, i < 2 ? sent.slice(0, 2) : [sent[i]])))
+    check(histories.every((h, i) => h.participant === [a,b,a,b][i] &&
+      h.encounter === ['group','group','private-' + a,'private-' + b][i]), 'wrong binding')
+    const concurrency = await race(clients[2], clients[3], sent.slice(2))
+    return { histories, sent: sent.map(fields), concurrency }
+  })
+
+  await scenario('attribution', 'Names from installed instances. Speaker IDs from service replay.', async () => {
+    const speakers = histories[0].entries.map(e => e.participant)
+    const ids = [own[0].person, own[1].person, histories[0].person]
+    check(new Set(ids).size === 3 && residents.length === 3 && residents.every((r,i) =>
+      r.name === expected.displayName && 'sonalon-fixture:' + r.id === ids[i]), 'wrong residents')
+    check(speakers.join() === shared.participants.join(), 'wrong speakers')
+    return { residents, speakers }
+  })
+
+  let next
+  await scenario('replacement', 'Local client IDs. Same fixture session, new grant. Outstanding contribution only. Wire 1.0.0 has no tool outcomes.', async () => {
+    const { cursor } = await group.replay()
+    const otherCursor = await refusal(() => peer.replay(cursor), 403, 'cursor_scope')
+    const pending = entry(group, 'lost-ack', 'Please keep both accounts.', 2)
+    let lost = false
+    try { await group.contribute(pending) } catch (e) { lost = e instanceof TypeError }
+    check(lost, 'acknowledgement reached browser')
+    next = await group.replace(afterClient)
+    const before = group.identity, after = next.identity
+    check(before.clientId !== after.clientId && after.person === person(expected.replacement), 'wrong replacement')
+    const outstanding = attributed(group, pending)
+    const suffix = await history(next, [outstanding], cursor)
+    const recovered = await next.contribute(pending)
+    const proof = await window.compareAck(recovered)
+    check(proof.sameReceipt && proof.freshGrant && recovered.occurrence === pending.occurrence &&
+      recovered.disposition === 'retained', 'original acknowledgement mismatch')
+    const all = [...sent.slice(0, 2), outstanding]
+    const histories = await Promise.all([history(next, all), history(peer, all)])
+    return { before, after, ...proof, otherCursor, suffix, pending, lost, histories,
+      recovered: { occurrence: recovered.occurrence, disposition: recovered.disposition },
+      copies: histories[0].entries.filter(e => e.occurrence === pending.occurrence).length }
+  })
+
+  await scenario('wrong-person', 'Invitation exchange only.', () =>
+    refusal(() => join(shared, a, 'group', person(two)), 409, 'wrong_person'))
+
+  await scenario('reserved', 'Packaged browser draft receiver outside HTTP API.', async () => {
+    const bad = structuredClone(draft)
+    bad.design.name = bad.authored.identity.name = 'Emma'
+    bad.design.designId = data.reserved.designIds[0]
+    bad.authored.identity.portrait = { asset: data.reserved.portraitAssets[0], alt: 'Reserved test' }
+    const result = await validate(bad)
+    const values = result.values.map(({ code, path }) => ({ code, path })).sort((a,b) => a.path.localeCompare(b.path))
+    check(result.verdict === expected.reservedDraft.verdict &&
+      JSON.stringify(values) === JSON.stringify(expected.reservedDraft.values), 'reserved verdict mismatch')
+    return { verdict: result.verdict, values }
+  })
+
+  await scenario('revoked', 'Fixture operator revokes replacement grant. No wire revoke route.', async () => {
+    await next.replay()
+    const revoked = await window.revokeGrant()
+    check(revoked, 'operator failed')
+    return { revoked, ...await refusal(() => next.replay(), 401, 'grant_denied') }
+  })
+  return rows
+}
+</script>
