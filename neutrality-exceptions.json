@@ -390,6 +390,16 @@
     "help/index.html"
    ],
    "why": "The source URL of the attribution block (the programme forge, where the source of this build is offered): the one place a neutral build names our forge."
+  },
+  {
+   "hosts": [
+    "json-schema.org"
+   ],
+   "paths": [
+    "releases/*/vendor/authored-profiles/src/core/content-schema.mjs",
+    "releases/*/vendor/authored-profiles/src/core/workflows.mjs"
+   ],
+   "why": "The pinned workflow validator names the JSON Schema dialect by its identifier; nothing is fetched from it."
   }
  ]
 }

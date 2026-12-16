@@ -15,11 +15,27 @@ const refuse = (code, message) => Object.assign(new Error(message || 'Thread exc
 const STORE_OF = { history: 'threads', memory: 'memory', preset: 'presets', workflow: 'workflows', character: 'characters' };
 const HELD_MESSAGE = 'What is saved here was made by a newer version of the app, so this version cannot add to it. Nothing was changed.';
 
-export function createThreadExchangeReview({ adapter, local, writers, newId, heldReadOnly = () => false, confirmReplace }) {
+// A received workflow is checked with the pinned validator (vendor/authored-profiles/workflow-resource, injected as `readWorkflow`) and
+// then only shown and offered as a file: this version runs no workflows and keeps none (docs/EXPERIENCE-EXCHANGE.md). One this version cannot
+// read refuses the whole transfer, as a newer format does. Without the validator a workflow can only be skipped.
+const workflowTitle = (set) => { const root = set.packages.find((p) => p.identity.id === set.roots[0].id && p.identity.version === set.roots[0].version); return root?.title || root?.identity.id || 'workflow'; };
+export function describeWorkflow(set) {
+  const root = set.packages.find((p) => p.identity.id === set.roots[0].id && p.identity.version === set.roots[0].version);
+  const names = (o) => Object.keys(o || {}).join(', ') || 'none';
+  const lines = [root.title || root.identity.id, root.summary || '', '', 'Name and version: ' + root.identity.id + ' ' + root.identity.version,
+    'Takes: ' + names(root.inputs), 'Gives: ' + names(root.outputs), 'Steps: ' + (root.steps || []).map((st) => st.id).join(', ')];
+  const others = set.packages.filter((p) => p !== root);
+  if (others.length) lines.push('', 'Also included, because it needs them:', ...others.map((p) => '- ' + (p.title || p.identity.id) + ' (' + p.identity.id + ' ' + p.identity.version + ')'));
+  lines.push('', 'This version of the app does not run workflows. You can save it as a file and open it where workflows are made or run.');
+  return lines.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
+}
+
+export function createThreadExchangeReview({ adapter, local, writers, newId, heldReadOnly = () => false, confirmReplace, readWorkflow = null }) {
   for (const name of ['previewTransfer', 'applyDecisions']) {
     if (typeof adapter?.[name] !== 'function') throw refuse('adapter-missing', 'The exchange adapter is not available.');
   }
   let preview = null, decisions = [], applied = false, running = false;
+  const workflows = new Map(); // row index -> the checked workflow set
 
   const rows = () => (preview ? preview.rows : []);
   const undecided = () => rows().map((row, index) => (decisions[index] ? null : index)).filter(index => index !== null);
@@ -36,13 +52,24 @@ export function createThreadExchangeReview({ adapter, local, writers, newId, hel
         if (store && heldReadOnly(store)) throw refuse('held-read-only', HELD_MESSAGE);
       }
       for (const row of preview.rows) if (row.kind === 'character' && row.resource) decodeUtf8(row.resource.bytes);
+      workflows.clear();
+      if (readWorkflow) preview.rows.forEach((row, index) => {
+        if (row.kind !== 'workflow' || !row.resource) return;
+        let set;
+        try { set = readWorkflow(row.resource.bytes); }
+        catch (error) { throw refuse('invalid-workflow', 'A workflow in this transfer is not one this version can read' + (error?.message ? ' (' + error.message.replace(/[.\s]*$/, '') + ')' : '') + '. Nothing was changed.'); }
+        workflows.set(index, set);
+        row.summary = 'workflow \u201c' + workflowTitle(set) + '\u201d';
+        // nothing is kept here, so there is nothing to copy or replace: it is saved as a file or skipped
+        row.options = ['add', 'skip'];
+      });
       // a character has no shared identity: the same package received twice is two characters, never a merge,
       // so only add (which opens the ordinary character review) or skip is offered (docs/CHARACTER-STORE.md)
       for (const row of preview.rows) if (row.kind === 'character') row.options = row.status === 'differs' ? ['add', 'skip'] : row.options.filter(o => o === 'add' || o === 'skip');
       // a kind this build keeps no store for is shown, never silently dropped: it can only be skipped
       for (const row of preview.rows) {
         const store = STORE_OF[row.kind];
-        if (store && !writers?.[store] && row.options.length > 1) {
+        if (store && (!writers?.[store] || (row.kind === 'workflow' && !readWorkflow)) && row.options.length > 1) {
           row.options = ['skip'];
           row.summary += ' (this version cannot keep it yet)';
         }
@@ -76,7 +103,7 @@ export function createThreadExchangeReview({ adapter, local, writers, newId, hel
         if (replaces.length && !(await confirmReplace(replaces.map(row => row.summary)))) {
           throw refuse('replace-not-confirmed', 'Nothing was replaced. Nothing was changed.');
         }
-        const counts = { added: 0, copied: 0, replaced: 0, skipped: 0, review: 0 };
+        const counts = { added: 0, copied: 0, replaced: 0, skipped: 0, review: 0, files: 0 };
         const writes = [];
         rows().forEach((row, index) => {
           const choice = decisions[index];
@@ -96,10 +123,11 @@ export function createThreadExchangeReview({ adapter, local, writers, newId, hel
             counts.review++;
             return;
           } else if (row.kind === 'workflow') {
-            const store = writers[STORE_OF[row.kind]], r = row.resource;
-            if (choice === 'copy') writes.push(() => store.add({ ...r, id: newId() }));
-            else if (choice === 'replace') writes.push(() => store.replace(r));
-            else writes.push(() => store.add(r));
+            // the exact bytes that were checked, offered as a file; nothing is stored in the app
+            const r = row.resource, set = workflows.get(index);
+            writes.push(() => writers.workflows.add({ ...r, title: set ? workflowTitle(set) : r.id }));
+            counts.files++;
+            return;
           } else { counts.skipped++; return; }
           counts[choice === 'copy' ? 'copied' : choice === 'replace' ? 'replaced' : 'added']++;
         });
@@ -114,6 +142,13 @@ export function createThreadExchangeReview({ adapter, local, writers, newId, hel
       const row = rows()[index];
       if (row?.kind !== 'character') throw refuse('not-a-character');
       return decodeUtf8(row.resource.bytes);
+    },
+
+    /** What the person sees for a received workflow: what it is, what it takes and gives, and what it needs, in plain words. */
+    describe(index) {
+      const set = workflows.get(index);
+      if (!set) throw refuse('not-a-workflow');
+      return describeWorkflow(set);
     },
 
     /** What the person sees for a received chat: the adapter's plain-text rendering. */

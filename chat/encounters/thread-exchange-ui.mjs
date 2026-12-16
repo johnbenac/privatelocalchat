@@ -9,8 +9,12 @@ import { bundleTextFromSource } from '../characters/character-package.mjs';
 import { buildHistoryFile } from '../transfer/file-formats.mjs';
 import { createBrowserPrivateTransfer } from './private-transfer-browser.mjs';
 import { createThreadExchangeReview } from './thread-exchange-review.mjs';
+// the pinned workflow validator (vendor.lock.json): a received workflow is checked before it is shown or offered as a file
+import { readWorkflowResource } from '../../vendor/authored-profiles/workflow-resource/index.mjs';
 
-const CHOICE_WORDS = { add: 'Add it', review: 'Review it', skip: 'Skip it', copy: 'Add as a copy', replace: 'Replace mine' };
+const CHOICE_WORDS = { add: 'Add it', review: 'Review it', save: 'Save it as a file', skip: 'Skip it', copy: 'Add as a copy', replace: 'Replace mine' };
+// a file name from a workflow's title: letters, digits and dashes only
+const workflowFileName = title => (String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'workflow') + '.workflow.json';
 // a store a newer version wrote is held read-only; named by family, so the keys stay named only by their owners
 const FAMILY = { memory: /^plc\.memory\./, presets: /^plc\.presets\./ };
 
@@ -44,6 +48,8 @@ export function createThreadExchangeUi({ el, openAppDialog, host, confirm, fetch
   const writers = (queue = []) => ({
     // a character is never saved here: it waits for the person's own review (Save there is the decision)
     characters: { add: ({ id, text }) => { queue.push({ id, text }); } },
+    // a workflow is not kept in the app: its exact checked bytes are offered as a file
+    workflows: { add: ({ title, bytes }) => { host.download(workflowFileName(title), bytes); } },
     threads: {
       add: thread => { host.threads().push(thread); },
       replace: thread => { const list = host.threads(); const i = list.findIndex(t => t.id === thread.id); if (i >= 0) list[i] = thread; },
@@ -83,6 +89,7 @@ export function createThreadExchangeUi({ el, openAppDialog, host, confirm, fetch
       review = createThreadExchangeReview({
         adapter: exchange, local: localState, writers: writers(queue), newId: () => 'recv-' + Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 8),
         heldReadOnly: store => appStorage.blocked.some(k => (store === 'threads' ? k === host.THREAD_KEY : FAMILY[store]?.test(k))),
+        readWorkflow: readWorkflowResource,
         confirmReplace: names => confirm('Replace what you have?', 'These will be overwritten with the received version: ' + names.join('; ') + '.', 'Replace', { danger: true }),
       });
       const rows = review.open({ ok: true, entries });
@@ -97,9 +104,14 @@ export function createThreadExchangeUi({ el, openAppDialog, host, confirm, fetch
           show.addEventListener('click', () => openAppDialog({ title: 'Received chat', content: el('pre', null, review.render(row.index)), actions: [{ label: 'Close', primary: true }] }));
           wrap.append(show);
         }
+        if (row.kind === 'workflow' && row.options.includes('add')) {
+          const show = el('button', 'secondary', 'Show workflow'); show.type = 'button';
+          show.addEventListener('click', () => openAppDialog({ title: 'Received workflow', content: el('pre', null, review.describe(row.index)), actions: [{ label: 'Close', primary: true }] }));
+          wrap.append(show);
+        }
         const select = el('select'); select.setAttribute('aria-label', 'What to do with ' + row.summary);
         select.append(new Option('Choose…', ''));
-        for (const option of row.options) select.append(new Option(row.kind === 'character' && option === 'add' ? CHOICE_WORDS.review : CHOICE_WORDS[option] || option, option));
+        for (const option of row.options) select.append(new Option(row.kind === 'character' && option === 'add' ? CHOICE_WORDS.review : row.kind === 'workflow' && option === 'add' ? CHOICE_WORDS.save : CHOICE_WORDS[option] || option, option));
         select.addEventListener('change', () => { if (select.value) review.decide(row.index, select.value); });
         selects.push(select); wrap.append(select); list.append(wrap);
       }
@@ -136,7 +148,7 @@ export function createThreadExchangeUi({ el, openAppDialog, host, confirm, fetch
         applyButton.hidden = true; selects.forEach(s => { s.disabled = true; });
         if (saved === false) { say('The chats were added on screen but this browser could not save them. Export your chats now so nothing is lost.'); return; }
         if (fromEndpoint && operationId) await remote.discard({ operationId }).catch(() => {});
-        say(`Done: ${out.added} added, ${out.copied} added as copies, ${out.replaced} replaced, ${out.skipped} skipped.` +
+        say(`Done: ${out.added} added, ${out.copied} added as copies, ${out.replaced} replaced, ${out.skipped} skipped.` + (out.files ? ` ${out.files} saved as ${out.files === 1 ? 'a file' : 'files'}.` : '') +
           (queue.length ? ` ${queue.length} to review below: nothing is saved until you press Save in the review.` : ''));
         for (const waiting of queue) {
           const open = el('button', 'secondary', 'Review received character ' + waiting.id.slice(-8)); open.type = 'button';

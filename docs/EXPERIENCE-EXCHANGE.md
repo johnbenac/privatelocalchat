@@ -169,9 +169,20 @@ that entry and `thread-core.mjs`). Sealing and opening stay in the operator proc
 operator's grant, so only what the grant covers can leave) and lists `history`, `memory`, `workflow` and
 `character` entries as `exchange` items that `read` serves as bytes, never as reports. The page re-checks
 each digest. Writers: chats through the page's thread list and save, memory through `assistant.addMemory`,
-presets through `assistant.restorePresets`. This version keeps no store for workflows: PLC has no workflow
-format or consumer, so those rows are shown and can only be skipped, with that said in the row (T2134 names
-what is missing: a published workflow resource format and what PLC does with one).
+presets through `assistant.restorePresets`.
+
+Workflows (T2134): PLC runs no workflows and keeps none, so a received workflow is checked, shown and offered
+as a file. Each workflow row's bytes go through the pinned validator
+(`vendor/authored-profiles/workflow-resource`, `readWorkflowResource`: one `cosmogenitor/workflow-set/0`
+resource up to 1 MiB, one root and its dependencies, `workflow/0` and `workflow/1` packages). A workflow
+it refuses (a newer format, a duplicate field, a missing dependency...) refuses the whole transfer, with the
+validator's reason, and nothing is changed. A checked row is named by the workflow's title and offers only
+**Save it as a file** or **Skip it** (there is nothing kept here to copy over or replace). **Show workflow**
+says what it is, what it takes and gives, its steps and what it needs, and that this version does not run
+workflows. Saving downloads the exact checked bytes as `<title>.workflow.json`. No store or storage key is
+added. The build ships the validator's five files beside the character entries
+(`tests/presentation-build.test.mjs`); it names the JSON Schema dialect by its identifier, listed in
+`neutrality-exceptions.json` (nothing is fetched from it). Browser: `node tests/e2e/thread-exchange.e2e.mjs`.
 
 Plain characters (T2134): a saved character travels as its exact package text (the character store's
 `bundleTextFromSource`), under the id `plc-character:<first 16 hex of its sha256>`, which the operator's

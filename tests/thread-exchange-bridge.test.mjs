@@ -8,11 +8,13 @@ import { objectIdentity, sealTransfer, selectThreads, selectMemory, selectResour
 import * as browser from '../vendor/private-exchange/browser.mjs';
 import { createPrivateTransferBridge, TRANSFER_BRIDGE_PATH } from '../scripts/private-transfer-bridge.mjs';
 import { createThreadExchangeReview } from '../chat/encounters/thread-exchange-review.mjs';
+import { readWorkflowResource } from '../vendor/authored-profiles/workflow-resource/index.mjs';
+import { readFileSync } from 'node:fs';
 
 const chat = id => ({ id, title: 'T' + id, systemPrompt: '', messages: [{ id: 'm', role: 'user', content: 'hi' }], createdAt: 1, updatedAt: 1 });
 const history = { format: 'plc-history/1', threads: [chat('a'), chat('b')] };
 const backup = { format: 'plc-backup/1', memory: { items: [{ text: 'likes tea' }] }, presets: [{ name: 'p1' }] };
-const entries = [...selectThreads(history, ['a']), selectMemory(backup, { memory: [0], presets: ['p1'] }), selectResource('workflow', 'wf:1', Buffer.from('{"s":1}'))]
+const entries = [...selectThreads(history, ['a']), selectMemory(backup, { memory: [0], presets: ['p1'] }), selectResource('workflow', 'wf:1', readFileSync('vendor/authored-profiles/tests/fixtures/workflow-resource/accepted.json'))]
   .sort((a, b) => (a.id < b.id ? -1 : 1));
 const grant = { sender: 'installation:source', recipient: 'recipient:r', epoch: 1, active: true, expiresAt: 5000, actions: ['send', 'receive'],
   resources: entries.map(e => ({ id: e.id, kind: e.kind, version: e.version, sourceSystem: e.source.system })) };
@@ -47,13 +49,13 @@ test('selected chat, memory and workflow bytes cross the bridge and reach the re
   await withBridge({ grant, key }, async ({ call }) => {
     const opened = await receive(call, packet, 'file:t');
     const log = [];
-    const review = createThreadExchangeReview({ adapter: browser, local: () => ({}), newId: () => 'n', confirmReplace: async () => true,
-      writers: { threads: { add: t => log.push('t ' + t.id) }, memory: { add: m => log.push('m ' + m.text) }, presets: { add: p => log.push('p ' + p.name) }, workflows: { add: r => log.push('w ' + r.id) } } });
+    const review = createThreadExchangeReview({ adapter: browser, local: () => ({}), newId: () => 'n', confirmReplace: async () => true, readWorkflow: readWorkflowResource,
+      writers: { threads: { add: t => log.push('t ' + t.id) }, memory: { add: m => log.push('m ' + m.text) }, presets: { add: p => log.push('p ' + p.name) }, workflows: { add: r => log.push('w ' + r.id + ' ' + r.title) } } });
     const rows = review.open(opened);
     assert.deepEqual(rows.map(r => r.kind).sort(), ['history', 'memory', 'preset', 'workflow']);
     rows.forEach(r => review.decide(r.index, 'add'));
     await review.apply();
-    assert.deepEqual(log.sort(), ['m likes tea', 'p p1', 't a', 'w wf:1']);
+    assert.deepEqual(log.sort(), ['m likes tea', 'p p1', 't a', 'w wf:1 Review an edited note']);
   });
 });
 

@@ -1,4 +1,5 @@
 // Send chosen chats, memory and presets as a sealed file; receive them in another profile, row by row (T846).
+// A workflow sealed by the operator is checked, shown and offered only as a file; one the validator refuses is refused whole.
 import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -6,7 +7,7 @@ import { mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { chromium } from 'playwright';
-import { selectMemory } from '../../vendor/private-exchange/index.mjs';
+import { selectMemory, selectResource, sealTransfer } from '../../vendor/private-exchange/index.mjs';
 import { serveExperienceExchange } from '../../scripts/experience-exchange-serve.mjs';
 import { startFakeApi } from './fake-api.mjs';
 import { devSite } from '../helpers/dev-site.mjs';
@@ -19,11 +20,17 @@ const memoryItems = [{ id: 'mem-1', text: 'Prefers tea in the evening', at: 1 }]
 const presetList = [{ id: 'preset-1', name: 'Harbour guide', prompt: 'Answer as a harbour guide.' }];
 const backup = { format: 'plc-backup/1', memory: { items: memoryItems.map(m => ({ text: m.text })) }, presets: presetList.map(p => ({ name: p.name, prompt: p.prompt })) };
 const memoryEntry = selectMemory(backup, { memory: [0], presets: ['Harbour guide'] });
+const WORKFLOWS = new URL('../../vendor/authored-profiles/tests/fixtures/workflow-resource/', import.meta.url);
+const workflowBytes = await readFile(new URL('accepted.json', WORKFLOWS));
+const workflowEntry = selectResource('workflow', 'wf:review-note', workflowBytes);
+const refusedEntry = selectResource('workflow', 'wf:refused', await readFile(new URL('refused-newer-package.json', WORKFLOWS)));
 const sender = 'installation:source';
 const recipient = 'recipient:fixture';
 const grant = { sender, recipient, epoch: 1, active: true, expiresAt: Date.now() + 3_600_000, actions: ['send', 'receive'], resources: [
   { id: 'plc-thread:' + CHAT_ID, kind: 'history', version: '1', sourceSystem: 'plc:selected-thread' },
-  { id: memoryEntry.id, kind: 'memory', version: '1', sourceSystem: 'plc:selected-thread' }] };
+  { id: memoryEntry.id, kind: 'memory', version: '1', sourceSystem: 'plc:selected-thread' },
+  ...[workflowEntry, refusedEntry].map(e => ({ id: e.id, kind: e.kind, version: e.version, sourceSystem: e.source.system }))] };
+const pairKey = randomBytes(32);
 
 const scratch = await mkdtemp(join(process.env.PLC_ROOM_TEST_SCRATCH || '/var/lib/cosmoshot', 'scratch-t846-browser-'));
 const work = join(process.cwd(), 'work');
@@ -72,7 +79,7 @@ try {
   const branch = process.env.PLC_E2E_BRANCH || 'local';
   execFileSync(process.execPath, ['scripts/build.mjs'], { env: { ...process.env, BUILD_OUT_DIR: build, DEPLOY_BRANCH: branch, ...devSite(branch) }, stdio: 'pipe' });
   await writeFile(join(scratch, 'grant.json'), JSON.stringify(grant), { mode: 0o600 });
-  await writeFile(join(scratch, 'pair.key'), randomBytes(32).toString('base64url'), { mode: 0o600 });
+  await writeFile(join(scratch, 'pair.key'), pairKey.toString('base64url'), { mode: 0o600 });
   await writeFile(join(scratch, 'config.json'), JSON.stringify({ transfer: { grantFile: 'grant.json', keyFile: 'pair.key' } }), { mode: 0o600 });
   const app = await serveExperienceExchange({ dir: build, configFile: join(scratch, 'config.json') });
   closes.unshift(() => closeServer(app.server));
@@ -162,6 +169,43 @@ try {
   await b.page.getByRole('dialog', { name: 'Replace what you have?' }).getByRole('button', { name: 'Replace' }).click();
   await third.getByText('Done:', { exact: false }).waitFor();
   assert.match(await b.page.evaluate(() => localStorage.getItem('chatThreads')), /"title":"Lantern notes"/);
+
+  // A workflow (sealed here as the operator would): checked, described, offered only as a file; nothing is kept in the app.
+  const sealWorkflow = async (name, entry) => {
+    const { packet } = sealTransfer({ operationId: 'file:' + name, entries: [entry] }, { grant, key: pairKey, now: Date.now() });
+    await writeFile(join(scratch, name), packet);
+    return join(scratch, name);
+  };
+  const keysBefore = await b.page.evaluate(() => Object.keys(localStorage).sort());
+  await b.page.keyboard.press('Escape');
+  await openSettingsButton(b.page, 'Receive chosen chats and items');
+  const wf = b.page.getByRole('dialog', { name: 'Receive chats and items' });
+  await wf.locator('input[type=file]').setInputFiles(await sealWorkflow('workflow.sealed', workflowEntry));
+  const wfChoice = wf.getByLabel('What to do with workflow \u201cReview an edited note\u201d');
+  await wfChoice.waitFor();
+  assert.deepEqual(await wfChoice.locator('option').allTextContents(), ['Choose…', 'Save it as a file', 'Skip it'], 'a workflow is saved as a file or skipped');
+  await wf.getByRole('button', { name: 'Show workflow' }).click();
+  const shown = b.page.getByRole('dialog', { name: 'Received workflow' });
+  await shown.waitFor();
+  const described = await shown.innerText();
+  for (const part of ['Review an edited note', 'Takes: note', 'Gives: text', 'Edit a note (fixture:edit-note 0)', 'does not run workflows'])
+    assert.ok(described.includes(part), part + ' is shown');
+  await shown.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await wfChoice.selectOption('add');
+  const [saved] = await Promise.all([b.page.waitForEvent('download'), wf.getByRole('button', { name: 'Apply my choices' }).click()]);
+  assert.equal(saved.suggestedFilename(), 'review-an-edited-note.workflow.json');
+  await saved.saveAs(join(scratch, 'saved.workflow.json'));
+  assert.deepEqual(await readFile(join(scratch, 'saved.workflow.json')), workflowBytes, 'the exact checked bytes are saved');
+  await wf.getByText('1 saved as a file.', { exact: false }).waitFor();
+  assert.deepEqual(await b.page.evaluate(() => Object.keys(localStorage).sort()), keysBefore, 'no storage key was added');
+
+  // A workflow the pinned validator refuses (a newer package format) refuses the whole transfer.
+  await b.page.keyboard.press('Escape');
+  await openSettingsButton(b.page, 'Receive chosen chats and items');
+  const wfBad = b.page.getByRole('dialog', { name: 'Receive chats and items' });
+  await wfBad.locator('input[type=file]').setInputFiles(await sealWorkflow('refused.sealed', refusedEntry));
+  await wfBad.getByText('is not one this version can read', { exact: false }).waitFor();
+  assert.equal(await wfBad.getByRole('button', { name: 'Apply my choices' }).isVisible(), false);
 
   // A tampered file is refused with one plain sentence and nothing changes.
   const bad = JSON.parse(sealedText);
