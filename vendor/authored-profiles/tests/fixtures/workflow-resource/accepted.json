@@ -1,0 +1,171 @@
+{
+  "format": "cosmogenitor/workflow-set/0",
+  "roots": [
+    {
+      "id": "fixture:review-note",
+      "version": "1"
+    }
+  ],
+  "packages": [
+    {
+      "format": "cosmogenitor/workflow/1",
+      "identity": {
+        "id": "fixture:review-note",
+        "version": "1"
+      },
+      "title": "Review an edited note",
+      "summary": "Compose a small workflow with an exact editable dependency.",
+      "dependencies": [
+        {
+          "id": "fixture:edit-note",
+          "version": "0",
+          "required": true
+        }
+      ],
+      "inputs": {
+        "note": {
+          "kind": "string"
+        }
+      },
+      "outputs": {
+        "text": {
+          "kind": "string"
+        }
+      },
+      "result": {
+        "text": {
+          "step": "revise",
+          "output": "text"
+        }
+      },
+      "tiers": [
+        "laptop"
+      ],
+      "extensions": [],
+      "steps": [
+        {
+          "id": "revise",
+          "operation": {
+            "id": "core:workflow",
+            "version": "0"
+          },
+          "mode": "workflow",
+          "inputs": {
+            "note": {
+              "kind": "string"
+            }
+          },
+          "outputs": {
+            "text": {
+              "kind": "string"
+            }
+          },
+          "bindings": {
+            "note": {
+              "input": "note"
+            }
+          },
+          "workflow": {
+            "id": "fixture:edit-note",
+            "version": "0"
+          }
+        }
+      ],
+      "presentation": {
+        "layout": "stack",
+        "states": {
+          "empty": "Enter a note.",
+          "error": "Check the note.",
+          "progress": "Preparing the note.",
+          "unsupported": "Review the requirements.",
+          "review": "Read the note."
+        },
+        "children": [
+          {
+            "id": "stage",
+            "component": {
+              "id": "core:stage",
+              "version": "1"
+            },
+            "title": "Review a note",
+            "bindings": {},
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "format": "cosmogenitor/workflow/0",
+      "identity": {
+        "id": "fixture:edit-note",
+        "version": "0"
+      },
+      "title": "Edit a note",
+      "summary": "Edit the selected fixture text.",
+      "dependencies": [],
+      "inputs": {
+        "note": {
+          "kind": "string"
+        }
+      },
+      "outputs": {
+        "text": {
+          "kind": "string"
+        }
+      },
+      "result": {
+        "text": {
+          "step": "edit",
+          "output": "result"
+        }
+      },
+      "tiers": [
+        "laptop"
+      ],
+      "extensions": [],
+      "steps": [
+        {
+          "id": "edit",
+          "operation": {
+            "id": "core:edit",
+            "version": "0"
+          },
+          "mode": "human",
+          "inputs": {
+            "current": {
+              "kind": "string",
+              "optional": true
+            },
+            "instruction": {
+              "kind": "string"
+            }
+          },
+          "outputs": {
+            "result": {
+              "kind": "string"
+            }
+          },
+          "bindings": {
+            "current": {
+              "input": "note"
+            },
+            "instruction": {
+              "value": "Edit the note."
+            }
+          }
+        }
+      ],
+      "presentation": {
+        "layout": "stack",
+        "states": {
+          "empty": "Enter a note.",
+          "error": "Check the note.",
+          "progress": "Preparing the note.",
+          "unsupported": "Review the requirements.",
+          "review": "Read the note."
+        },
+        "children": []
+      }
+    }
+  ]
+}

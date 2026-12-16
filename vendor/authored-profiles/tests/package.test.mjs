@@ -67,10 +67,14 @@ const EXPECTED = {
     'projectSonalonDesign', 'projectSonalonPlace'],
   './authored-profiles': ['LIMITS', 'PLC_PROVISIONAL_LIMITS', 'DEFINITIONS', 'RECEIVING_DEFINITIONS', 'parseDefinitions',
     'loadRegistry', 'validateAuthored', 'exportAuthored', 'openAuthored', 'receivingFixture'],
-  './neutral': ['LIMITS', 'DEFINITIONS', 'parseDefinitions', 'loadRegistry', 'validateAuthored', 'openAuthored',
+  './neutral': ['LIMITS', 'DEFINITIONS', 'parseDefinitions', 'loadRegistry', 'validateAuthored', 'exportAuthored', 'openAuthored',
     'projectPLCPreset'],
+  './neutral-author': ['LIMITS', 'DEFINITIONS', 'parseDefinitions', 'loadRegistry', 'validateAuthored',
+    'exportAuthored', 'openAuthored', 'projectPLCPreset'],
   './neutral-rich': ['LIMITS', 'PLC_PROVISIONAL_LIMITS', 'DEFINITIONS', 'parseDefinitions', 'loadRegistry', 'validateAuthored',
     'openAuthored', 'receivingFixture', 'projectPLCPreset'],
+  './workflow-resource': ['WORKFLOW_SET_FORMAT', 'WORKFLOW_RESOURCE_MAX_BYTES', 'WORKFLOW_FORMAT', 'WORKFLOW_FORMAT_1',
+    'WorkflowRegistryError', 'decodeWorkflowSet', 'readWorkflowResource', 'encodeWorkflowResource'],
 };
 
 for (const [key, names] of Object.entries(EXPECTED)) {
@@ -97,7 +101,7 @@ test('the entry points work together: authored registry validates and exports a 
 
 test('package metadata: name, version, license and the license text are as released', async () => {
   assert.equal(manifest.name, 'authored-profiles');
-  assert.equal(manifest.version, '1.2.0');
+  assert.equal(manifest.version, '1.4.0');
   assert.equal(manifest.license, 'AGPL-3.0-only');
   assert.equal(manifest.type, 'module');
   assert.match(await readFile(path.join(root, 'LICENSE'), 'utf8'), /GNU AFFERO GENERAL PUBLIC LICENSE\s+Version 3, 19 November 2007/);

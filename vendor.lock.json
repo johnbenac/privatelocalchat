@@ -3,7 +3,7 @@
     {
       "files": {
         "LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
-        "README.md": "d633eb7186fa186aa3a5ac1d8258c3d36dcdc324a6cc02c19281950cbbecf424",
+        "README.md": "56434d59cf6c8e78c55fa52d5ac2e743536562e639985dfd8673fc28d7cb28e2",
         "authored-profiles/MAPPINGS.md": "225dda5d823f51dbc5dab4c555685f7596b35669768f1c0669688dd0f3a7cc01",
         "authored-profiles/PROFILE.md": "d59430cbdf62126a0a6712b4e3898930c6f167c22e4d38a082de8c13999430d9",
         "authored-profiles/README.md": "84be04998829a851975b931c1b6eabf4a67aeb0cdc87ebc17fdd131a948f9128",
@@ -57,9 +57,10 @@
         "content/examples/minimal-mention.json": "9dffb9ddfcb90f5dbbaf097718086a0682da987faf749a24fe70f0ff12d86a7d",
         "content/starter-registry.json": "a521048bcde5be382e38f1c30dac05047b64c6373152281846657d3b520ba687",
         "index.mjs": "a8991a0085a4cd94819eafbe6768c36e22c57fabc103687510e6530eb23168fe",
-        "neutral/index.mjs": "530c8604164383fe82ffa3054a431ba554e9276cb01e5f8236a2c8c4b7965342",
+        "neutral/author.mjs": "dba3024b2695997294eafb2272f4ff901b9532414e18eb9132c4260c8cd943e7",
+        "neutral/index.mjs": "5afe339770616d6e9433a04f8668b83b73d5406dc98045757c9fefb9245f5c08",
         "neutral/rich.mjs": "80e47f75d1eafb6566707dd6a23cc2b4fee371861c33cdadf9cdea7389019b4f",
-        "package.json": "df34d8157e792143e3d923553f1e74fdc8837c7e340236ba37df25ae6bc67a6a",
+        "package.json": "ffe796d14c745b9b5d21bf4ae3e9b66f82a03ed9dbf625199f5c75fe4a29b80b",
         "scripts/neutral-closure.mjs": "6f9b4b78920b1e948ef5eca58e35f71098b2ad7ed38a7ba6f071821405174854",
         "scripts/print-content-schema.mjs": "310a260b72791a7c8a61dcde72fbcf917c78ae4190b723f1dc44862e5b74cf8d",
         "scripts/print-neutral-content-schema.mjs": "c4fba8aa791aca5940647be3abf4e3434a799ba33631c5f65d2810f076137e8b",
@@ -70,29 +71,37 @@
         "src/core/content-schema.mjs": "cc945736df4470192a8373518b42f1f89117a6e3f09ffae7ce5149434b0b8df7",
         "src/core/content-schema.neutral.mjs": "faefc9a5167efa829ad538e609ae0c8480167a786599c746069dac93dd30bbaf",
         "src/core/content.mjs": "5730bc96a93b104706155330bbd4b886131ceea17e242434abdc1aae4e478dad",
+        "src/core/library-hash.mjs": "dde4da4aa8dcb50618ede0bc28a38b1a9dff7f40b9517701c72bc2c55c3e9b2e",
         "src/core/plc-projection.mjs": "9735b2112fbe3c237e4a2cbfb6ca0e9c75cd83e35282f6393d2d6e6d96d03328",
         "src/core/projection-kit.mjs": "7da0f33f012d0bbe258683dc9d2c821eb36190c437a4444a2e17287eb2417b9a",
         "src/core/providers.mjs": "ec6a493a562e3ce60b302daacb610262293a158e144d1f9673f99255853f1af4",
+        "src/core/workflow-resource.mjs": "c31b36a7f93a4130e4bf17c1413e9a6fe36bb11800022995761ef088e45e59f6",
+        "src/core/workflows.mjs": "34743406b8d2bf985ce5c7a232760e6781d01c1ebc428a7e54274e5ccb8e6bb0",
         "tests/core/bundles.test.mjs": "42d7244b656044d8123a0974da97e55162290fdf8f2c65fcc460c177145b8b0c",
         "tests/core/consumer-projections.test.mjs": "2da72d12f74a537025a9eb8da3b702d3f98b2a33a421f63699338cac90ccc89d",
         "tests/core/content-examples.test.mjs": "16d7f74568fa95d250eb87cc9ae0317a37585834117272ac45621e1bf60c8a5b",
         "tests/core/content.test.mjs": "d3f6631711b3c5b6f4ae5817d972e9ad818ea54bb987f053ba040208fa8922fa",
         "tests/core/providers.test.mjs": "8feb088e90e89aa5d72bbd0ef552fbe6f9fa8f8847dc897811e89b9c2023e6e5",
+        "tests/fixtures/workflow-resource/accepted.json": "a75107b405fe1c82f4f50f6e46a51b84442949a3245aebe244887812cd9f39a8",
+        "tests/fixtures/workflow-resource/refused-duplicate-field.json": "fedcc3d1f7568bd4e24c69a127c7d230f750550d7f96105d7cf28ed74c9c9142",
+        "tests/fixtures/workflow-resource/refused-newer-package.json": "b4986e59de14d673a963c2e5171b299f58dddb2b896bbb63900c92ea076b5160",
         "tests/neutral-rich.test.mjs": "df501254b15c54dfe1fc6b2ceeeaedf408c55b5f309e9a7bf56d5975a006486f",
-        "tests/neutral.test.mjs": "e05fa20682956e5f9b296c95fd7e3ba31d9af8598f4c543dc2546f9632c09d82",
-        "tests/package.test.mjs": "8fb22e77ab962355edb633b9f22917173c914a239832f3b9c5c0d877cdb0e35b"
+        "tests/neutral.test.mjs": "ffa5aa7edf8148881464a131ef08abecc016292c534cec44566555bd59552fc0",
+        "tests/package.test.mjs": "cb6a79079b72984a82a0a8abef747b79437bff6083cb02df919c31cdb908b2a9",
+        "tests/workflow-resource.test.mjs": "bcd326dc979bd3bb5ee70c8a8d4d695463d392f269544e42e7e07015094033a2",
+        "workflow-resource/index.mjs": "065c8aef47922034b6a8423f582ae55156af0b401282798c6e12f1d837731490"
       },
       "license": "AGPL-3.0-only",
       "name": "authored-profiles",
       "owner": "cosmogenitor",
       "package": {
-        "file": "authored-profiles-1.2.0.tar.gz",
-        "sha256": "f99e750a350bf3a6df5bd2efdaa4c8056f81d7a5a6fa16d9e74d7575154387f3",
+        "file": "authored-profiles-1.4.0.tar.gz",
+        "sha256": "2b58d2c76c4af1d6d58959ef86849e1f61b2dfb59c7d73e5eec24b8a087499b9",
         "type": "generic"
       },
       "path": "vendor/authored-profiles",
-      "tree_sha256": "9080ca30655c054d78d735f6373f9089a93aa0d5d0292fbc15fdce6e525c4cbe",
-      "version": "1.2.0"
+      "tree_sha256": "d99e9c52df83719e8395c0004fc7a663f01157806f425b7102567a8d6a50f8db",
+      "version": "1.4.0"
     },
     {
       "files": {

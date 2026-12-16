@@ -8,6 +8,7 @@ import {webcrypto as crypto} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import * as neutral from '../neutral/index.mjs';
+import * as author from '../neutral/author.mjs';
 import * as main from '../index.mjs';
 import * as authoredEntry from '../authored-profiles/index.mjs';
 import {neutralClosure} from '../scripts/neutral-closure.mjs';
@@ -30,7 +31,7 @@ async function registryOf(entry, name) {
 
 test('the neutral entry is exported by package.json and exposes exactly the names the README documents', async () => {
   assert.equal(manifest.exports['./neutral'], './neutral/index.mjs');
-  assert.deepEqual(Object.keys(neutral).sort(), ['DEFINITIONS', 'LIMITS', 'loadRegistry', 'openAuthored',
+  assert.deepEqual(Object.keys(neutral).sort(), ['DEFINITIONS', 'LIMITS', 'exportAuthored', 'loadRegistry', 'openAuthored',
     'parseDefinitions', 'projectPLCPreset', 'validateAuthored']);
   assert.equal(neutral.DEFINITIONS, authoredEntry.DEFINITIONS, 'the neutral aspect definitions are the very same data');
   assert.deepEqual(neutral.LIMITS, authoredEntry.LIMITS);
@@ -178,4 +179,14 @@ test('the rules themselves bite: the published schema module and the receiver mo
     const rule = PLC_RULES.find(([name]) => name === id)[1];
     assert.ok((await read(file)).match(rule), `${file} should match ${id}`);
   }
+});
+
+test('the neutral authoring entry emits the same valid bundle as the full engine', async () => {
+  const document = await json('authored-profiles/examples/minimal.content.json');
+  const options = {crypto, selection: {kind: 'subject', ids: ['subject:pip']}};
+  const expected = await authoredEntry.exportAuthored(document, await registryOf(authoredEntry, 'minimal'), options);
+  const actual = await author.exportAuthored(document, await registryOf(author, 'minimal'), options);
+  assert.deepEqual(actual, expected);
+  const opened = await authoredEntry.openAuthored(JSON.stringify(actual), {crypto});
+  assert.ok(opened.document.subjects.some(subject => subject.id === 'subject:pip'));
 });

@@ -2,7 +2,7 @@
 
 Version **1.1.0**. License **AGPL-3.0-only** (see `LICENSE`).
 
-One versioned, self-contained package holding two things that Cosmogenitor owns and that Private Local
+One versioned, self-contained package holding three things that Cosmogenitor owns and that Private Local
 Chat (PLC) and other consumers must not copy or re-implement:
 
 1. **The content-bundle consumer**: parse, validate, import and export of `cosmogenitor/content/0`
@@ -10,6 +10,8 @@ Chat (PLC) and other consumers must not copy or re-implement:
    Sonalon design, Sonalon place).
 2. **The authored-profiles extension**: the `authored:*` aspect and profile definitions, the authored
    validator, packaged export/open of authored bundles, and the receiving-fixture projections.
+3. **The workflow resource validator** (new in 1.4.0): the acceptance reference for an exchanged
+   `cosmogenitor/workflow-set/0` resource, with the workflow contract it checks against.
 
 It is **pure and writes nothing**: no files, no network, no storage, no timers, no shared state. Callers
 bring bytes in and take results out. Because it writes no shared state it ships no concurrency test.
@@ -21,6 +23,7 @@ Node `^20.19.0 || >=22.0.0`; no dependencies; no install step.
 import {parseContent, createRegistry, exportBundle, parseBundle, projectPLCPreset} from 'authored-profiles';
 import {loadRegistry, validateAuthored, exportAuthored, openAuthored} from 'authored-profiles/authored-profiles';
 import {openAuthored, projectPLCPreset} from 'authored-profiles/neutral';
+import {readWorkflowResource} from 'authored-profiles/workflow-resource';
 ```
 
 `package.json` `exports`:
@@ -31,6 +34,7 @@ import {openAuthored, projectPLCPreset} from 'authored-profiles/neutral';
 | `authored-profiles/authored-profiles` | `authored-profiles/index.mjs` |
 | `authored-profiles/neutral` | `neutral/index.mjs` (new in 1.1.0) |
 | `authored-profiles/neutral-rich` | `neutral/rich.mjs` (new in 1.2.0) |
+| `authored-profiles/workflow-resource` | `workflow-resource/index.mjs` (new in 1.4.0) |
 | `authored-profiles/content/*.json` | the content schema, starter registry, examples and bundle fixtures |
 | `authored-profiles/package.json` | the manifest |
 
@@ -46,10 +50,17 @@ import {openAuthored, projectPLCPreset} from 'authored-profiles/neutral';
 `openAuthored`, `receivingFixture`.
 
 **`authored-profiles/neutral`** exports: `LIMITS`, `DEFINITIONS`, `parseDefinitions`, `loadRegistry`,
-`validateAuthored`, `openAuthored`, `projectPLCPreset`. See the next section.
+`validateAuthored`, `exportAuthored`, `openAuthored`, `projectPLCPreset`. See the next section.
 
-**`authored-profiles/neutral-rich`** exports: everything the neutral entry exports, plus `PLC_PROVISIONAL_LIMITS` and
+**`authored-profiles/neutral-author`** exports the same API with the canonical wire schema. Use it
+for writing files that existing receivers must open.
+
+**`authored-profiles/neutral-rich`** exports: all of the neutral reader exports, plus `PLC_PROVISIONAL_LIMITS` and
 `receivingFixture`. See the section after next.
+
+**`authored-profiles/workflow-resource`** exports: `WORKFLOW_SET_FORMAT`, `WORKFLOW_RESOURCE_MAX_BYTES`,
+`WORKFLOW_FORMAT`, `WORKFLOW_FORMAT_1`, `WorkflowRegistryError`, `decodeWorkflowSet`, `readWorkflowResource`,
+`encodeWorkflowResource`. See the last section.
 
 The authored-profiles contract itself (`PROFILE.md`, `MAPPINGS.md`, `acceptance.md`, examples, fixtures,
 resources) is under `authored-profiles/`; start with `authored-profiles/README.md`.
@@ -178,3 +189,23 @@ and `authored-profiles/receiving/plc-bounds.mjs`; the test checks that none of t
 web address, and that the main entry's receiver files, projections and content schema are not in it. The receiving
 definitions are now data per target under `authored-profiles/receiving/` (`core` shared, `plc`, `sonalon`); the main
 entry's `RECEIVING_DEFINITIONS` is composed from them and is unchanged.
+
+## The workflow resource entry (1.4.0)
+
+`authored-profiles/workflow-resource` is the executable acceptance reference for a selected workflow resource: one
+`cosmogenitor/workflow-set/0` document carried as exact UTF-8 bytes, with one root and the packages it needs
+(`cosmogenitor/workflow/0` or `/1`). Cosmogenitor's contract for it is `docs/WORKFLOW-RESOURCE.md` in the Cosmogenitor
+repository; this package is now the source of record for the code, and Cosmogenitor vendors it like any other consumer.
+
+- `readWorkflowResource(bytes)` takes a `Uint8Array` (at most `WORKFLOW_RESOURCE_MAX_BYTES`, 1 MiB, no byte order mark)
+  and returns a detached validated set, or throws `WorkflowRegistryError` with a stable `code`: `workflow-json`,
+  `workflow-data`, `workflow-limit`, `workflow-format`, `workflow-set`, `workflow-duplicate`, `workflow-roots`,
+  `workflow-missing`, `workflow-identity` or `workflow-invalid`. It needs no registry, provider, storage or network.
+  A receiver validates before offering to store, keeps and hashes the original bytes, and may show titles and exact
+  identities from the returned set.
+- `encodeWorkflowResource(set)` encodes a set to exchange bytes and checks them with `readWorkflowResource`.
+- `decodeWorkflowSet(source, {resource})` reads a set or a single package (as a one-root set) from JSON text or a
+  value; `resource: true` applies the exchange rules. Cosmogenitor's registry uses it for its own file import.
+
+The workflow contract it checks against is `src/core/workflows.mjs` (with `src/core/library-hash.mjs`, an incremental
+SHA-256), moved here unchanged from Cosmogenitor. Tests: `tests/workflow-resource.test.mjs` and its fixtures.

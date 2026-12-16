@@ -14,8 +14,8 @@ import {DEFINITIONS} from '../authored-profiles/definitions.mjs';
 // schema is otherwise the same, with the annotation, is accepted, so the package's bundles open unchanged.
 const content = createContentEngine(CONTENT_SCHEMA, {ignoreDialect: true});
 const bundles = createBundleEngine(content);
-const {LIMITS, parseDefinitions, loadRegistry, validateAuthored, openAuthored} =
+const {LIMITS, parseDefinitions, loadRegistry, validateAuthored, exportAuthored, openAuthored} =
   createAuthoredEngine({content, bundles});
 const {projectPLCPreset} = createPLCProjection(createProjectionKit(content.validateContent));
 
-export {LIMITS, DEFINITIONS, parseDefinitions, loadRegistry, validateAuthored, openAuthored, projectPLCPreset};
+export {LIMITS, DEFINITIONS, parseDefinitions, loadRegistry, validateAuthored, exportAuthored, openAuthored, projectPLCPreset};
