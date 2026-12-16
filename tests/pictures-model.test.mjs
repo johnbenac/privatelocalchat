@@ -160,5 +160,5 @@ test("Safari and the browsers on its engine are told drawing does not work there
   ];
   for (const ua of webkit) assert.equal(webKitBrowser(ua), true, ua);
   for (const ua of other) assert.equal(webKitBrowser(ua), false, ua);
-  assert.match(SAFARI_LINE, /^Drawing does not work in Safari yet\./);
+  assert.match(SAFARI_LINE, /^Drawing is not available in Safari yet\./);
 });

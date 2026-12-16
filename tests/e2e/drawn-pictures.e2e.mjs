@@ -129,7 +129,7 @@ try{
  const cut=page.locator('.message.assistant').last();
  await page.waitForFunction(()=>/The drawing did not finish\./.test([...document.querySelectorAll('.message.assistant')].at(-1)?.textContent||''),null,{timeout:10000});
  const cutText=await cut.innerText();
- assert(/Nothing was kept\./.test(cutText)&&!/retry or continue|Drawing a picture/.test(cutText),'the interrupted drawing says what happened: '+cutText);
+ assert(/Nothing was saved\. You can draw it again\./.test(cutText)&&!/retry or continue|Drawing a picture/.test(cutText),'the interrupted drawing says what happened: '+cutText);
  assert(await cut.locator('[data-action="continue"],[data-action="regenerate"],[data-action="retry"]').count()===0,'nothing offers to continue it');
  assert(/A paper boat on a pond/.test(await page.locator('.message.user').last().innerText()),'the prompt is kept');
  assert((await docs()).length===docsBefore&&(await pictureMsgs()).length===1,'an interrupted drawing keeps no picture');
@@ -164,8 +164,8 @@ try{
  await page.waitForSelector('text=Pictures you drew');
  await page.locator('text=Pictures you drew').scrollIntoViewIfNeeded();await shot('5-storage-row');
  await page.locator('button',{hasText:'Delete all pictures'}).click();
- const all=await answer('Delete all pictures');
- assert(/2 pictures you drew will be erased/.test(all),'it counts them: '+all);
+ const all=await answer('Delete pictures');
+ assert(/2 pictures you drew will be deleted from this browser\. Their prompts stay in the chats\. This cannot be undone\./.test(all),'it counts them: '+all);
  await until(()=>!JSON.parse(localStorage.getItem('chatThreads')||'[]').some(x=>x.messages.some(m=>m.pictures?.length)),null,15000,'the records to go');
  await until(()=>new Promise(res=>{const r=indexedDB.open('plc-docs');r.onsuccess=()=>{const q=r.result.transaction('docs').objectStore('docs').getAll();q.onsuccess=()=>{r.result.close();res(!q.result.some(d=>d.kind==='picture'));};};}),null,15000,'the picture documents to go').catch(()=>{});
  assert(!(await docs()).some(x=>x.kind==='picture'),'no picture documents remain: '+JSON.stringify(await docs()));

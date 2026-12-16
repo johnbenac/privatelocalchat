@@ -489,7 +489,7 @@
       "kind": "ui-note",
       "file": "chat/pictures/pictures.mjs",
       "pieces": [
-        "Drawn on this device. Your prompt and picture are not sent anywhere."
+        "Drawing happens on this device. Your prompt and picture are not sent anywhere."
       ],
       "section": "1",
       "says": "A picture is drawn on the device and its prompt and picture are sent nowhere.",
@@ -511,7 +511,7 @@
       "kind": "ui-note",
       "file": "chat/pictures/pictures.mjs",
       "pieces": [
-        "The picture is erased from this browser. Its prompt stays in the chat."
+        "The picture will be deleted from this browser. Its prompt stays in the chat."
       ],
       "section": "1",
       "says": "Deleting a picture erases its document and keeps the prompt.",
@@ -522,7 +522,7 @@
       "kind": "ui-note",
       "file": "chat/pictures/pictures.mjs",
       "pieces": [
-        "you drew will be erased from this browser. Their prompts stay in the chats."
+        "pictures you drew will be deleted from this browser. Their prompts stay in the chats."
       ],
       "section": "1",
       "says": "Delete all pictures erases every picture's document and keeps the prompts.",

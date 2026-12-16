@@ -13,11 +13,12 @@ import { deriveTitle, hasDefaultTitle } from "../threads.mjs";
 
 export const MEMORY_NOTE = "Drawing needs a lot of memory. On one computer it peaked near 10 GB. Your device may need more or less.";
 export const LICENCE_LINE = "Shared under the OpenRAIL-M licence, which limits some uses.";
-export const INTERRUPTED_LINE = "The drawing did not finish. The page was closed or reloaded, or the browser stopped it, perhaps because it needed more memory. Nothing was kept.";
-const WHERE = "Drawn on this device. Your prompt and picture are not sent anywhere.";
+export const INTERRUPTED_LINE = "The drawing did not finish. The page may have been closed or reloaded, or the browser may have stopped it because it needed more memory. Nothing was saved. You can draw it again.";
+const WHERE = "Drawing happens on this device. Your prompt and picture are not sent anywhere.";
 
 const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 const sha256Of = async (bytes) => hex(await globalThis.crypto.subtle.digest("SHA-256", bytes));
+const sizeText = (n) => (n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : n >= 1e6 ? Math.round(n / 1e6) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
 const bytesOfDataUrl = (url) => { const raw = atob(String(url).slice(String(url).indexOf(",") + 1)); const out = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i); return out; };
 
 export function createPictures({ app, messageDecorators, renderMessages, getThread, loadDocModules, forgetDocs, makeMessage, touch, STATUS, el, showToast, confirmDialog, openDialog, loadEngineModule, doc = globalThis.document }) {
@@ -49,7 +50,7 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     let ctl = null; try { ctl = await app.loadImageModel(); } catch { ctl = null; }
     const body = el("div", "draw-panel");
     const status = el("p", "muted"); status.setAttribute("role", "status");
-    const prompt = input("drawPrompt", "textarea", preset.prompt || "", { maxlength: String(PICTURE_LIMITS.prompt), rows: "3", placeholder: "A lighthouse on a cliff at dusk" });
+    const prompt = input("drawPrompt", "textarea", preset.prompt || "", { maxlength: String(PICTURE_LIMITS.prompt), rows: "3", placeholder: "Describe the picture, for example: a lighthouse on a cliff at dusk" });
     const count = el("p", "muted draw-count");
     const recount = () => { count.textContent = prompt.value.length + " of " + PICTURE_LIMITS.prompt + " characters"; };
     prompt.addEventListener("input", recount); recount();
@@ -85,7 +86,7 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
       if (snap?.device?.reason === "safari") line = SAFARI_LINE;
       else if (!ctl || cannot) line = "On-device images are not available in this browser.";
       else if (!snap?.installed) line = snap?.busy ? "Tiny SD is downloading. You can draw when it has finished."
-        : "Tiny SD is not on this device yet. Download the model while you are online (" + (snap ? (snap.sizeBytes / 1e9).toFixed(2) + " GB" : "about 1.1 GB") + ").";
+        : "Tiny SD is not on this device yet. Download the model while you are online (" + (snap ? sizeText(snap.sizeBytes) : "about 1.1 GB") + ").";
       else if (snap?.device?.advisory?.some((x) => x.reason === "phone" || x.code === "phone")) line = "On a phone this may be slow, or may not work.";
       if (!status.dataset.problem) status.textContent = line;
       const draw = buttonOf("Draw"); if (draw) draw.disabled = !ready;
@@ -262,7 +263,7 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
   }
 
   async function deletePicture(thread, msg, record) {
-    if (!await confirmDialog("Delete this picture?", "The picture is erased from this browser. Its prompt stays in the chat.", "Delete the picture", { danger: true })) return;
+    if (!await confirmDialog("Delete this picture?", "The picture will be deleted from this browser. Its prompt stays in the chat.", "Delete the picture", { danger: true })) return;
     const before = { pictures: msg.pictures, content: msg.content };
     msg.pictures = msg.pictures.filter((p) => p.id !== record.id);
     if (!msg.pictures.length) { delete msg.pictures; msg.content = "Picture deleted. Prompt: " + (record.prompt || ""); }
@@ -280,7 +281,8 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     for (const t of threads) for (const m of t.messages) if (Array.isArray(m.pictures) && m.pictures.length) hits.push([t, m]);
     if (!hits.length) return 0;
     const n = hits.reduce((k, [, m]) => k + m.pictures.length, 0);
-    if (!await confirmDialog("Delete all pictures?", `${n} picture${n === 1 ? "" : "s"} you drew will be erased from this browser. Their prompts stay in the chats.`, "Delete all pictures", { danger: true })) return 0;
+    const what = n === 1 ? "1 picture you drew will be deleted from this browser. Its prompt stays in the chat." : `${n} pictures you drew will be deleted from this browser. Their prompts stay in the chats.`;
+    if (!await confirmDialog("Delete all pictures?", what + " This cannot be undone.", "Delete pictures", { danger: true })) return 0;
     const undo = [];
     for (const [t, m] of hits) { undo.push([t, m, m.pictures, m.content]); m.content = "Picture deleted. Prompt: " + (m.pictures[0]?.prompt || ""); delete m.pictures; touch(t); }
     const touched = [...new Set(hits.map(([t]) => t.id))];

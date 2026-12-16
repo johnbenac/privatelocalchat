@@ -23,7 +23,7 @@ export function createStorageUi(host) {
       const mv = await import(host.moduleBase() + 'chat/models/models-view.mjs');
       [...mv.languageRows(stateNow, { mode: lm.mode }), ...mv.withheldRows(stateNow)].forEach(vm => {
         const tier = vm.id, item = stateNow.tiers[tier] || stateNow.withheld[tier], present = vm.bytesOnDevice || 0;
-        row('Chat model: ' + (item.info.modelId || tier), mv.stateLine(vm), vm.state === 'loaded' ? 'In memory now' : '',
+        row('Chat model: ' + (item.info.modelId || tier), mv.stateLine(vm), '' /* the state line already says "In memory, ready" */,
           present > 0 ? btn('Remove files', async () => { if (!await confirmDialog('Remove ' + (item.info.label || item.info.modelId) + '?', 'This deletes the downloaded model files (' + humanSize(present) + ') from this device. Your conversations are kept, and you can download it again later.', 'Remove files', { danger: true })) return; try { await lm.removeTier(tier); showToast('Removed. ' + humanSize(present) + ' freed.'); } catch (e) { showToast(e.message); } openStorageRefresh(); }) : null);
       });
       row('Memory', stateNow.load.state === 'ready' ? 'Model is loaded' : 'Model is not loaded', 'Freeing memory keeps the download and your chats.',
@@ -32,13 +32,13 @@ export function createStorageUi(host) {
     // the downloaded voices, in the same words as the pickers
     try {
       const vctl = await loadVoiceChoice(), mv2 = await import(host.moduleBase() + 'chat/models/models-view.mjs');
-      if (vctl) mv2.voiceRows(vctl.snapshot()).filter(vm => vm.kind === 'voice').forEach(vm => row('Voice: ' + vm.label, mv2.stateLine(vm), vm.state === 'loaded' ? 'In memory now' : '',
+      if (vctl) mv2.voiceRows(vctl.snapshot()).filter(vm => vm.kind === 'voice').forEach(vm => row('Voice: ' + vm.label, mv2.stateLine(vm), '' /* the state line already says "In memory, ready" */,
         vm.bytesOnDevice > 0 ? btn('Remove files', async () => { if (!await confirmDialog('Remove ' + vm.label + '?', 'This deletes the downloaded voice (' + humanSize(vm.bytesOnDevice) + ') from this device. Reading aloud goes back to the system voice if it was in use. You can download it again later.', 'Remove files', { danger: true })) return; await vctl.remove(vm.id); openStorageRefresh(); }) : null));
     } catch { /* voices are optional */ }
     // the image model, in the same words (files kept in the browser's private storage; the pictures a person draws are not here)
     try {
       const ictl = await host.loadImageModel?.(), mv3 = await import(host.moduleBase() + 'chat/models/models-view.mjs');
-      if (ictl) mv3.imageRows(ictl.snapshot()).filter(vm => vm.bytesOnDevice > 0).forEach(vm => row('Image model: ' + vm.label, mv3.stateLine(vm), vm.state === 'loaded' ? 'In memory now' : '',
+      if (ictl) mv3.imageRows(ictl.snapshot()).filter(vm => vm.bytesOnDevice > 0).forEach(vm => row('Image model: ' + vm.label, mv3.stateLine(vm), '' /* the state line already says "In memory, ready" */,
         btn('Remove files', async () => { if (!await confirmDialog('Remove ' + vm.label + '?', 'This deletes the downloaded image model (' + humanSize(vm.bytesOnDevice) + ') from this device. Your chats are kept, and you can download it again later.', 'Remove files', { danger: true })) return; try { const r = await ictl.remove(); showToast('Removed. ' + humanSize(r.freedBytes) + ' freed.'); } catch (e) { showToast(e.message); } openStorageRefresh(); })));
     } catch { /* the image model is optional */ }
     const chatJson = (() => { try { return appLocal.getItem(THREAD_KEY) || ''; } catch { return ''; } })();

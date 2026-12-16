@@ -121,7 +121,7 @@ export const pictureCount = (thread) => (Array.isArray(thread?.messages) ? threa
 /** Whether one more picture fits in the chat: { ok } or { ok:false, message }. Nothing is ever deleted to make room. */
 /** Safari and every browser built on its engine (all of them on iPhone and iPad): on a Mac the drawing ended the page before a picture was drawn, 2 of 2 tries, so
  * drawing is not offered there until it has been shown to work. Chromium (Chrome, Edge) and Firefox say so in their own words and are not caught. */
-export const SAFARI_LINE = "Drawing does not work in Safari yet. On a Mac it stopped the page before a picture was drawn.";
+export const SAFARI_LINE = "Drawing is not available in Safari yet. On the Mac we tried, Safari stopped the page before a picture was drawn.";
 export function webKitBrowser(userAgent = "") {
   const ua = String(userAgent);
   return /AppleWebKit\//.test(ua) && !/(Chrome|Chromium|HeadlessChrome)\//.test(ua);
