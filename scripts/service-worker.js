@@ -69,6 +69,7 @@ self.addEventListener('fetch',event=>{
  event.respondWith(normalResponse(event,url));
 });
 const PUBLIC_PAGES=__PUBLIC_PAGES__;
+const NAV_WAIT_MS=5000,NAV_SLOW=Symbol('slow'); // how long a page load waits for the network before the saved copy
 function offlinePage(pathname){
   const page=/^\/([a-z]+)\/?(?:index\.html)?$/.exec(pathname)?.[1];
   return PUBLIC_PAGES.includes(page)?'/'+page+'/index.html':'/index.html';
@@ -78,7 +79,17 @@ async function normalResponse(event,url){
   const cache=await caches.open(CACHE);
   if(event.request.mode==='navigate'){
    // The public documents are separate pages. Offline, each one opens its own saved document; anything else gets the app.
-   try{return await fetch(event.request);}catch{const saved=await cache.match(offlinePage(url.pathname));return saved?new Response(saved.body,{status:200,headers:saved.headers}):Response.error();}
+   // A network that answers nothing (Wi-Fi up, no way out) held the page blank for as long as it hung (a real iPhone, T2470): after
+   // NAV_WAIT_MS the saved copy is shown if there is one, and the network keeps going for anything not saved. A newer build is still offered
+   // by the update notice, which asks /version.json from the network.
+   const savedPage=async()=>{const saved=await cache.match(offlinePage(url.pathname));return saved?new Response(saved.body,{status:200,headers:saved.headers}):null;};
+   const network=fetch(event.request);
+   try{
+    const first=await Promise.race([network,new Promise(resolve=>setTimeout(resolve,NAV_WAIT_MS,NAV_SLOW))]);
+    if(first!==NAV_SLOW)return first;
+    const saved=await savedPage();if(saved){network.catch(()=>{});return saved;}
+    return await network;
+   }catch{return await savedPage()||Response.error();}
   }
   // What says which build is current must come from the network, or an open tab would be told its own build is the newest for as long as the saved copy lasts.
   if(url.pathname==='/version.json'||url.pathname==='/releases/index.json'){
