@@ -77,15 +77,17 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     const refresh = () => {
       if (handle && !handle.root.isConnected) { unsubscribe(); return; }
       const snap = ctl?.snapshot?.() || null;
-      ready = Boolean(snap?.installed) && snap?.device?.ok !== false;
+      // no WebGPU, or WebGPU without 16-bit shader numbers: the engine refuses to start on either (picture-worker.mjs), so nothing is offered to download or draw
+      const cannot = snap?.device?.ok === false || Boolean(snap?.device?.advisory?.some((x) => x.code === "no-shader-f16"));
+      ready = Boolean(snap?.installed) && !cannot;
       let line = "";
-      if (!ctl || snap?.device?.ok === false) line = "On-device images are not available in this browser.";
+      if (!ctl || cannot) line = "On-device images are not available in this browser.";
       else if (!snap?.installed) line = snap?.busy ? "Tiny SD is downloading. You can draw when it has finished."
         : "Tiny SD is not on this device yet. Download the model while you are online (" + (snap ? (snap.sizeBytes / 1e9).toFixed(2) + " GB" : "about 1.1 GB") + ").";
       else if (snap?.device?.advisory?.some((x) => x.reason === "phone" || x.code === "phone")) line = "On a phone this may be slow, or may not work.";
       if (!status.dataset.problem) status.textContent = line;
       const draw = buttonOf("Draw"); if (draw) draw.disabled = !ready;
-      const get = buttonOf("Download the model"); if (get) get.hidden = !ctl || Boolean(snap?.installed) || snap?.device?.ok === false || Boolean(snap?.busy);
+      const get = buttonOf("Download the model"); if (get) get.hidden = !ctl || Boolean(snap?.installed) || cannot || Boolean(snap?.busy);
     };
     const actions = [];
     if (ctl) actions.push({ label: "Download the model", close: false, run: async () => { const r = await ctl.download(); if (r?.started) showToast("Tiny SD is downloading. Settings > Models shows how far it has got."); refresh(); } });

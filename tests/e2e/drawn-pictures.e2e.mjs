@@ -24,7 +24,7 @@ const mocks=()=>{
    },
    async unload(){fake.unloads++;}
   });
-  return {manifest:tinySdManifest({files,joins}),source,env:{webgpu:{available:true,shaderF16:true,isFallbackAdapter:false,maxBufferSize:4*2**30},deviceMemoryGB:8},engine};
+  return {manifest:tinySdManifest({files,joins}),source,env:{webgpu:{available:true,shaderF16:sessionStorage.getItem('draw.test.noF16')!=='1',isFallbackAdapter:false,maxBufferSize:4*2**30},deviceMemoryGB:8},engine};
  };
 };
 const h=await launch({init:mocks,port:19481,storage:{'plc.test.image':'1'}});const {page}=h;
@@ -186,6 +186,18 @@ try{
  await until(id=>!JSON.parse(localStorage.getItem('chatThreads')||'[]').some(t=>t.id===id),boat.thread,15000,'the chat to go');
  await until(docId=>new Promise(res=>{const r=indexedDB.open('plc-docs');r.onsuccess=()=>{const q=r.result.transaction('docs').objectStore('docs').get(docId);q.onsuccess=()=>{r.result.close();res(!q.result);};};}),boat.pictures[0].docId,15000,'its picture document to go');
  ok('deleting a chat for good erases its pictures');
+
+ // a graphics card without 16-bit shader numbers cannot run Tiny SD: the panel says so and offers neither the download nor Draw
+ await page.evaluate(()=>sessionStorage.setItem('draw.test.noF16','1'));
+ await page.reload();await boot();
+ await plus('Draw a picture');await panel().waitFor();
+ const noF16=await panel().innerText();
+ assert(/On-device images are not available in this browser\./.test(noF16),'the panel says it cannot draw here: '+noF16);
+ assert(await panel().locator('.dialog-actions button',{hasText:'Download the model'}).count()===0||await panel().locator('.dialog-actions button',{hasText:'Download the model'}).isHidden(),'no download is offered');
+ assert(await panel().locator('.dialog-actions button',{hasText:'Draw'}).isDisabled(),'Draw is disabled');
+ await panel().locator('.dialog-actions button',{hasText:'Cancel'}).click();
+ await page.evaluate(()=>sessionStorage.removeItem('draw.test.noF16'));
+ ok('without 16-bit shaders the panel says drawing is not available and offers no download');
 
  assert(outside.length===0,'nothing was sent off this device: '+outside.join(', '));
  assert(h.errors.length===0,'no page errors: '+h.errors.join(' | '));
