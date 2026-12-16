@@ -317,10 +317,29 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
       if (after) after(); else focusComposer?.({ preventScroll: true });
     };
     timer = window.setTimeout(() => finish(), SPLASH_MS);
+    // the countdown is only for someone who does nothing: any key, touch, pointer over the card or focus change stops it, and then it waits for a choice
+    // (someone reading slowly, with a screen reader or the keyboard, does not lose it); Escape continues without a passcode; Tab stays inside
+    let armed = false; // the splash's own first focus is not the person
+    const hold = () => {
+      if (!armed || done || timer === null) return;
+      window.clearTimeout(timer); timer = null;
+      arc.style.animationPlayState = 'paused'; root.classList.add('lock-splash-held');
+      status.textContent = 'This app is not locked. Choose Add a passcode or Continue without a passcode.';
+    };
+    for (const type of ['keydown', 'pointerdown', 'pointermove', 'focusin', 'wheel']) root.addEventListener(type, hold, { passive: true });
+    const stops = [add, skip, never];
+    root.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.preventDefault(); finish(); return; }
+      if (e.key !== 'Tab') return;
+      const at = stops.indexOf(document.activeElement);
+      if (e.shiftKey && at <= 0) { e.preventDefault(); stops[stops.length - 1].focus(); }
+      else if (!e.shiftKey && (at === stops.length - 1 || at === -1)) { e.preventDefault(); stops[0].focus(); }
+    });
     add.addEventListener('click', () => finish(() => openSetLock()));
     skip.addEventListener('click', () => finish());
     never.addEventListener('click', () => { try { localStorage.setItem(SPLASH_KEY, 'off'); } catch { /* ignore */ } showToast('The reminder is off. You can turn it back on in Settings > Security.'); finish(); });
     add.focus({ preventScroll: true });
+    armed = true;
   }
   const reminderOn = () => { try { return localStorage.getItem(SPLASH_KEY) !== 'off'; } catch { return true; } };
   const setReminder = on => { try { if (on) localStorage.removeItem(SPLASH_KEY); else localStorage.setItem(SPLASH_KEY, 'off'); } catch { /* ignore */ } };

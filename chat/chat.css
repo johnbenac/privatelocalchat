@@ -169,7 +169,8 @@ html.splashing #app { visibility: hidden; animation: lock-reveal 0s 8s forwards;
 .lock-ring-track { stroke: rgba(127, 127, 127, 0.25); }
 .lock-ring-arc { stroke: var(--plc-warning, #c77d00); stroke-linecap: round; stroke-dasharray: 289; stroke-dashoffset: 0; animation: lock-unfill linear forwards; }
 @keyframes lock-unfill { to { stroke-dashoffset: 289; } } /* the arc gives itself back, end first, counterclockwise */
-.lock-skip, .lock-never { min-height: var(--plc-control-min, 44px); }
+/* two classes: brand.css (loaded later) sets .link-btn { min-height: 0 }, which cut these to 20 and 24 px */
+.lock-splash .lock-skip, .lock-splash .lock-never { min-height: var(--plc-control-min, 44px); padding-inline: 0.75rem; }
 .lock-never { font-size: 0.85rem; } /* no opacity: it took the link colour below 4.5:1 (3.82) */
 .lock-disclaimer { margin: 0.5rem 0 0; font-size: 0.78rem; line-height: 1.4; color: var(--color-muted-text); }
 

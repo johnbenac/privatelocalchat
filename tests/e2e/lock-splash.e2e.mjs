@@ -25,6 +25,19 @@ try{
  assert(!(await page.evaluate(()=>localStorage.getItem('plc.lock.v1'))),'nothing was locked');
  await page.fill('#messageInput','still works');
  ok('doing nothing drops you into the app');
+ // 2b. someone who acts is not timed out: a key stops the countdown, Tab stays inside, Escape continues; the two text buttons are 44 px targets
+ await page.reload();await page.waitForSelector(splash);
+ const heights=await page.evaluate(()=>['#splashSkip','#splashNever'].map(s=>document.querySelector(s).getBoundingClientRect().height));
+ assert(heights.every(x=>x>=44),'both text buttons are at least 44 px high: '+heights.join(', '));
+ await page.keyboard.press('Tab');
+ await page.waitForTimeout(3500);
+ assert(await page.locator(splash).count()===1,'after a key press it waits for a choice (still there after 3.5 s)');
+ const seen=[];for(let i=0;i<5;i++){await page.keyboard.press('Tab');seen.push(await page.evaluate(()=>document.activeElement.closest('#lockSplash')?document.activeElement.id:'OUTSIDE:'+document.activeElement.tagName));}
+ assert(!seen.some(x=>x.startsWith('OUTSIDE')),'Tab stays inside the splash: '+seen.join(' '));
+ assert(/Choose/.test(await page.locator('#lockSplash [role=status]').textContent()),'it says it is waiting for a choice');
+ await page.keyboard.press('Escape');await page.waitForSelector(splash,{state:'detached',timeout:2000});
+ await page.waitForFunction(()=>!document.querySelector('#app').inert);
+ ok('a key stops the countdown, Tab stays inside, Escape continues; 44 px targets');
  // 3. skip is immediate, and "don't remind me again" is remembered
  await page.reload();await page.waitForSelector(splash);await page.click('#splashSkip');await page.waitForSelector(splash,{state:'detached',timeout:2000});
  await page.reload();await page.waitForSelector(splash);await page.click('#splashNever');await page.waitForSelector(splash,{state:'detached',timeout:2000});
