@@ -61,8 +61,10 @@ export const ACTION_LABEL = { download: "Download", cancel: "Cancel", load: "Loa
 // short descriptions of the on-device chat models (what the old model dropdown said after the dash)
 export const TIER_NOTES = Object.freeze({ default: "", light: "smaller download", granite: "IBM, small download", mini: "IBM, tiny: for phones with little room", nano: "tiny: the smallest download" });
 
-/** Chat-model rows from the model host's state (window.localModels.state). `notes`: tier -> short description. */
-export function languageRows(lmState, { mode = "local", notes = TIER_NOTES, hide = [] } = {}) {
+/** Chat-model rows from the model host's state (window.localModels.state). `notes`: tier -> short description.
+ * `waiting`: the app knows it is offline while this download is wanted (window.localModels.view.waitingForConnection), so the row says so. */
+export const WAITING_LINE = "Waiting for the connection. The download goes on when you are back online.";
+export function languageRows(lmState, { mode = "local", notes = TIER_NOTES, hide = [], waiting = false } = {}) {
   if (!lmState) return [];
   const sel = lmState.selection?.tier;
   return Object.entries(lmState.tiers || {}).filter(([tier]) => !isDiscoveredTier(tier)).filter(([tier]) => !hide.includes(tier) || tier === sel).map(([tier, item]) => {
@@ -75,7 +77,8 @@ export function languageRows(lmState, { mode = "local", notes = TIER_NOTES, hide
     else if (isSel && (lmState.busy === "load" || lmState.load?.state === "loading")) state = "loading";
     else if (isSel && lmState.busy === "install") state = "downloading";
     const failed = isSel && lmState.lastError && state !== "loaded" && !lmState.busy;
-    return { id: tier, kind: "language", label: item.info?.label || item.info?.modelId || tier, modelId: item.info?.modelId, note: notes[tier] || (item.info?.provenance === "user-supplied-unverified" ? item.info.strengths : ""),
+    const progressNote = isSel && waiting && state === "downloading" ? WAITING_LINE : null;
+    return { id: tier, kind: "language", progressNote, label: item.info?.label || item.info?.modelId || tier, modelId: item.info?.modelId, note: notes[tier] || (item.info?.provenance === "user-supplied-unverified" ? item.info.strengths : ""),
       sizeBytes: item.info?.downloadBytes ?? null, memoryBytes: item.info?.memory?.steadyBytes ?? null, bytesOnDevice: present, installed, partial: present > 0 && !installed,
       inUse: mode === "local" && isSel, state: failed ? "failed" : state, progress, error: failed ? (lmState.lastError.message || String(lmState.lastError)) : null,
       // a download (install, repair) or a load into memory (load, the host, the engine) failed
@@ -163,7 +166,7 @@ export function imageRows(snap) {
   else if (busy === "install" || waiting) {
     state = "downloading";
     progress = t ? (t.bytesDone || 0) / Math.max(1, t.bytesTotal || 1) : null;
-    if (r.phase === "offline") progressNote = "Waiting for the connection. The download goes on when you are back online.";
+    if (r.phase === "offline") progressNote = WAITING_LINE;
     else if (r.phase === "another-tab") progressNote = "Another tab is downloading it.";
     else if (r.phase === "retrying") progressNote = r.reason === "stalled" ? "The download stalled, trying again…" : "Connection problem, trying again…";
     else if (r.phase === "pending" || r.phase === "checking" || r.phase === "waiting") progressNote = "Starting the download…";

@@ -265,7 +265,7 @@ try {mode=appLocal.getItem(modeKey)||mode;} catch(e) {console.warn('Mode storage
 if (!['local','api'].includes(mode)) mode = 'local';
 const gb = n => (n/1e9).toFixed(2)+' GB';
 // What the page's own UI (Settings > Models, the pickers) shows is kept here, not in page elements: window.localModels.view.
-const V={status:'',statusError:false,details:'',progress:null,gpuHelp:null,readiness:{downloaded:false,loaded:false,offline:false},setupStep:'',setupHint:'',diagnostics:'',
+const V={status:'',statusError:false,waitingForConnection:false,details:'',progress:null,gpuHelp:null,readiness:{downloaded:false,loaded:false,offline:false},setupStep:'',setupHint:'',diagnostics:'',
   can:{download:false,load:false,cancel:false,free:false,repair:false,restart:false,remove:false,reload:false}};
 // A control that cannot be used right now is not offered.
 const CAN={downloadModel:'download',loadModel:'load',repairModel:'repair',restartModel:'restart',removeModel:'remove',freeMemory:'free'};
@@ -304,7 +304,9 @@ function render(s) {
   V.can.cancel=['install','repair'].includes(s.busy)||Boolean(recovery?.pending);
   if(recovery?.pending&&!s.busy)V.status+=(recovery.phase==='offline'?' · Download will continue when connected.':' · Download will continue automatically; completed files are kept.');
   // Lost the connection while a download is wanted: say it is waiting (not "Failed to fetch"), as soon as the app knows (the connection layer, not only the stall timeout).
-  const waitingForConnection=recovery?.pending&&(recovery.phase==='offline'||(['install','repair'].includes(s.busy)&&window.plcApp?.offline?.connection?.state==='offline'));
+  // a download started offline counts too: it has no saved request yet, and sat at 0% with no word on a real iPhone (T2470)
+  const waitingForConnection=(recovery?.pending&&recovery.phase==='offline')||(['install','repair'].includes(s.busy)&&window.plcApp?.offline?.connection?.state==='offline');
+  V.waitingForConnection=Boolean(waitingForConnection);
   if(waitingForConnection){V.statusError=false;V.status='Waiting for a connection. The download carries on by itself, and what is saved is kept'+(t?.bytesDone?' ('+gb(t.bytesDone)+' of '+gb(t.bytesTotal||item.info.downloadBytes)+' so far)':'')+'.';}
   if(recovery?.pending&&String(recovery.reason||'').startsWith('repeated:'))V.status+=` · The download keeps failing (${recovery.reason.slice(10)}). The browser may have no room left to save files for this site: free some space, close other tabs, or choose a smaller model. Saved files are kept and it keeps trying.`;
   if(recovery?.phase==='source-changed')V.status+=' · '+recovery.reason;

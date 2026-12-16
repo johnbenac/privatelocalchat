@@ -79,7 +79,7 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
     segLocal.setAttribute("aria-pressed", String(L?.mode === "local")); segApi.setAttribute("aria-pressed", String(L?.mode === "api"));
     installed.textContent = "";
     if (!L || !L.state) { installed.append(h("div", { class: "set-row" }, h("div", { class: "set-text" }, h("div", { class: "set-desc", text: "Checking this device…" })))); return; }
-    const rows = languageRows(L.state, { mode: L.mode, hide: L.qualityAvailable === false ? ["default"] : [] });
+    const rows = languageRows(L.state, { mode: L.mode, hide: L.qualityAvailable === false ? ["default"] : [], waiting: Boolean(L.view?.waitingForConnection) });
     if (!withheldChecked && L.inspectWithheld && !L.state.busy) { withheldChecked = true; L.inspectWithheld().catch(() => {}); }
     const gone = withheldChoiceNote(L.state);
     if (gone) installed.append(h("div", { class: "set-note", role: "status", id: "withheldChoiceNote", text: gone }));

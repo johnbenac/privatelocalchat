@@ -98,3 +98,12 @@ test("the chat model's failure is a download when the install or a repair failed
   for (const c of ["load", "host", "engine", undefined]) assert.equal(row(c).failedStage, "load", String(c));
   assert.equal(stateLine(row("install")), "Did not download. Stopped.");
 });
+
+test("a chat model download the app knows is offline says it is waiting, not 0%", () => {
+  const s = { ...base(), busy: "install", transfer: { bytesDone: 0, bytesTotal: 2e9 } };
+  assert.equal(stateLine(languageRows(s)[0]), "Downloading 0%");
+  const row = languageRows(s, { waiting: true })[0];
+  assert.equal(row.state, "downloading");
+  assert.equal(stateLine(row), "Waiting for the connection. The download goes on when you are back online.");
+  assert.equal(languageRows(s, { waiting: true })[1].progressNote, null, "only the model being downloaded");
+});

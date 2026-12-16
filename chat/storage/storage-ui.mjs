@@ -21,7 +21,7 @@ export function createStorageUi(host) {
     const btn = (label, fn, cls = 'secondary') => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', fn); return b; };
     if (stateNow) {
       const mv = await import(host.moduleBase() + 'chat/models/models-view.mjs');
-      [...mv.languageRows(stateNow, { mode: lm.mode, hide: lm.qualityAvailable === false ? ['default'] : [] /* as on the Models page: a model this device cannot run is not listed unless chosen */ }), ...mv.withheldRows(stateNow)].forEach(vm => {
+      [...mv.languageRows(stateNow, { mode: lm.mode, hide: lm.qualityAvailable === false ? ['default'] : [], waiting: Boolean(lm.view?.waitingForConnection) /* as on the Models page: a model this device cannot run is not listed unless chosen */ }), ...mv.withheldRows(stateNow)].forEach(vm => {
         const tier = vm.id, item = stateNow.tiers[tier] || stateNow.withheld[tier], present = vm.bytesOnDevice || 0;
         row('Chat model: ' + vm.label, mv.stateLine(vm), '' /* the state line already says "In memory, ready" */,
           present > 0 ? btn('Remove files', async () => { if (!await confirmDialog('Remove ' + (item.info.label || item.info.modelId) + '?', 'This deletes the downloaded model files (' + humanSize(present) + ') from this device. Your conversations are kept, and you can download it again later.', 'Remove files', { danger: true })) return; try { await lm.removeTier(tier); showToast('Removed. ' + humanSize(present) + ' freed.'); } catch (e) { showToast(e.message); } openStorageRefresh(); }) : null);

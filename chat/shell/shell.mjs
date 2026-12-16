@@ -345,7 +345,7 @@ export function createShell(app) {
   function modelRows() {
     const lm = host.models, rows = [{ heading: "On this device" }];
     // the same rows as Settings > Models, built from the same view-model (chat/models/models-view.mjs)
-    for (const vm of lm?.state ? langVMs(lm.state, { mode: lm.mode, hide: lm.qualityAvailable === false ? ["default"] : [] }) : []) {
+    for (const vm of lm?.state ? langVMs(lm.state, { mode: lm.mode, hide: lm.qualityAvailable === false ? ["default"] : [], waiting: Boolean(lm.view?.waitingForConnection) }) : []) {
       rows.push({ label: vm.label, parts: rowParts(vm, [], { picker: true }), checked: vm.inUse, keepOpen: true, onClick: () => toggleLocal(vm.id) });
     }
     const api = $("modelSelect");
