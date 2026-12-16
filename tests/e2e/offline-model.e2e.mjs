@@ -7,6 +7,7 @@
 // conversation with a marker word. Phase B: close the browser completely, start a new one on the same profile with the network cut
 // (every request is refused by the browser and by a route, so nothing is answered by the test), and try each feature the way a person
 // would. Each check is recorded in a matrix and the run fails if any check that must work did not. Phase C: back online.
+import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import {execFileSync,spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises';

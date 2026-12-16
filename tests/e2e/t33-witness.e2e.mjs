@@ -1,3 +1,4 @@
+import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

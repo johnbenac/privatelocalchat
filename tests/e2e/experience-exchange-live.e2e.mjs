@@ -1,5 +1,6 @@
 // The real page against a live T435 mailbox. Opt in: PLC_LIVE_MAILBOX=<origin> with the receiver token file in
 // PLC_LIVE_RECEIVER_TOKEN and the scope in PLC_LIVE_SCOPE (JSON). Prints statuses, ids and hashes, never report text.
+import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';

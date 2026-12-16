@@ -1,5 +1,6 @@
 // T1955 real Chromium with a disposable source-pinned Workspace and Platform catalog.
 // Run with Node 22 after setting PLC_WORKSPACE_SOURCE and PLC_CATALOG_SOURCE if checkouts live elsewhere.
+import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {once} from 'node:events';

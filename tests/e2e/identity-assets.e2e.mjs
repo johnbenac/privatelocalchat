@@ -1,4 +1,5 @@
 // Load the two packaged browser entry points from a configured local site.
+import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';

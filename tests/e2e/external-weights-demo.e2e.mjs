@@ -10,6 +10,7 @@
 // file address plus a query string that carries the layout path ("?plc-rel=/"): the provider ignores the query and answers the file. The Settings > Models personal
 // source cannot be used for this model: it joins the layout path onto the URL path and asks with redirect "error", and this provider answers with a redirect
 // to its CDN. The suite tries that route first (scenario "personal") and records what happens.
+import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import {execFileSync,spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {cpSync,mkdtempSync,mkdirSync,readdirSync,readFileSync,statSync,writeFileSync} from 'node:fs';

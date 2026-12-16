@@ -15,6 +15,7 @@
 //   I6  two tabs deciding the same report at once leave one stored operation per service position and one service checkpoint
 //   I7  the page itself only ever calls the same-origin bridge: no credential, no mailbox address, no public host
 // Opt out of the archive: with no T1922 archive on this machine the suite says SKIP (like experience-exchange.e2e.mjs).
+import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { access, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';

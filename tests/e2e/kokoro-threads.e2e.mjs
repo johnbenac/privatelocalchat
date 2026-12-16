@@ -5,6 +5,7 @@
 //   * firstChunkSplit cuts the first chunk at a comma and the first sound comes sooner; with it off the chunks are the same as without the variant
 //   * no policy violation anywhere. Needs the network (model files from the shared CDN) and a Chromium that Playwright can start.
 //   node tests/e2e/kokoro-threads.e2e.mjs      (builds both packages first: needs `npm ci --ignore-scripts` in ops/voice; KOKORO_THREADS_PKG=<folder> uses a built variant instead)
+import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';

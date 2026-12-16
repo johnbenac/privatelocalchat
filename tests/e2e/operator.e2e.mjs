@@ -2,6 +2,7 @@
 // project's own zip writer, installed into ONE operator folder and served by that folder's plc.mjs, never by the repository's serve.mjs. While a tab on the first build stays open:
 // upgrade, roll back, break an upgrade at every step, lay the operator's settings and pages over the copy, fill models/ from a local source, check and prune.
 //   node tests/e2e/operator.e2e.mjs        (E2E_PORT_OFFSET=300 if the port is taken)
+import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import {createRequire} from 'node:module';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';

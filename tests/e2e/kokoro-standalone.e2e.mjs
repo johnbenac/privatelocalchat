@@ -6,6 +6,7 @@
 //   * the page with no crypto.subtle (the engine's JavaScript SHA-256), cancel in the middle of a speak, unload.
 // Needs the network (the model files come from the shared CDN, once, and are held in memory by the test's own proxy for the tamper cases) and a Chromium that Playwright can start.
 //   node scripts/e2e.mjs kokoro-standalone        (builds the package first: needs `npm ci --ignore-scripts` in ops/voice; KOKORO_PKG=<folder> uses a built package instead)
+import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';

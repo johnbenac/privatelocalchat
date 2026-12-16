@@ -1,5 +1,6 @@
 // A plain character sent through the private endpoint and through a sealed file, received and reviewed (T2134).
 // Nothing is saved on receipt: the ordinary character review opens and Save there is the decision.
+import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';

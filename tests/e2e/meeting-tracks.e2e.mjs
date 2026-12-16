@@ -1,5 +1,6 @@
 // T2372: the meeting adapter stops this browser's OWN capture track and proves it, and the other source's track keeps running.
 // Real Chromium with its fake microphone; the room (control) is a stand-in, so this is fixture evidence for the browser half only.
+import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";

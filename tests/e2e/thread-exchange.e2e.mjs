@@ -1,4 +1,5 @@
 // Send chosen chats, memory and presets as a sealed file; receive them in another profile, row by row (T846).
+import './no-reminder.mjs'; // the not-locked reminder waits for a choice: off in every context, as the harness does
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
