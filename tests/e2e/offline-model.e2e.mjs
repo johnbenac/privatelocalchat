@@ -63,9 +63,11 @@ try{
  await page.goto(origin+'/').catch(e=>errors.push('goto: '+e.message));
  const booted=await page.waitForSelector('#messageInput',{timeout:30000}).then(()=>true,()=>false);
  check('B: the app opens cold with no connection',booted);
- check('B: no failure banner and the page finished starting',booted&&await page.evaluate(()=>window.__plcBooted===true&&!/couldn.t start/i.test(document.body.innerText)),errors.join(' | '));
+ // #messageInput is in the page's own HTML: wait for the start to finish, as the harness does (the reminder's 2.5 s used to hide this race)
+ const started=booted&&await page.waitForFunction(()=>window.__plcBooted===true,null,{timeout:60000}).then(()=>true,()=>false);
+ check('B: no failure banner and the page finished starting',started&&await page.evaluate(()=>!/couldn.t start/i.test(document.body.innerText)),errors.join(' | '));
  check('B: the earlier conversation is still there',await page.evaluate(m=>(localStorage.getItem('chatThreads')||'').includes(m),MARKER));
- check('B: the model is still installed',await page.waitForFunction(()=>window.localModels?.state,null,{timeout:60000}).then(()=>page.evaluate(()=>window.localModels.installed),()=>false),tier);
+ check('B: the model is still installed',await page.waitForFunction(()=>window.localModels?.state&&window.localModels.installed,null,{timeout:60000}).then(()=>true,()=>false),tier); // the list of installed models is read after the start
  const second=await send(page,'Reply with one short sentence: what is two plus three?').catch(e=>'ERROR '+e.message);
  check('B: a real reply from the model with no connection',!/^ERROR/.test(second)&&second.length>0,second);
  // search finds the earlier conversation (keyword search needs no network; the matching model, never downloaded here, is only a bonus)
