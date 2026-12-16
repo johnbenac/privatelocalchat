@@ -1,0 +1,134 @@
+{
+  "format": "plc-history/1",
+  "exportedAt": 1797408193903,
+  "app": {
+    "version": "2.0.0",
+    "commit": "01b302a181464c5fa0c0fc8a2245c3ce7682373a"
+  },
+  "threads": [
+    {
+      "id": "mxpjdtve-ed0c4ad4",
+      "title": "Packing list for a week in Lisbon, please.",
+      "systemPrompt": "",
+      "messages": [
+        {
+          "id": "mxpjdtz2-ef38af8c",
+          "role": "user",
+          "content": "Packing list for a week in Lisbon, please.",
+          "at": 1797389639678
+        },
+        {
+          "id": "mxpjdtzr-9ebee50a",
+          "role": "assistant",
+          "content": "Reply to: Packing list for a week in Lisbon, please.",
+          "at": 1797389639703,
+          "model": "fake-model · 127.0.0.1"
+        },
+        {
+          "id": "mxpjdu2p-a97a5891",
+          "role": "user",
+          "content": "And what about the weather in March?",
+          "at": 1797389639809
+        },
+        {
+          "id": "mxpjdu3a-499a0586",
+          "role": "assistant",
+          "content": "Reply to: And what about the weather in March?",
+          "at": 1797389639830,
+          "model": "fake-model · 127.0.0.1"
+        },
+        {
+          "id": "mxpje1d6-bc2a27be",
+          "role": "user",
+          "content": "A lighthouse on a cliff at dusk",
+          "at": 1797389649258
+        },
+        {
+          "id": "mxpje1d6-5006d6d3",
+          "role": "assistant",
+          "content": "Drew a picture: A lighthouse on a cliff at dusk",
+          "at": 1797389649258,
+          "model": "Tiny SD",
+          "pictures": [
+            {
+              "id": "snapshot-picture",
+              "kind": "drawn",
+              "docId": "snapshot-picture-doc",
+              "sha256": "5d1a44c06e02c7e2f257d832c1c1545267e9e41dc78ac731013e0b76684bc893",
+              "mime": "image/png",
+              "bytes": 322,
+              "width": 64,
+              "height": 64,
+              "prompt": "A lighthouse on a cliff at dusk",
+              "negative": "fog",
+              "steps": 8,
+              "seed": 42,
+              "guidance": 7.5,
+              "sampler": "ddim-tiny-sd/1",
+              "vaeTileSize": 32,
+              "model": {
+                "id": "tiny-sd",
+                "revision": "bcb34e52bbb548d5d4bbb3b210c9fa1cd248a9ed",
+                "name": "Tiny SD"
+              },
+              "madeOn": "this device",
+              "madeAt": 1765843200000,
+              "ms": 41000
+            }
+          ]
+        }
+      ],
+      "createdAt": 1797389639546,
+      "updatedAt": 1797389649258,
+      "folderId": "mxpjduc1-ca184952"
+    },
+    {
+      "id": "mxpjdu3r-91dfd21c",
+      "title": "Summarise the launch notes in one line.",
+      "systemPrompt": "",
+      "messages": [
+        {
+          "id": "mxpjdu7s-ffc3aeea",
+          "role": "user",
+          "content": "Summarise the launch notes in one line.",
+          "at": 1797389639992,
+          "attachments": [
+            {
+              "id": "mxpjdu66-f4653d58",
+              "name": "notes.txt",
+              "kind": "text",
+              "size": 70,
+              "pages": null,
+              "chars": 70
+            }
+          ]
+        },
+        {
+          "id": "mxpjdu8e-c7700087",
+          "role": "assistant",
+          "content": "Reply to: [Attached file: notes.txt] Launch notes: the review is on Thursday and the budget is 4200 euros.  [End of notes.txt]  Summarise the launch notes in one line.",
+          "at": 1797389640014,
+          "model": "fake-model · 127.0.0.1",
+          "sources": [
+            {
+              "docId": "mxpjdu66-f4653d58",
+              "name": "notes.txt"
+            }
+          ]
+        }
+      ],
+      "createdAt": 1797389639847,
+      "updatedAt": 1797389640116,
+      "pinned": true
+    },
+    {
+      "id": "mxpjdw1z-2dd300ed",
+      "title": "New chat",
+      "systemPrompt": "Talk like a pirate.",
+      "messages": [],
+      "createdAt": 1797389642375,
+      "updatedAt": 1797389642375,
+      "presetId": "preset-mxpjdw5o-8dc1076b"
+    }
+  ]
+}
