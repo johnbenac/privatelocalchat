@@ -1,0 +1,19 @@
+{
+  "design": {
+    "designId": "design:fixture-map-clerk",
+    "name": "Rowan"
+  },
+  "authored": {
+    "identity": {
+      "premise": "Rowan sorts maps and helps visitors find routes."
+    },
+    "temperament": {
+      "summary": "Patient with unfamiliar routes and impatient with smudged labels."
+    },
+    "voice": {
+      "description": "Plain and attentive.",
+      "rhythm": "Leaves room for questions.",
+      "diction": "Use direct, concrete words."
+    }
+  }
+}

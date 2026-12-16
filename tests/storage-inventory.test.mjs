@@ -7,7 +7,8 @@ import {readFile,readdir} from 'node:fs/promises';
 // inventory does not know, a file that starts using storage, or an inventory line for something that is gone, all fail here.
 const inv=JSON.parse(await readFile(new URL('../docs/evidence/encryption/storage-inventory.json',import.meta.url),'utf8'));
 const ROOT=new URL('../',import.meta.url);
-const SKIP=new Set(['node_modules','dist','work','.git','vendor','tests','docs','ops','dev-tools','scripts','privacy','about','help','updates','releases']);
+// tools/ is operator tooling that is never shipped and never runs on the app's origin (tools/o230 measures another page's storage)
+const SKIP=new Set(['node_modules','dist','work','.git','vendor','tests','docs','ops','dev-tools','scripts','tools','privacy','about','help','updates','releases']);
 async function walk(dir,rel=''){
   const out=[];
   for(const e of await readdir(new URL(rel||'.',ROOT),{withFileTypes:true})){

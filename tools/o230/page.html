@@ -3,6 +3,7 @@
 <title>PLC hosted person witness</title>
 <script type="module">
 import { discover, operation } from './client.mjs'
+import { compareDesign } from './compare-design.mjs'
 import { createDraftReceiver } from '/fabric/spine/draft-receiver.mjs'
 
 const json = async path => (await fetch(path)).json()
@@ -52,14 +53,8 @@ window.run = async ({ invitations, sessions, residents }) => {
   }
 
   await scenario('design', 'Packaged design and receiver. No lifecycle replay.', async () => {
-    const hashes = {}
-    for (const [file, hash] of Object.entries(manifest.files)) {
-      const bytes = await (await fetch('/' + file)).arrayBuffer()
-      hashes[file] = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).toHex()
-      check(hashes[file] === hash, 'manifest mismatch ' + file)
-    }
-    const { verdict } = await validate(draft)
-    check(verdict === 'accept' && draft.design.name === expected.displayName, 'unexpected draft')
+    const { hashes, verdict } = await compareDesign(manifest,
+      async file => (await fetch('/' + file)).arrayBuffer(), draft, expected, validate)
     check(service.info.service === 'sonalon-reference' && service.info.audience === 'urn:sonalon:o230:reference',
       'unexpected installation')
     return { hashes, verdict, discovery: service.info }

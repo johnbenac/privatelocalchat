@@ -33,6 +33,7 @@ const loopback = port => 'http://127.0.0.1:' + port
 // Only consumer routes and public fixture inputs are reachable from the page.
 function proxy(port, proof) {
   const files = new Map([['/', local('page.html')], ['/client.mjs', local('client.mjs')]])
+  files.set('/compare-design.mjs', local('compare-design.mjs'))
   for (const file of ['manifest.json', 'authored.json', 'design.json', 'expectations.json']) {
     files.set('/' + file, readFileSync(join(root, 'cosmogenitor/packages/o230-authored-design', file)))
   }
@@ -131,7 +132,8 @@ async function run() {
   await page.waitForFunction(() => typeof window.run === 'function', null, { timeout: 5000 })
   const residents = service.installation.instances.map(row => ({ id: row.instance.residentId, name: row.design.name }))
   const rows = await page.evaluate(input => window.run(input), { invitations, sessions, residents })
-  const sources = Object.fromEntries(['client.mjs', 'page.html', 'hosted-leg.mjs'].map(f => [f, digest(local(f))]))
+  const sources = Object.fromEntries(['client.mjs', 'page.html', 'compare-design.mjs', 'hosted-leg.mjs']
+    .map(f => [f, digest(local(f))]))
   const runInfo = { started, finished: new Date(), sha256, sourcePins, sources, client: '1.0.0',
     node: process.version, playwright, browser, engine: 'Chromium headless', host: hostname(),
     os: platform(), release: release(), arch: arch(), transport: 'HTTP 127.0.0.1',

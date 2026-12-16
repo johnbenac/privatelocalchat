@@ -65,3 +65,52 @@ operation and compares the result with that response. The journal stays
 with the service. No live model, tool outcome route, production TLS,
 replication, browser-local recovery, T2615 bodies or phone proof is claimed.
 Wire 1.0.0 exposes no inference job status or tool receipts.
+
+## Browser-local leg
+
+PLC drives the visible controls in Sonalon's unmodified T2607 desk and notes
+shells. A dedicated person uses IndexedDB for history and OPFS for weights.
+Speech means the person committed an utterance after local CPU/WASM inference
+through **Offer a turn**. There is no text-to-speech audio.
+
+Use Node 22.24.0, Playwright 1.59.1 and headless desktop Chromium 147.0.7727.15.
+Use GNU tar, a fresh output path and private disk scratch with at least 2 GB
+free. Allow at least 3 GB of available memory.
+
+```sh
+nice node tools/o230/local-leg.mjs --out /absolute/new-run --scratch /absolute/private --kit /absolute/kit.tar.gz --archive /absolute/final.tar.gz --weights /absolute/weights
+```
+
+Only `--out` is required on the qualification host. `--scratch` defaults to the folder that holds
+`--out` (it needs room for the 1.2 GB of weights the browser copies into its profile). The driver checks both
+archives before extraction. It removes its temporary directory and browser
+profile on exit. Keep `receipts.json` and `witness.md`. A successful run
+requires all checks below. Use fresh profiles for repeats.
+
+- Kit `sonalon/sonalon-t2607-browser-local` at `27541f33747a0048ef7fbbd244c72b4e54debd4d`
+  (AGPL-3.0-only), SHA-256 `65bb6985cf4b14d22a91edfeb32dbe561e3d9c912cd1525c8e01e2fe3659b1fe`.
+- O230 archive as above, SHA-256 `da08665120e8db9f2620bd55a807d990a27d8f37b7640ad54ed90537fb9bdee8`.
+- Qwen3.5-2B Q4_0, wllama v1q. Supply all 13 local files named in the
+  kit's `model-files.tsv`. The driver checks each digest before serving.
+
+| Acceptance item | Scenario | Receipt fields | Limit |
+| --- | --- | --- | --- |
+| Design comparison | Hash all three payloads and run the packaged draft receiver. Check Rowan and two dedicated expectations. | design.hashes, design.verdict | Local IDs are generated. Hosted lifecycle events are separate. |
+| Rowan mapping | Use the kit README verbatim for the premise, temperament, voice and visitor sentence. Check both stored copies. | design.fileSha256, design.instructionSha256, people | PLC adds no words. |
+| Two individuals | Create and start twice. Compare identity pairs and holdings. | people | One issuer per profile. |
+| Scoped history | Switch people on the desk and in notes. Compare every displayed line with the selected records. | views, people.records | Synthetic private conversations only. |
+| Suspend and start | Offer a turn during suspension. Check person_inactive and a new generation with unchanged history. | transitions, refusals | Explicit controls only. |
+| Unapproved copy | Try the copy button and check copy_authority_required. | refusals | No transfer. |
+| Network cut | Stop the loopback server and set Chromium offline. Block other origins throughout. | cut, requests | Browser controls. No reconnect or external coordinator. |
+| Offline speech | Record new words after restart and require a committed reply. | attempts, people.records | Up to three offers per exchange, fifteen minutes each. Words may vary. |
+| Full restart | Close Chromium. Reopen the saved desk URL offline in the same profile and start again. | views, transitions, requests | Requires retained browser data. |
+| Reload recovery | Reload offline and compare the full journal and display. | views, people.records | No eviction or crash test. |
+| Storage and journal | Measure quota, persistence and OPFS before and after install. Count encoded designs and records. | storage, people.usedBytes, timings | Shared 1 MiB journal budget. Install timeout 20 minutes. |
+| Device | Read CPU, logical cores, RAM, OS, kernel and browser versions. | device, pins | Desktop headless only. |
+| Phone gap | Keep the real phone repeat separate. | limits.phone | Infra T2606 covers feasibility. PLC T2616 owns the repeat. No mobile claim. |
+
+Evidence of 16 Dec 2026: `/cosmoshot/store/privatelocalchat/qualification/t2593-local-20261216/` (two
+passing runs, their comparison in `COMPARISON.md`, `SHA256SUMS`). Both runs measured
+`navigator.storage.persisted()` as false: the browser may evict the profile's data under storage
+pressure, and with it both people. The model's replies were identical across the runs because
+generation is deterministic here; the driver requires only a committed, non-empty reply.
