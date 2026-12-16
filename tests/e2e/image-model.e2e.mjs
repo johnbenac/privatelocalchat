@@ -118,6 +118,10 @@ try{
  await page.evaluate(()=>{window.__imgFake.slowMs=40;});
  await card().getByRole('button',{name:/Download|Try again/}).click();await dialog('Download');
  await page.waitForFunction(()=>document.querySelector('#imageModel .model-row')?.dataset.state==='downloading',null,{timeout:5000});
+ // the buttons stay put while the progress moves: a button replaced on every tick lost clicks and threw a keyboard user's focus away
+ const kept=await page.evaluate(async()=>{const b=document.querySelector('#imageModel .model-row button');b.focus();const t0=document.querySelector('#imageModel .model-row').textContent;
+   await new Promise(r=>setTimeout(r,600));return {same:b.isConnected,focus:document.activeElement===b,moved:document.querySelector('#imageModel .model-row').textContent!==t0};});
+ assert(kept.same&&kept.focus,'the Cancel button and its focus survive the progress updates: '+JSON.stringify(kept));
  await card().getByRole('button',{name:'Cancel',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#imageModel .model-row')?.dataset.state==='none'&&!document.querySelector('#imageModel progress'),null,{timeout:10000});
  assert(await page.evaluate(()=>localStorage.getItem('plc.imageDownloadIntent.v1'))===null,'no request is left behind');

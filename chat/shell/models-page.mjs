@@ -182,30 +182,56 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
     h("p", { class: "set-desc", text: "The model that draws pictures on this device, and the small models the app uses for Roberta and search." }), imageCard, otherCard);
   let imgCtl = null;
   const imageDone = (r) => { if (r?.started === false && r.reason === "no-storage") app.toast?.("This browser cannot save the model files."); };
+  // The card is redrawn on every snapshot, many times a second while downloading. When the buttons stay the same it keeps the row and its
+  // buttons and replaces only the text and the notes: a button replaced mid-click loses the click, and a keyboard or screen reader user
+  // would lose their place on every tick. The buttons read the newest view-model when pressed (imageLatest), never the one they were drawn with.
+  const imageLatest = new Map();
+  let imageShape = "";
+  const imageActions = (vm) => {
+    const act = toggleAction(vm), out = [];
+    if (act === "download" || act === "retry") out.push(act);
+    if (act === "cancel") out.push("cancel");
+    if (vm.installed && vm.state !== "downloading") out.push("check", "licence");
+    if (vm.bytesOnDevice > 0 && vm.state !== "downloading") out.push("remove");
+    return out;
+  };
+  const imageButton = (id, a) => {
+    const vm = () => imageLatest.get(id);
+    if (a === "download" || a === "retry") return btn(ACTION_LABEL[a], () => imgCtl.download().then(imageDone).catch((e) => app.toast?.(e.message)), "primary");
+    if (a === "cancel") return btn("Cancel", () => imgCtl.cancel());
+    if (a === "check") return btn("Check files", async () => { try { const r = await imgCtl.check(); app.toast?.(r.removed.length ? r.removed.length + " damaged file" + (r.removed.length > 1 ? "s were" : " was") + " removed. Download the rest again." : "All files match."); } catch (e) { app.toast?.(e.message); } });
+    if (a === "licence") return btn("Read licence", async () => { const text = await imgCtl.readLicence().catch(() => null); if (text) app.dialogs?.alert?.(vm().label + " licence", text); });
+    return btn("Remove", async () => {
+      if (!await ask("Remove " + vm().label + "?", "It is deleted from this device (" + sizeText(vm().bytesOnDevice) + "). Your chats are kept, and you can download it again later.", "Remove")) return;
+      try { const r = await imgCtl.remove(); app.toast?.("Removed. " + sizeText(r.freedBytes) + " freed."); } catch (e) { app.toast?.(e.message); }
+    }, "danger");
+  };
+  const imageNotes = (vm, snap) => [
+    ...vm.advisories.map((a) => h("div", { class: "set-note", "data-advisory": a.code, text: a.text })),
+    h("p", { class: "hint-text", id: "imageLicenceNote", text: vm.label + " is licensed under " + vm.license + ". Its use restrictions apply to everyone who uses it. The licence text is saved beside the files." }),
+    // append(null) would put the text "null" on the page
+    ...(snap.removal ? [h("div", { class: "set-note", role: "status", id: "imageRemoved", text: "Removed. " + sizeText(snap.removal.freedBytes) + " freed." })] : []),
+  ];
   function paintImage(snap) {
-    imageCard.textContent = "";
-    if (!snap) { imageCard.hidden = true; return; }
+    if (!snap) { imageCard.textContent = ""; imageShape = ""; imageCard.hidden = true; return; }
     imageCard.hidden = false;
-    for (const vm of imageRows(snap)) {
-      const controls = [], act = toggleAction(vm);
-      if (act === "download" || act === "retry") controls.push(btn(ACTION_LABEL[act], () => imgCtl.download().then(imageDone).catch((e) => app.toast?.(e.message)), "primary"));
-      if (act === "cancel") controls.push(btn("Cancel", () => imgCtl.cancel()));
-      if (vm.installed && vm.state !== "downloading") {
-        controls.push(btn("Check files", async () => { try { const r = await imgCtl.check(); app.toast?.(r.removed.length ? r.removed.length + " damaged file" + (r.removed.length > 1 ? "s were" : " was") + " removed. Download the rest again." : "All files match."); } catch (e) { app.toast?.(e.message); } }));
-        controls.push(btn("Read licence", async () => { const text = await imgCtl.readLicence().catch(() => null); if (text) app.dialogs?.alert?.(vm.label + " licence", text); }));
-      }
-      if (vm.bytesOnDevice > 0 && vm.state !== "downloading") {
-        controls.push(btn("Remove", async () => {
-          if (!await ask("Remove " + vm.label + "?", "It is deleted from this device (" + sizeText(vm.bytesOnDevice) + "). Your chats are kept, and you can download it again later.", "Remove")) return;
-          try { const r = await imgCtl.remove(); app.toast?.("Removed. " + sizeText(r.freedBytes) + " freed."); } catch (e) { app.toast?.(e.message); }
-        }, "danger"));
-      }
-      imageCard.append(rowEl(vm, { controls }));
-      for (const a of vm.advisories) imageCard.append(h("div", { class: "set-note", "data-advisory": a.code, text: a.text }));
-      imageCard.append(h("p", { class: "hint-text", id: "imageLicenceNote", text: vm.label + " is licensed under " + vm.license + ". Its use restrictions apply to everyone who uses it. The licence text is saved beside the files." }));
-      // append(null) would put the text "null" on the page
-      if (snap.removal) imageCard.append(h("div", { class: "set-note", role: "status", id: "imageRemoved", text: "Removed. " + sizeText(snap.removal.freedBytes) + " freed." }));
+    const rows = imageRows(snap);
+    imageLatest.clear(); for (const vm of rows) imageLatest.set(vm.id, vm);
+    const shape = rows.map((vm) => vm.id + "=" + imageActions(vm).join(",")).join(";");
+    const kept = [...imageCard.children].filter((n) => n.classList.contains("model-row"));
+    if (shape === imageShape && kept.length === rows.length) {
+      for (const n of [...imageCard.children]) if (!n.classList.contains("model-row")) n.remove();
+      rows.forEach((vm, k) => {
+        const row = kept[k];
+        row.dataset.state = vm.state;
+        row.firstElementChild.replaceWith(renderRowText(h, rowParts(vm, [])));
+        row.after(...imageNotes(vm, snap));
+      });
+      return;
     }
+    imageShape = shape;
+    imageCard.textContent = "";
+    for (const vm of rows) imageCard.append(rowEl(vm, { controls: imageActions(vm).map((a) => imageButton(vm.id, a)) }), ...imageNotes(vm, snap));
   }
   async function startImage() { imgCtl = await app.loadImageModel?.(); if (!imgCtl) { paintImage(null); return; } imgCtl.subscribe((s) => { if (imageCard.isConnected) paintImage(s); }); paintImage(imgCtl.snapshot()); }
 
