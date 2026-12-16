@@ -9,6 +9,7 @@ const mocks=()=>{
   async status(){return {installed:!!window.__fake.files[id],bytes:window.__fake.files[id]?(id==='kitten'?27.6e6:96.5e6):0};},
   async install(p){window.__fake.calls.push('install:'+id);p({phase:'connecting',overallLoaded:0,overallTotal:100});await sleep(250);
    if(window.__fake.failInstall)throw new Error('Connection timed out');
+   if(window.__fake.slow)for(let i=1;i<=20;i++){p({overallLoaded:i*4,overallTotal:100,file:'x'});await sleep(100);} // many progress ticks, as a real download gives
    p({overallLoaded:50,overallTotal:100,file:'x'});await sleep(250);p({overallLoaded:100,overallTotal:100});window.__fake.files[id]=true;},
   async remove(){window.__fake.calls.push('remove:'+id);window.__fake.files[id]=false;},
   async load(){},async unload(){},terminate(){},
@@ -129,6 +130,20 @@ try{
  assert(/Total on this device/.test(card),'Settings shows the total');
  await page.locator('#voiceCard .set-btn',{hasText:'Use'}).first().click();
  ok('Settings > Voice');
+ // a download's Cancel button keeps its focus through the progress ticks: the card keeps its rows and buttons while only the text changes
+ await page.evaluate(()=>{window.__fake.slow=true;window.__fake.files.kokoro=false;});
+ await page.evaluate(()=>window.plcShell.openSettings('voice'));await page.waitForSelector('#voiceCard .set-row');
+ await page.locator('#voiceCard [data-model="kokoro"] .set-btn',{hasText:'Download'}).click();
+ const cancel=page.locator('#voiceCard [data-model="kokoro"] .set-btn',{hasText:'Cancel'});
+ await cancel.waitFor({timeout:5000});await cancel.focus();
+ const kept=await cancel.elementHandle();const before=await page.textContent('#voiceCard [data-model="kokoro"] .set-desc');
+ await page.waitForTimeout(700);
+ const after=await page.textContent('#voiceCard [data-model="kokoro"] .set-desc');
+ assert(before!==after,'the row text follows the progress: '+before+' / '+after);
+ assert(await kept.evaluate(b=>b.isConnected&&document.activeElement===b),'the same Cancel button is still there and still has the focus');
+ await page.waitForFunction(()=>window.__fake.files.kokoro===true,null,{timeout:8000});
+ await page.evaluate(()=>{window.__fake.slow=false;});
+ ok('Settings > Voice keeps Cancel and its focus through progress');
  // on a phone the composer must not overflow, and the voice pill must sit beside the model pill without covering anything
  await page.evaluate(()=>{document.querySelector('#modelPill .shell-model-name').textContent='Qwen3.5-2B (light)';}); // a realistic, long model name
  await page.setViewportSize({width:390,height:800});await page.waitForTimeout(400);

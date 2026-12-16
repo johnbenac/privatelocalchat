@@ -32,6 +32,25 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
   const rowEl = (vm, { controls = [], extraDesc = [] } = {}) =>
     h("div", { class: "set-row model-row", "data-model": vm.id, "data-kind": vm.kind, "data-state": vm.state }, renderRowText(h, rowParts(vm, extraDesc)), h("div", { class: "set-control" }, controls));
 
+  // A card is redrawn on every change, many times a second while something downloads. When its rows and their buttons are the same as before, the rows
+  // and their buttons are kept and only the rest is replaced: a button replaced mid-click loses the click, and a keyboard or screen reader user would lose
+  // their place (and Cancel its focus) on every tick. The buttons' actions use only what does not change between ticks (a model's id and name).
+  // `build` returns the card's new children; it runs after the old ones are measured, since it may move a kept element (a switch) into its new row.
+  const shapeOf = (n) => n.tagName + "." + n.className + "#" + n.children.length + "[" + [...n.querySelectorAll("button")].map((b) => b.textContent + "|" + b.className + "|" + b.disabled).join(",") + "]";
+  function patchCard(card, build) {
+    const before = [...card.children].map(shapeOf), old = [...card.children];
+    const nodes = build().filter(Boolean);
+    if (old.length !== nodes.length || nodes.some((n, k) => shapeOf(n) !== before[k])) { card.replaceChildren(...nodes); return; }
+    old.forEach((n, k) => {
+      const next = nodes[k];
+      if (!next.querySelector("button")) { n.replaceWith(next); return; }
+      for (const a of n.getAttributeNames()) if (!next.hasAttribute(a)) n.removeAttribute(a);
+      for (const a of next.getAttributeNames()) n.setAttribute(a, next.getAttribute(a));
+      const kids = [...next.children];
+      [...n.children].forEach((c, i) => { const m = kids[i]; if (!m.querySelector("button") || shapeOf(c) !== shapeOf(m)) c.replaceWith(m); });
+    });
+  }
+
   // ---------------------------------------------------------------- 1. Language model
   const langSection = h("section", { id: "languageModelSection", "aria-labelledby": "langHead" }, h("h3", { class: "set-sub", id: "langHead", text: "Language model" }),
     h("p", { class: "set-desc", text: "Writes the replies in your chats." }));
@@ -77,18 +96,19 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
   function paintLanguage() {
     const L = lm();
     segLocal.setAttribute("aria-pressed", String(L?.mode === "local")); segApi.setAttribute("aria-pressed", String(L?.mode === "api"));
-    installed.textContent = "";
-    if (!L || !L.state) { installed.append(h("div", { class: "set-row" }, h("div", { class: "set-text" }, h("div", { class: "set-desc", text: "Checking this device…" })))); return; }
+    if (!L || !L.state) { installed.replaceChildren(h("div", { class: "set-row" }, h("div", { class: "set-text" }, h("div", { class: "set-desc", text: "Checking this device…" })))); return; }
     const rows = languageRows(L.state, { mode: L.mode, hide: L.qualityAvailable === false ? ["default"] : [], waiting: Boolean(L.view?.waitingForConnection) });
     if (!withheldChecked && L.inspectWithheld && !L.state.busy) { withheldChecked = true; L.inspectWithheld().catch(() => {}); }
     const gone = withheldChoiceNote(L.state);
-    if (gone) installed.append(h("div", { class: "set-note", role: "status", id: "withheldChoiceNote", text: gone }));
-    for (const vm of rows) installed.append(rowEl(vm, { controls: languageActions(vm, L) }));
     // a model this version no longer offers, still on this device: only to remove its files
     const left = withheldRows(L.state);
-    for (const vm of left) installed.append(rowEl(vm, { controls: [btn("Remove", async () => { if (!await ask("Remove " + vm.label + "?", "It is deleted from this device. Your chats are kept. This model is not available in this version, so it cannot be downloaded again here.", "Remove")) return; try { await L.removeTier(vm.id); await L.inspectAll(); } catch (e) { app.toast?.(e.message); } }, "danger")] }));
     const total = [...rows, ...left].reduce((n, r) => n + (r.bytesOnDevice || 0), 0);
-    installed.append(h("div", { class: "set-row" }, h("div", { class: "set-text" }, h("div", { class: "set-label", text: "Total on this device" }), h("div", { class: "set-desc", text: total < 1e5 ? "Nothing downloaded" : sizeText(total) })), h("div", { class: "set-control" })));
+    patchCard(installed, () => [
+      gone ? h("div", { class: "set-note", role: "status", id: "withheldChoiceNote", text: gone }) : null,
+      ...rows.map((vm) => rowEl(vm, { controls: languageActions(vm, L) })),
+      ...left.map((vm) => rowEl(vm, { controls: [btn("Remove", async () => { if (!await ask("Remove " + vm.label + "?", "It is deleted from this device. Your chats are kept. This model is not available in this version, so it cannot be downloaded again here.", "Remove")) return; try { await L.removeTier(vm.id); await L.inspectAll(); } catch (e) { app.toast?.(e.message); } }, "danger")] })),
+      h("div", { class: "set-row" }, h("div", { class: "set-text" }, h("div", { class: "set-label", text: "Total on this device" }), h("div", { class: "set-desc", text: total < 1e5 ? "Nothing downloaded" : sizeText(total) })), h("div", { class: "set-control" })),
+    ]);
     const v = L.view;
     langDetails.textContent = L.mode === "local" ? v.details : "";
     langStatus.textContent = L.mode === "local" ? v.status : "Replies come from your connected provider."; langStatus.dataset.error = String(v.statusError && L.mode === "local");
@@ -118,9 +138,12 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
     h("p", { class: "set-desc", text: "How replies are read aloud." }), voiceCard);
   let vctl = null, voffs = null;
   function paintVoice(snap) {
-    voiceCard.textContent = "";
-    if (!snap) { voiceCard.append(row("Voice", "System voice (the one your device provides).", null)); return; }
-    if (snap.notice) voiceCard.append(h("div", { class: "set-note " + snap.notice.kind, role: "status", text: snap.notice.text }));
+    if (!snap) { voiceCard.replaceChildren(row("Voice", "System voice (the one your device provides).", null)); return; }
+    patchCard(voiceCard, () => voiceNodes(snap));
+  }
+  function voiceNodes(snap) {
+    const out = [];
+    if (snap.notice) out.push(h("div", { class: "set-note " + snap.notice.kind, role: "status", text: snap.notice.text }));
     for (const vm of voiceRows(snap)) {
       const controls = [];
       if (vm.kind === "system") { if (!vm.inUse) controls.push(btn("Use", () => vctl.select("os"))); }
@@ -137,10 +160,11 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
       const extra = vm.kind === "system" ? [] : [vm.recommended ? "Recommended for this device" : vm.advice, vm.failures && vm.state !== "failed" ? "failed before: " + vm.failures.reason : ""];
       const el = rowEl(vm, { controls, extraDesc: extra });
       if (vm.kind === "system") el.querySelector(".set-desc").textContent = vm.note;
-      voiceCard.append(el);
+      out.push(el);
     }
-    voiceCard.append(row("Total on this device", snap.totalBytes ? sizeText(snap.totalBytes) : "No voices downloaded", null));
-    if (voiceHint) voiceCard.append(h("div", { class: "set-desc", text: voiceHint }));
+    out.push(row("Total on this device", snap.totalBytes ? sizeText(snap.totalBytes) : "No voices downloaded", null));
+    if (voiceHint) out.push(h("div", { class: "set-desc", text: voiceHint }));
+    return out;
   }
   async function startVoice() { vctl = await app.loadVoice?.(); if (!vctl) { paintVoice(null); return; } voffs?.(); voffs = vctl.subscribe(paintVoice); paintVoice(vctl.snapshot()); vctl.advise(); }
 
@@ -155,21 +179,25 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
   const siSeg = h("div", { class: "set-seg", role: "group", "aria-label": "How speech is recognised", id: "speechInputSeg" }, siBrowser, siLocal);
   function paintSpeechInput(snap) {
     if (!si || !snap) return;
-    speechCard.textContent = "";
     siBrowser.setAttribute("aria-pressed", String(snap.mode === "browser")); siLocal.setAttribute("aria-pressed", String(snap.mode === "local"));
     siLocal.disabled = !snap.localSupported;
-    speechCard.append(row("Recogniser", snap.mode === "local"
+    patchCard(speechCard, () => speechNodes(snap));
+  }
+  function speechNodes(snap) {
+    const out = [];
+    out.push(row("Recogniser", snap.mode === "local"
       ? "Downloaded Whisper on this device. The audio is recognised here and is not sent anywhere."
       : "The browser's own speech recognition" + (snap.browserAvailable ? ". It may send audio to its speech service (Apple's on an iPhone, Google's in Chrome)." : ", which this browser does not have. Dictation and voice calls are off unless you choose this device."), siSeg));
-    if (snap.problem && snap.mode === "local") speechCard.append(h("div", { class: "set-note", role: "status", text: snap.problem }));
+    if (snap.problem && snap.mode === "local") out.push(h("div", { class: "set-note", role: "status", text: snap.problem }));
     for (const vm of speechInputRows(snap)) {
       const controls = [];
       if (vm.state === "none" || vm.state === "failed") controls.push(btn(vm.state === "failed" ? "Try again" : "Download", () => si.download(), "primary"));
       else if (vm.state === "downloading") controls.push(btn("Cancel", () => si.cancel()));
       else if (vm.state === "downloaded") controls.push(btn("Remove", async () => { if (await ask("Remove speech recognition?", "The files are deleted from this device. If you chose recognition on this device, dictation and voice calls stop until you download them again.", "Remove")) si.remove(); }, "danger"));
-      speechCard.append(rowEl(vm, { controls, extraDesc: ["Loaded into memory only while it recognises, then released"] }));
+      out.push(rowEl(vm, { controls, extraDesc: ["Loaded into memory only while it recognises, then released"] }));
     }
-    if (!snap.localSupported) speechCard.append(h("div", { class: "set-desc", text: "This browser cannot record and recognise speech on this device (it needs the microphone, audio processing and WebAssembly)." }));
+    if (!snap.localSupported) out.push(h("div", { class: "set-desc", text: "This browser cannot record and recognise speech on this device (it needs the microphone, audio processing and WebAssembly)." }));
+    return out;
   }
   let sioff = null;
   function startSpeechInput() { if (!si) return; sioff?.(); sioff = si.subscribe((snap) => { if (speechCard.isConnected || w.isConnected) paintSpeechInput(snap); }); paintSpeechInput(si.snapshot()); void si.refresh(); }
