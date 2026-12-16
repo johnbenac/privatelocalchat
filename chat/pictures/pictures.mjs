@@ -89,7 +89,7 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
       if (snap?.device?.reason === "safari") line = SAFARI_LINE;
       else if (!ctl || cannot) line = "On-device images are not available in this browser.";
       else if (!snap?.installed && !snap?.busy && snap?.recovery?.phase === "download-failed") line = isStorageLimit(snap.recovery.detail) ? STORAGE_LIMIT_LINE
-        : "The download did not finish" + (snap.recovery.detail ? " (" + String(snap.recovery.detail).replace(/[.\s]*$/, "") + ")" : "") + ". Download the model again to go on from the files already saved.";
+        : "The download did not finish. Choose Download the model to go on from the files already saved."; // the browser's own words (codes, exceptions) stay in Settings > Models
       else if (!snap?.installed) line = snap?.busy ? "Tiny SD is downloading: " + downloadedText(snap) + ". You can draw when it has finished."
         : "Tiny SD is not on this device yet. Download the model while you are online (" + (snap ? sizeText(snap.sizeBytes) : "about 1.1 GB") + ").";
       else if (snap?.device?.advisory?.some((x) => x.reason === "phone" || x.code === "phone")) line = "On a phone this may be slow, or may not work.";

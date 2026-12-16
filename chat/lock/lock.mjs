@@ -324,7 +324,7 @@ export function createLock({ el, createEmoji, readJson, writeJson, openAppDialog
       if (!armed || done || timer === null) return;
       window.clearTimeout(timer); timer = null;
       arc.style.animationPlayState = 'paused'; root.classList.add('lock-splash-held');
-      status.textContent = 'This app is not locked. Choose Add a passcode or Continue without a passcode.';
+      status.textContent = 'This app is not locked. Choose “Add a passcode” or “Continue without a passcode”.';
     };
     for (const type of ['keydown', 'pointerdown', 'pointermove', 'focusin', 'wheel']) root.addEventListener(type, hold, { passive: true });
     const stops = [add, skip, never];

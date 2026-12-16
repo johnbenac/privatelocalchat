@@ -9,8 +9,8 @@ import { isDiscoveredTier } from "./discovery.mjs";
 
 /** A download the browser refused because the site may keep no more (QuotaExceededError: every engine says "quota", Chrome's sync handle "No space available").
  * estimate() cannot warn of it: a browser set to clear a site's data when it closes (a setting, or an organisation's policy) still reports a large quota but keeps only
- * a few hundred megabytes (about 300 MB in Chrome). PLC's wording, not yet cleared with Brand. */
-export const STORAGE_LIMIT_LINE = "The browser would not let this site keep all the files. The device may be short of space, or the browser may be set (perhaps by your organisation) to clear this site's data when it closes: then it keeps only a few hundred megabytes, and nothing after it closes.";
+ * a few hundred megabytes (about 300 MB in Chrome). Brand's wording (16 Dec 2026). */
+export const STORAGE_LIMIT_LINE = "The browser would not keep all the files for this site. The device may be short of space, or the browser may be set to clear this site's data when it closes (organisations often set this). Then it keeps only a few hundred megabytes, and nothing once it closes. Free some space, or ask whoever manages this browser to let this site keep its data.";
 export const isStorageLimit = (text) => /quota|no space available/i.test(String(text || ""));
 /** The plain sentence for a storage limit, else the text as it is. */
 export const plainError = (text) => (isStorageLimit(text) ? STORAGE_LIMIT_LINE : text);

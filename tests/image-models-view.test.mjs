@@ -33,7 +33,7 @@ test("failed: the reason is on the row and the action is to try again", () => {
 test("a download the browser cut short for lack of room for this site says so plainly, not the browser's quota message", () => {
   const vm = one({ recovery: { pending: false, phase: "download-failed", detail: "The operation failed because it would cause the application to exceed its storage quota." } });
   assert.equal(vm.state, "failed");
-  assert.match(vm.error, /would not let this site keep all the files/);
+  assert.match(vm.error, /would not keep all the files for this site/);
   assert.doesNotMatch(vm.error, /quota/i);
 });
 
