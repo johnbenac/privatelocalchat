@@ -131,3 +131,9 @@ test("the source's body goes through the bound, so an installer never sees an ov
   const r = body.getReader();
   for (;;) { const s = await r.read(); if (s.done) break; assert.ok(s.value.buffer.byteLength <= MAX_FILE_SET_CHUNK_BYTES); }
 });
+
+test("the source's copy of the installer's chunk limit is the installer's own", async () => {
+  const { MAX_FILE_SET_CHUNK_BYTES } = await import("../runtime/providers/file-set-installer.mjs");
+  const { CHUNK_LIMIT } = await import("../chat/models/image-files.mjs");
+  assert.equal(CHUNK_LIMIT, MAX_FILE_SET_CHUNK_BYTES);
+});

@@ -6,7 +6,6 @@
 // Writing uses FileSystemFileHandle.createWritable(): the bytes land in a swap file and only close() publishes them, so a reader sees the whole file or the old one. A browser
 // without createWritable cannot keep these files (`storeAvailable()` says so, and the row says "Not available in this browser").
 import { sha256 } from "../../runtime/providers/vendor/noble-hashes/2.4.0/sha2.js";
-import { MAX_FILE_SET_CHUNK_BYTES } from "../../runtime/providers/file-set-installer.mjs";
 
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 export const hasher = () => { const h = sha256.create(); return { update: (b) => { h.update(b); }, digest: async () => hex(h.digest()) }; };
@@ -89,7 +88,9 @@ export function createOpfsFileSetStore({ getRoot = () => globalThis.navigator.st
 // buffer, so the body is passed on in pieces that own their bytes: a chunk that already fits goes through untouched, any other is copied out in slices of at most
 // PIECE bytes. Pull-based, so the installer's backpressure still reaches the network, and a cancel reaches the response.
 const PIECE = 1024 * 1024;
-export function boundedChunks(body, limit = MAX_FILE_SET_CHUNK_BYTES, piece = Math.min(PIECE, limit)) {
+// the installer's chunk limit, copied and not imported (this module stays free of the installer; tests/image-files.test.mjs keeps the two equal)
+export const CHUNK_LIMIT = 8 * 1024 * 1024;
+export function boundedChunks(body, limit = CHUNK_LIMIT, piece = Math.min(PIECE, limit)) {
   if (!body?.getReader) return body;
   const reader = body.getReader();
   let pending = null, at = 0;
