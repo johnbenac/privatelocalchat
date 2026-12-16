@@ -1,5 +1,6 @@
 import {createDownloadRecovery,createPreparer,shouldAutoLoad} from './runtime/providers/prepare-device.mjs';
 import {explainGpu} from './runtime/gpu-help.mjs';
+import {isStorageLimit,STORAGE_LIMIT_LINE} from './chat/models/models-view.mjs';
 import {cpuBackendSupport,gpuRunsLight} from './runtime/providers/auto-tier.mjs';
 import {createOfflineStatusProbe} from './runtime/offline-status.mjs';
 import {legacyCatalog} from './runtime/providers/catalog.mjs';
@@ -271,7 +272,8 @@ const CAN={downloadModel:'download',loadModel:'load',repairModel:'repair',restar
 const show = (id,on) => {V.can[CAN[id]]=Boolean(on);};
 const notify = () => window.dispatchEvent(new Event('local-model-state'));
 function showError(error) {
-  V.status = (error?.message || String(error)) + (error?.advice ? ' '+error.advice : ' Try Verify / repair or reload the model.');
+  // the browser would keep no more for this site: say that plainly, not its quota message (chat/models/models-view.mjs)
+  V.status = isStorageLimit(error?.message || error) ? STORAGE_LIMIT_LINE : (error?.message || String(error)) + (error?.advice ? ' '+error.advice : ' Try Verify / repair or reload the model.');
   V.statusError = true;
   notify();
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { languageRows, voiceRows, otherRows, stateLine, toggleAction, sizeText, approxSize } from "../chat/models/models-view.mjs";
+import { languageRows, voiceRows, otherRows, stateLine, toggleAction, sizeText, approxSize, isStorageLimit, plainError, STORAGE_LIMIT_LINE } from "../chat/models/models-view.mjs";
 
 const item = (label, ok, bytes = 0) => ({ info: { label, modelId: label, downloadBytes: 2e9, memory: { steadyBytes: 3e9 } }, install: { ok, bytesPresent: bytes } });
 const base = () => ({ selection: { tier: "light" }, tiers: { light: item("Qwen3.5-2B", true, 2e9), granite: item("Granite", false) }, load: { state: "unloaded" }, busy: false, transfer: null, lastError: null });
@@ -64,4 +64,14 @@ test("the check of saved files at start-up is not a download: no 'Downloading 0%
 
 test("an estimate has no hundredths: about 10 GB, 1.6 GB, 2 GB, 350 MB", () => {
   assert.deepEqual([10e9, 1.6e9, 2.04e9, 3.5e8].map(approxSize), ["10 GB", "1.6 GB", "2 GB", "350 MB"]);
+});
+
+test("a download the browser refused for lack of room says so plainly, in every engine's words; other errors stay as they are", () => {
+  for (const m of ["The operation failed because it would cause the application to exceed its storage quota.", "Failed to execute 'write' on 'FileSystemSyncAccessHandle': No space available for this operation",
+    "The quota has been exceeded.", "QuotaExceededError: The current transaction exceeded its quota limitations."]) {
+    assert.ok(isStorageLimit(m), m); assert.equal(plainError(m), STORAGE_LIMIT_LINE);
+  }
+  assert.equal(plainError("HTTP 404"), "HTTP 404");
+  assert.equal(isStorageLimit(null), false);
+  assert.match(STORAGE_LIMIT_LINE, /clear this site's data when it closes/);
 });

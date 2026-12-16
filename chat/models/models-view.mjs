@@ -7,6 +7,14 @@
 
 import { isDiscoveredTier } from "./discovery.mjs";
 
+/** A download the browser refused because the site may keep no more (QuotaExceededError: every engine says "quota", Chrome's sync handle "No space available").
+ * estimate() cannot warn of it: a browser set to clear a site's data when it closes (a setting, or an organisation's policy) still reports a large quota but keeps only
+ * a few hundred megabytes (about 300 MB in Chrome). PLC's wording, not yet cleared with Brand. */
+export const STORAGE_LIMIT_LINE = "The browser would not let this site keep all the files. The device may be short of space, or the browser may be set (perhaps by your organisation) to clear this site's data when it closes: then it keeps only a few hundred megabytes, and nothing after it closes.";
+export const isStorageLimit = (text) => /quota|no space available/i.test(String(text || ""));
+/** The plain sentence for a storage limit, else the text as it is. */
+export const plainError = (text) => (isStorageLimit(text) ? STORAGE_LIMIT_LINE : text);
+
 /** An estimate: whole gigabytes from 10 GB, one decimal below that, whole megabytes under 1 GB (no hundredths for a guess). */
 export const approxSize = (n) => (n >= 1e10 ? Math.round(n / 1e9) + " GB" : n >= 1e9 ? (n / 1e9).toFixed(1).replace(/\.0$/, "") + " GB" : Math.max(1, Math.round((n || 0) / 1e6)) + " MB");
 export const sizeText = (n) => (n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : n >= 1e6 ? (n / 1e6 < 10 ? (n / 1e6).toFixed(1) : Math.round(n / 1e6)) + " MB" : Math.max(1, Math.round((n || 0) / 1e3)) + " KB");
@@ -94,7 +102,7 @@ export function voiceRows(snap) {
     else if (v.state === "ready") state = v.memory === "loading" ? "loading" : v.memory === "speaking" ? "busy" : v.memory === "loaded" ? "loaded" : "downloaded";
     return { id: v.id, kind: "voice", label: v.label, note: v.note, license: v.license, sizeBytes: v.size, bytesOnDevice: v.bytesOnDevice, inUse: v.selected, state,
       progress: v.progress?.total ? v.progress.done / v.progress.total : null,
-      progressNote: v.progress?.phase === "connecting" ? "Connecting to the download server…" : v.progress?.phase === "retry" ? "Connection problem, trying again" + (v.progress.attempt ? " (" + v.progress.attempt + ")" : "") + "…" : null, error: v.error, failures: v.failures, advice: v.advice, recommended: v.recommended };
+      progressNote: v.progress?.phase === "connecting" ? "Connecting to the download server…" : v.progress?.phase === "retry" ? "Connection problem, trying again" + (v.progress.attempt ? " (" + v.progress.attempt + ")" : "") + "…" : null, error: plainError(v.error), failures: v.failures, advice: v.advice, recommended: v.recommended };
   });
 }
 
@@ -150,7 +158,7 @@ export function imageRows(snap) {
     else if (r.phase === "retrying") progressNote = r.reason === "stalled" ? "The download stalled, trying again…" : "Connection problem, trying again…";
     else if (r.phase === "pending" || r.phase === "checking" || r.phase === "waiting") progressNote = "Starting the download…";
   } else if (busy === "verify") { state = "downloading"; progressNote = "Checking the saved files…"; }
-  else if (r.phase === "download-failed") { state = "failed"; error = r.detail || "The files could not be downloaded"; }
+  else if (r.phase === "download-failed") { state = "failed"; error = plainError(r.detail) || "The files could not be downloaded"; }
   const partial = !snap.installed && snap.bytesOnDevice > 0;
   const note = [unavailable ? "" : "draws pictures on this device", partial && state !== "downloading" ? sizeText(snap.bytesOnDevice) + " of the files are kept" : ""].filter(Boolean).join(" · ");
   return [{ id: snap.ref, kind: "image", label: snap.label, note, license: snap.licence, sizeBytes: snap.sizeBytes, bytesOnDevice: snap.bytesOnDevice, installed: snap.installed, partial,

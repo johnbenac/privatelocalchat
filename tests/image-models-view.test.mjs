@@ -30,6 +30,13 @@ test("failed: the reason is on the row and the action is to try again", () => {
   const vm = one({ recovery: { pending: false, phase: "download-failed", detail: "checksum mismatch for vae" } });
   assert.equal(vm.state, "failed"); assert.match(stateLine(vm), /^Failed: checksum mismatch for vae\. Tap to try again\.$/); assert.equal(toggleAction(vm), "retry");
 });
+test("a download the browser cut short for lack of room for this site says so plainly, not the browser's quota message", () => {
+  const vm = one({ recovery: { pending: false, phase: "download-failed", detail: "The operation failed because it would cause the application to exceed its storage quota." } });
+  assert.equal(vm.state, "failed");
+  assert.match(vm.error, /would not let this site keep all the files/);
+  assert.doesNotMatch(vm.error, /quota/i);
+});
+
 test("partly downloaded files are said to be kept, so Remove has something to free", () => {
   const vm = one({ bytesOnDevice: 300_000_000, remainingBytes: 793_000_000 });
   assert.equal(vm.state, "none"); assert.equal(vm.partial, true); assert.match(vm.note, /300 MB of the files are kept/);

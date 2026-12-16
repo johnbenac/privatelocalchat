@@ -10,6 +10,7 @@ import {
   PICTURE_LIMITS, pictureDocument, pictureSentence, pictureAlt, honestyLine, LOOK_NOTE, pictureDetails, roomForPicture, checkDrawRequest, randomSeed, makePictureRecord, SAFARI_LINE
 } from "./pictures-model.mjs";
 import { deriveTitle, hasDefaultTitle } from "../threads.mjs";
+import { isStorageLimit, STORAGE_LIMIT_LINE } from "../models/models-view.mjs";
 
 export const MEMORY_NOTE = "Drawing needs a lot of memory. On one computer it peaked near 10 GB. Your device may need more or less.";
 export const LICENCE_LINE = "Shared under the CreativeML Open RAIL-M licence, which limits some uses.";
@@ -87,6 +88,8 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
       let line = "";
       if (snap?.device?.reason === "safari") line = SAFARI_LINE;
       else if (!ctl || cannot) line = "On-device images are not available in this browser.";
+      else if (!snap?.installed && !snap?.busy && snap?.recovery?.phase === "download-failed") line = isStorageLimit(snap.recovery.detail) ? STORAGE_LIMIT_LINE
+        : "The download did not finish" + (snap.recovery.detail ? " (" + String(snap.recovery.detail).replace(/[.\s]*$/, "") + ")" : "") + ". Download the model again to go on from the files already saved.";
       else if (!snap?.installed) line = snap?.busy ? "Tiny SD is downloading: " + downloadedText(snap) + ". You can draw when it has finished."
         : "Tiny SD is not on this device yet. Download the model while you are online (" + (snap ? sizeText(snap.sizeBytes) : "about 1.1 GB") + ").";
       else if (snap?.device?.advisory?.some((x) => x.reason === "phone" || x.code === "phone")) line = "On a phone this may be slow, or may not work.";
