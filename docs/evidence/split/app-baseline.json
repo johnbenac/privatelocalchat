@@ -1116,7 +1116,7 @@
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
    "bytes": 60908,
-   "sha256": "60cead4c1091078048b92733c436d75b0d79e93ba4c229535d321c0a71c1583b"
+   "sha256": "53c23cdaa83bc69e479a6dc44f8d4607aa7139bd9c08c66b4539bba087b49590"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4969,
@@ -1395,8 +1395,8 @@
    "sha256": "62a8326cc7d05d249e59e2d22dbd5ffb37be9a1eb5c3114918a5780a8d15e663"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/tiny-sd-pipeline.mjs": {
-   "bytes": 8283,
-   "sha256": "5cafe0825fdda321717fa6acebbf76a9cb4d4f7602c741eb101ccf01c833490c"
+   "bytes": 9569,
+   "sha256": "6fde044bb60be500822cd3189ffc64f55effe9ca1dc5fb71c96dbc8921486f36"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/vendor/noble-hashes/2.4.0/LICENSE": {
    "bytes": 1109,
