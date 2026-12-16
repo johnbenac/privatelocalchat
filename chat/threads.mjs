@@ -2,11 +2,14 @@
 //
 // thread  { id, title, systemPrompt, messages[], createdAt, updatedAt, pinned?, archived?, deletedAt?, folderId?, temporary?,
 //           summary? { text, upTo } }
-// message { id, role, content, at, status?, error?, notice?, excluded?, versions?, versionIndex?, attachments?, sources?, voiceNote?, voice? }
+// message { id, role, content, at, status?, error?, notice?, excluded?, versions?, versionIndex?, attachments?, sources?, voiceNote?, voice?, pictures? }
+//   pictures: records of pictures drawn on this device (chat/pictures/pictures-model.mjs); the bytes are documents, `content` says in words what was drawn
 //   voiceNote: an assistant reply shown as a playable voice note (the words stay underneath); voice: { seconds } on a message you recorded
 //   by voice (only the transcript is kept, never audio)
 //   status: complete | streaming | stopped | failed | length | interrupted   (assistant messages; absent = complete)
 //   versions: every answer produced for the same prompt; `content` always mirrors the version being shown.
+
+import { normalizePictures } from "./pictures/pictures-model.mjs";
 
 export const STATUS = Object.freeze({ COMPLETE: "complete", PREPARING: "preparing", STREAMING: "streaming", STOPPED: "stopped", FAILED: "failed", LENGTH: "length", INTERRUPTED: "interrupted" });
 export const CONTINUABLE = new Set([STATUS.STOPPED, STATUS.LENGTH, STATUS.INTERRUPTED, STATUS.FAILED]);
@@ -19,7 +22,7 @@ const ROLES = new Set(["system", "user", "assistant"]);
 // Fields this build does not know are kept, not dropped, so a chat that passed through a newer version (or a file made by one) comes out whole when it is saved or exported again.
 // Only plain data is kept, and a limited amount of it; the fields this build handles itself are never copied from here.
 const THREAD_FIELDS = new Set(["id", "title", "systemPrompt", "messages", "createdAt", "updatedAt", "pinned", "archived", "temporary", "deletedAt", "folderId", "summary", "presetId", "canvas"]);
-const MESSAGE_FIELDS = new Set(["id", "role", "content", "at", "notice", "excluded", "status", "error", "errorKind", "versions", "versionIndex", "model", "sources", "tools", "voiceNote", "voice", "local", "attachments"]);
+const MESSAGE_FIELDS = new Set(["id", "role", "content", "at", "notice", "excluded", "status", "error", "errorKind", "versions", "versionIndex", "model", "sources", "tools", "voiceNote", "voice", "local", "attachments", "pictures"]);
 const MAX_EXTRA_KEYS = 40, MAX_EXTRA_BYTES = 20000;
 function keepUnknown(raw, known, out) {
   let kept = 0, bytes = 0;
@@ -57,6 +60,7 @@ export function normalizeMessage(raw, at = Date.now()) {
   if (raw.role === "user" && raw.voice && typeof raw.voice === "object" && Number.isFinite(raw.voice.seconds)) m.voice = { seconds: Math.min(86400, Math.max(1, Math.round(raw.voice.seconds))) };
   if (raw.role === "assistant" && raw.local === true) m.local = true; // answered on this device by a built-in tool, not by the model
   if (Array.isArray(raw.attachments) && raw.attachments.length) m.attachments = raw.attachments.filter((a) => a && typeof a === "object" && typeof a.name === "string").slice(0, 50).map((a) => ({ ...a, name: a.name.slice(0, 200) }));
+  if (Array.isArray(raw.pictures) && raw.pictures.length) { const pictures = normalizePictures(raw.pictures); if (pictures.length) m.pictures = pictures; }
   return keepUnknown(raw, MESSAGE_FIELDS, m);
 }
 

@@ -45,10 +45,12 @@ export function createStorageUi(host) {
     const real = host.threads().filter(t => !t.temporary && t.deletedAt == null);
     row('Conversations', humanSize(chatJson.length * 2) + ' · ' + real.length + ' chat' + (real.length === 1 ? '' : 's'), host.threads().some(t => t.deletedAt != null) ? 'Includes chats in Trash.' : '');
     let docsList = []; try { docsList = await store.list(); } catch { /* none */ }
-    const attBytes = docsList.filter(d => !d.library).reduce((n, d) => n + (d.bytes || 0), 0), libBytes = docsList.filter(d => d.library).reduce((n, d) => n + (d.bytes || 0), 0);
+    const pictures = docsList.filter(d => d.kind === 'picture'), attached = docsList.filter(d => !d.library && d.kind !== 'picture');
+    const attBytes = attached.reduce((n, d) => n + (d.bytes || 0), 0), libBytes = docsList.filter(d => d.library).reduce((n, d) => n + (d.bytes || 0), 0);
     const refs = new Set(referencedDocIds());
     const unused = docsList.filter(d => !d.library && !refs.has(d.id));
     row('Attachments', humanSize(attBytes), unused.length ? unused.length + ' file(s) are no longer used by any chat.' : '', unused.length ? btn('Delete unused', async () => { await pruneOrphanDocs(); openStorageRefresh(); }) : null);
+    if (pictures.length) row('Pictures you drew', humanSize(pictures.reduce((n, d) => n + (d.bytes || 0), 0)) + ' · ' + pictures.length + ' picture' + (pictures.length === 1 ? '' : 's'), 'Kept with the chats they were drawn in.');
     row('Document library', humanSize(libBytes) + ' · ' + docsList.filter(d => d.library).length + ' file(s)', '', btn('Manage', () => { handleDialog.close(); host.openLibrary(); }));
     let est = null; try { est = await navigator.storage?.estimate?.(); } catch { /* not available */ }
     let persisted = null; try { persisted = await navigator.storage?.persisted?.(); } catch { /* not available */ }

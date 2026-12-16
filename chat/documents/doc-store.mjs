@@ -57,4 +57,4 @@ export const docStore = {
   },
   async clear() { memory.clear(); if (vault()) return vault().clear(); await run("readwrite", (s) => req(s.clear())); }
 };
-const meta = ({ id, name, kind, size, addedAt, pages, chars, library, scope, temporary, width, height }) => ({ id, name, kind, size, addedAt, pages, chars, library: Boolean(library), scope, temporary: Boolean(temporary), width, height, bytes: (chars ?? 0) * 2 + (size && kind === "image" ? size : 0) });
+const meta = ({ id, name, kind, size, addedAt, pages, chars, library, scope, temporary, width, height }) => ({ id, name, kind, size, addedAt, pages, chars, library: Boolean(library), scope, temporary: Boolean(temporary), width, height, bytes: (chars ?? 0) * 2 + (size && (kind === "image" || kind === "picture") ? size : 0) });

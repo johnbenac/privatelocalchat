@@ -103,6 +103,7 @@ export function createHistoryIo(host) {
       for (const message of thread.messages) {
         for (const ref of message.attachments || []) if (!includedDocuments.has(ref.id)) missingDocuments.add(ref.name || ref.id);
         for (const ref of message.sources || []) if (!includedDocuments.has(ref.docId)) missingDocuments.add(ref.name || ref.docId);
+        for (const ref of message.pictures || []) if (!includedDocuments.has(ref.docId)) missingDocuments.add('Picture: ' + (ref.prompt || ref.docId).slice(0, 80));
       }
     }
     const omittedLineage = Object.values(records.encounters).reduce((count, encounter) =>

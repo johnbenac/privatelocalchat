@@ -1,4 +1,5 @@
 import { normalizeThread } from '../threads.mjs';
+import { normalizePictures } from '../pictures/pictures-model.mjs';
 
 // Rich files carry transcript data. Live bindings are kept in the source
 // app and do not become usable when someone opens a portable file.
@@ -33,6 +34,10 @@ export function portableThread(thread) {
     if (Array.isArray(message.attachments)) {
       kept.attachments = message.attachments.filter(ref => ref && typeof ref.id === 'string')
         .map(ref => pick(ref, ATTACHMENT_FIELDS));
+    }
+    if (Array.isArray(message.pictures)) {
+      const pictures = normalizePictures(message.pictures);
+      if (pictures.length) kept.pictures = pictures;
     }
     if (Array.isArray(message.sources)) {
       kept.sources = message.sources.filter(ref => ref && typeof ref.docId === 'string')

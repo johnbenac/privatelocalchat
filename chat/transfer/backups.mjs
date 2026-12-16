@@ -75,7 +75,9 @@ export function createBackups(host) {
         try {
           if (!d?.id || await store.get(d.id)) continue;
           let rec = d;
-          if (d.kind !== 'image') {
+          // a drawn picture is kept only as a PNG of bounded size; anything else in its place is skipped
+          if (d.kind === 'picture' && !(typeof d.dataUrl === 'string' && d.dataUrl.startsWith('data:image/png;base64,') && d.dataUrl.length <= 3 * 1024 * 1024)) continue;
+          if (d.kind !== 'image' && d.kind !== 'picture') {
             let pages;
             if (d.kind === 'pdf') { // the saved text carries "[Page N]" markers: restore the pages so citations keep their page numbers
               const parts = String(d.text).split(/\[Page (\d+)\]\n/); pages = [];

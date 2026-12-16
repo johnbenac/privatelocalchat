@@ -7,6 +7,7 @@
 //       showToast, openAppDialog
 
 import { iconNode, setIconLabel } from "../icons.mjs";
+import { referencedDocIdsOf } from "../pictures/pictures-model.mjs";
 
 export function createDocumentsUi(host) {
   const { el, events, messageActionHandlers, messageForm, messageInput, showToast, openAppDialog } = host;
@@ -173,7 +174,7 @@ export function createDocumentsUi(host) {
   };
 
   function referencedDocIds() {
-    return host.threads().flatMap(t => t.messages.flatMap(m => (m.attachments || []).map(a => a.id)));
+    return referencedDocIdsOf(host.threads()); // attachments and drawn pictures (chat/pictures/pictures-model.mjs)
   }
   async function pruneOrphanDocs() {
     try { const { store } = await loadDocModules(); await store.prune(referencedDocIds()); } catch { /* storage unavailable: nothing to prune */ }

@@ -109,3 +109,5 @@ node tests/e2e/format-guard.e2e.mjs     # newer data is left alone
 node --test tests/data-formats.test.mjs tests/data-fixtures.test.mjs
 node scripts/data-snapshot.mjs capture  # a new snapshot
 ```
+
+**Pictures in the thread, release N (2026-12-15, T1596).** This build reads the message field `pictures` (records only; the bytes are `plc-docs` documents of kind `picture`), keeps it through every save, export and rich backup, and counts the documents it names as in use, so neither its start-up prune nor the storage screen's "Delete unused" removes a picture. It writes no picture. It is step one of the two releases: the build that first writes pictures ships after this one is in production, and the data snapshot is taken from that build (docs/IMAGE-GENERATION-PLAN.md section 6).
