@@ -1,4 +1,4 @@
-// Pictures a person draws (docs/IMAGE-GENERATION-PLAN.md, board T1596): the record a message keeps for each picture, its limits, and the words that
+// Pictures a person draws (docs/IMAGE-GENERATION-PLAN.md): the record a message keeps for each picture, its limits, and the words that
 // describe it. Pure: no storage, no page. The picture's bytes are a document in plc-docs (kind "picture", a PNG data URL), never in the message.
 //
 // record { id, kind: "drawn", docId, sha256, mime, bytes, width, height, prompt, negative, steps, seed, guidance, sampler, vaeTileSize,
@@ -6,7 +6,7 @@
 
 export const PICTURE_LIMITS = Object.freeze({
   perMessage: 8,           // records kept on one message
-  perChat: 40,             // pictures one chat may hold (owner answer of T2814)
+  perChat: 40,             // pictures one chat may hold (the plan, section 14)
   bytes: 2 * 1024 * 1024,  // one picture's PNG bytes (a 512 by 512 Tiny SD picture is well under 1 MB)
   prompt: 1000             // the engine's bound for the prompt and the negative prompt
 });
