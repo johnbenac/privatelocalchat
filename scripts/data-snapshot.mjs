@@ -250,7 +250,8 @@ try{
   }
   // a picture drawn on this device (chat/pictures/, docs/IMAGE-GENERATION-PLAN.md section 6): a release build has no engine a capture can run without a graphics card, so the picture is
   // written with the feature's own functions (pictureDocument, makePictureRecord, pictureSentence) into the chat about Lisbon, exactly as a drawing keeps it; a build without the feature writes none
-  if (await page.evaluate(() => typeof window.plcApp?.openDraw === 'function')) {
+  const drawsPictures = await page.evaluate(() => typeof window.plcApp?.openDraw === 'function');
+  if (drawsPictures) {
     await page.evaluate(async () => {
       const base = window.plcApp.moduleBase();
       const [model, { docStore }, threads] = await Promise.all([import(base + 'chat/pictures/pictures-model.mjs'), import(base + 'chat/documents/doc-store.mjs'), import(base + 'chat/threads.mjs')]);
@@ -388,7 +389,7 @@ try{
 
   const text=JSON.stringify(plain);
   for(const needle of ['Lisbon','Travel','launch notes','pirate','favourite colour','Pirate','Lantern Keeper','asset:lantern-portrait','plc.presentations.v1'])assert(text.toLowerCase().includes(needle.toLowerCase()),'the scenario did not create: '+needle);
-  assert(plainProbe.docs.length===1,'one document');assert(JSON.parse(JSON.stringify(plainProbe.local.chatThreads)).length>=3,'at least three chats');
+  const pictureDocs=plainProbe.docs.filter((d)=>d?.id==='snapshot-picture-doc');assert(plainProbe.docs.length-pictureDocs.length===1,'one document');assert(pictureDocs.length===(drawsPictures?1:0),'the drawn picture is kept as one document');assert(JSON.parse(JSON.stringify(plainProbe.local.chatThreads)).length>=3,'at least three chats');
   // The plain conversation ledger (plc.encounters.v1) written BEFORE the vault existed stays readable beside the vault: the typed vault engine holds it on purpose and never copies it in (it keeps per-chat deletion),
   // and converting or erasing it when the vault turns on is not built yet (board T418, T540 to T542). That one key is the OPEN DEFECT and is named here so that nothing else can hide behind it:
   // everything else must be unreadable, and this check fails the day the defect is fixed so that the exception is removed.
