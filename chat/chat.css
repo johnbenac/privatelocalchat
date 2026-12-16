@@ -148,7 +148,7 @@ html.locked .lock-screen { display: flex; }
 .sidebar > * { flex-shrink: 0; }
 .chats-section .thread-list { max-height: min(45vh, 28rem); overflow-y: auto; min-height: 0 !important; }
 
-/* ---- the lock: a closed padlock when locked; a reminder that waits for a choice when the app has no passcode ----------------------------------------- */
+/* ---- the lock: a closed padlock when locked; a short reminder with a countdown ring when the app has no passcode ----------------------------------------- */
 .lock-icon { display: flex; justify-content: center; margin-bottom: 0.25rem; }
 .lock-icon .padlock { width: 4.5rem; height: 4.5rem; color: var(--color-muted-text); }
 .lock-screen h2 { text-align: center; }
@@ -165,6 +165,10 @@ html.splashing #app { visibility: hidden; animation: lock-reveal 0s 8s forwards;
 .lock-add:focus-visible { outline: 3px solid var(--plc-focus, #2563eb); outline-offset: 5px; }
 .lock-add-icon { width: 4.4rem; height: 4.4rem; color: var(--plc-warning, #c77d00); }
 .lock-add-label { font-weight: 650; font-size: 0.95rem; line-height: 1.2; max-width: 7.5rem; }
+.lock-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; }
+.lock-ring-track { stroke: rgba(127, 127, 127, 0.25); }
+.lock-ring-arc { stroke: var(--plc-warning, #c77d00); stroke-linecap: round; stroke-dasharray: 289; stroke-dashoffset: 0; animation: lock-unfill linear forwards; }
+@keyframes lock-unfill { to { stroke-dashoffset: 289; } } /* the arc gives itself back, end first, counterclockwise */
 /* two classes: brand.css (loaded later) sets .link-btn { min-height: 0 }, which cut these to 20 and 24 px */
 .lock-splash .lock-skip, .lock-splash .lock-never { min-height: var(--plc-control-min, 44px); padding-inline: 0.75rem; }
 .lock-never { font-size: 0.85rem; } /* no opacity: it took the link colour below 4.5:1 (3.82) */

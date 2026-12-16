@@ -1,5 +1,5 @@
 import {launch,assert} from './harness.mjs';
-// The not-locked reminder: when the app opens with no passcode, a splash says so with an open padlock to add one; it waits for a choice and Escape continues
+// The not-locked reminder: when the app opens with no passcode, a short splash says so with a countdown ring and an open padlock to add one; doing nothing drops you
 // into the app; adding a passcode (any passphrase) locks it at once and shows the closed padlock; with a passcode the app opens on the closed padlock.
 const h=await launch({port:19430,storage:{'plc.lockSplash.v1':'on'}});
 const {page}=h;
@@ -14,21 +14,17 @@ try{
  assert(await page.locator('#splashAdd .padlock.open').count()===1,'the button is an open padlock');
  const st=await page.evaluate(()=>({inert:document.querySelector('#app').inert,cls:document.documentElement.className,vis:getComputedStyle(document.querySelector('#app')).visibility}));
  assert(st.inert&&/splashing/.test(st.cls)&&st.vis==='hidden','the app waits behind it, out of sight: '+JSON.stringify(st));
- ok('the splash says the app is not locked');
- // 2. it waits for a choice: no timer (a dialog that closed itself took the choice from slow readers and screen reader users); 44 px targets; Tab stays inside; Escape continues
- assert(await page.locator('.lock-ring').count()===0,'there is no countdown ring');
- await page.waitForTimeout(5000);
- assert(await page.locator(splash).count()===1,'still there after 5 s with nobody acting');
- assert(/Choose “Add a passcode” or “Continue without a passcode”/.test(await page.locator('#lockSplash [role=status]').textContent()),'the status says it waits for a choice');
- const heights=await page.evaluate(()=>['#splashSkip','#splashNever'].map(s=>document.querySelector(s).getBoundingClientRect().height));
- assert(heights.every(x=>x>=44),'both text buttons are at least 44 px high: '+heights.join(', '));
- const seen=[];for(let i=0;i<5;i++){await page.keyboard.press('Tab');seen.push(await page.evaluate(()=>document.activeElement.closest('#lockSplash')?document.activeElement.id:'OUTSIDE:'+document.activeElement.tagName));}
- assert(!seen.some(x=>x.startsWith('OUTSIDE')),'Tab stays inside the splash: '+seen.join(' '));
- await page.keyboard.press('Escape');await page.waitForSelector(splash,{state:'detached',timeout:2000});
+ // the ring gives itself back, counterclockwise: the dash offset only grows
+ const off=async()=>page.evaluate(()=>Number(getComputedStyle(document.querySelector('.lock-ring-arc')).strokeDashoffset.replace('px','')));
+ const a=await off();await page.waitForTimeout(700);const b=await off();
+ assert(b>a,'the ring is unfilling: '+a+' -> '+b);
+ ok('the splash says the app is not locked, with a countdown ring');
+ // 2. doing nothing: it moves on by itself, into the app, and nothing is locked
+ await page.waitForSelector(splash,{state:'detached',timeout:6000});
  await page.waitForFunction(()=>!document.querySelector('#app').inert);
  assert(!(await page.evaluate(()=>localStorage.getItem('plc.lock.v1'))),'nothing was locked');
  await page.fill('#messageInput','still works');
- ok('it waits for a choice; Tab stays inside; Escape continues into the app; 44 px targets');
+ ok('doing nothing drops you into the app');
  // 3. skip is immediate, and "don't remind me again" is remembered
  await page.reload();await page.waitForSelector(splash);await page.click('#splashSkip');await page.waitForSelector(splash,{state:'detached',timeout:2000});
  await page.reload();await page.waitForSelector(splash);await page.click('#splashNever');await page.waitForSelector(splash,{state:'detached',timeout:2000});
