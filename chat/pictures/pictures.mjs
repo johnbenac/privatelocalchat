@@ -12,6 +12,7 @@ import {
 
 export const MEMORY_NOTE = "Drawing needs a lot of memory. On one computer it peaked near 10 GB. Your device may need more or less.";
 export const LICENCE_LINE = "Shared under the OpenRAIL-M licence, which limits some uses.";
+export const INTERRUPTED_LINE = "The drawing did not finish. The page was closed or reloaded, or the browser stopped it, perhaps because it needed more memory. Nothing was kept.";
 const WHERE = "Drawn on this device. Your prompt and picture are not sent anywhere.";
 
 const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -127,6 +128,9 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     const say = (line) => { if (!active) return; active.line = line; const node = doc.querySelector(`[data-drawing="${answer.id}"] .draw-progress`); if (node) node.textContent = line; };
     let docId = null;
     try {
+      // the answer is saved before the drawing starts, so a page that is closed or stopped by the browser mid-drawing (Safari ends a tab that uses too much memory)
+      // leaves a drawing that a later start marks interrupted, not a prompt with no answer
+      await app.persistThreads(thread.id, "The chat was not saved");
       const ctl = await imageModel();
       const room = await makingRoom();
       if (room) say(room);
@@ -218,6 +222,11 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     if (msg.role === "user" && thread.messages[index + 1]?.role === "assistant" && thread.messages[index + 1]?.model === "Tiny SD") actions.querySelector('[data-action="edit-message"]')?.remove();   // a drawing's prompt: Reuse the settings changes it
     // an answer of the image model is not an answer of the language model: it is not regenerated or continued by the chat model (Draw again does that)
     if (msg.role === "assistant" && msg.model === "Tiny SD") for (const b of actions.querySelectorAll('[data-action="regenerate"], [data-action="continue"], [data-action="retry"]')) b.remove();
+    // its own sentence says what happened, so the chat's note about retrying or continuing a reply is taken off; a drawing the page did not live to finish says so
+    if (msg.role === "assistant" && msg.model === "Tiny SD" && msg.status && active?.messageId !== msg.id) {
+      div.querySelector(".message-meta .badge")?.closest(".message-meta")?.remove();
+      if (msg.status === STATUS.INTERRUPTED && !msg.pictures?.length) { const body = div.querySelector(".message-body"); if (body) body.textContent = INTERRUPTED_LINE; }
+    }
     if (!Array.isArray(msg.pictures) || !msg.pictures.length) return;
     for (const record of msg.pictures) {
       const fig = el("figure", "drawn-picture"); fig.dataset.picture = record.id;

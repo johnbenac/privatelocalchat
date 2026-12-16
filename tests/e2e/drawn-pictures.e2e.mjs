@@ -118,6 +118,22 @@ try{
  assert((await docs()).length===docsBefore,'a stopped drawing keeps no document');
  assert((await pictureMsgs()).length===1,'and no picture record');
  ok('Stop ends the drawing and keeps nothing');
+ assert(!/partial response has been kept|retry or continue/i.test(await page.locator('.message.assistant').last().innerText()),'a stopped drawing has no note about a partial reply');
+
+ // a page that goes away mid-drawing (Safari ends a tab that needs too much memory): after the next start the drawing says it did not finish, offers nothing to continue
+ await page.evaluate(()=>{window.__drawFake.slow=true;});
+ await draw('A paper boat on a pond',{seed:9,steps:20});
+ await page.waitForSelector('.draw-live button:has-text("Stop")');
+ await page.reload();await boot();
+ const cut=page.locator('.message.assistant').last();
+ await page.waitForFunction(()=>/The drawing did not finish\./.test([...document.querySelectorAll('.message.assistant')].at(-1)?.textContent||''),null,{timeout:10000});
+ const cutText=await cut.innerText();
+ assert(/Nothing was kept\./.test(cutText)&&!/retry or continue|Drawing a picture/.test(cutText),'the interrupted drawing says what happened: '+cutText);
+ assert(await cut.locator('[data-action="continue"],[data-action="regenerate"],[data-action="retry"]').count()===0,'nothing offers to continue it');
+ assert(/A paper boat on a pond/.test(await page.locator('.message.user').last().innerText()),'the prompt is kept');
+ assert((await docs()).length===docsBefore&&(await pictureMsgs()).length===1,'an interrupted drawing keeps no picture');
+ await page.evaluate(()=>{window.__drawFake&&(window.__drawFake.slow=false);});
+ ok('a drawing the page did not live to finish says so after the next start and keeps nothing');
 
  // Reuse the settings fills the panel; Draw again draws the same prompt with a new seed
  await page.locator('figure.drawn-picture').first().locator('button',{hasText:'Reuse the settings'}).click();
