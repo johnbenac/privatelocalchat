@@ -371,7 +371,7 @@ A host named in the source is not a host the app contacts: the provider list and
 | `www.alibabacloud.com` | `chat/provider/endpoint-options.mjs` |
 | `www.perplexity.ai` | `chat/provider/endpoint-options.mjs` |
 | `www.scaleway.com` | `chat/provider/endpoint-options.mjs` |
-| `www.w3.org` | `brand/favicon.svg`, `brand/mark-dark.svg`, `brand/mark-light.svg`, `brand/wordmark-dark.svg`, `brand/wordmark-light.svg`, `chat/call/call.mjs`, `chat/icons.mjs`, `chat/lock/padlock.mjs`, `index.html` |
+| `www.w3.org` | `brand/favicon.svg`, `brand/mark-dark.svg`, `brand/mark-light.svg`, `brand/wordmark-dark.svg`, `brand/wordmark-light.svg`, `chat/call/call.mjs`, `chat/icons.mjs`, `chat/lock/lock.mjs`, `chat/lock/padlock.mjs`, `index.html` |
 | `z.ai` | `chat/provider/endpoint-options.mjs` |
 
 **Hosts named only inside vendored libraries (45)**
