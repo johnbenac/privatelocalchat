@@ -77,6 +77,9 @@ button { -webkit-tap-highlight-color: transparent; }
 button.primary, button.secondary, .primary, .secondary { min-height: var(--plc-control-min); padding: 0.5rem 1rem; border-radius: var(--plc-radius-control); font-size: 0.95rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; transition: background var(--plc-motion-fast) var(--plc-ease), border-color var(--plc-motion-fast) var(--plc-ease); }
 button.primary, .primary { background: var(--plc-accent); border: 1px solid var(--plc-accent); color: var(--plc-on-accent); }
 button.primary:hover, .primary:hover { background: var(--plc-accent-hover); border-color: var(--plc-accent-hover); }
+/* a button that cannot be pressed looks it (a bright primary button that does nothing misleads); the sentence beside it says why */
+button.primary:disabled, button.secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+button.primary:disabled:hover { background: var(--plc-accent); border-color: var(--plc-accent); }
 button.secondary, .secondary { background: var(--plc-surface); border: 1px solid var(--color-form-border); color: var(--plc-ink); }
 button.secondary:hover, .secondary:hover { border-color: var(--plc-accent); background: var(--plc-accent-tint); }
 button.danger, .danger.secondary { color: var(--plc-danger); }
