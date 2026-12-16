@@ -88,7 +88,7 @@ export const referencedDocIdsOf = (threads) => (Array.isArray(threads) ? threads
 export const pictureSentence = (prompt) => "Drew a picture: " + String(prompt ?? "").trim();
 
 /** Alt text: the prompt, stated as the prompt. The app does not know what the picture shows. */
-export const pictureAlt = (prompt) => "Picture drawn from the prompt: " + String(prompt ?? "").trim();
+export const pictureAlt = (prompt) => "Picture drawn from your prompt: " + String(prompt ?? "").trim();
 
 /** The line under a picture, from its record. On this device it says nothing was sent; the revision is in the details, not here. */
 export function honestyLine(record) {

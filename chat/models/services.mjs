@@ -28,7 +28,7 @@ export function createModelServices({ moduleBase, isGenerating = () => false, te
     const registerChat = () => {
       const lm = window.localModels; if (!lm) return false;
       const tierInfo = () => lm.state?.tiers?.[lm.state.selection.tier]?.info;
-      m.register({ id: 'chat-llm', kind: 'chat', label: () => 'the chat model' + (tierInfo()?.modelId ? ' ' + tierInfo().modelId : ''),
+      m.register({ id: 'chat-llm', kind: 'chat', label: () => 'the chat model' + (tierInfo()?.label || tierInfo()?.modelId ? ' ' + (tierInfo().label || tierInfo().modelId) : ''),
         state: () => { const st = lm.state?.load?.state; return st === 'ready' ? 'loaded' : st === 'loading' ? 'loading' : st === 'unloading' ? 'unloading' : st === 'faulted' ? 'faulted' : 'unloaded'; },
         isBusy: () => lm.generating || lm.state?.load?.state === 'loading', estimateBytes: () => tierInfo()?.memory?.steadyBytes ?? null,
         unload: () => lm.unloadForMemory() });

@@ -19,7 +19,7 @@ export function createDocumentsUi(host) {
     docModules = { docs, store: store.docStore, exports: exportsModule };
     return docModules;
   }
-  const humanSize = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B');
+  const humanSize = n => (n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(/\.0$/, '') + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B');
 
   function contextWindowTokens() {
     if (host.models()?.mode === 'local') {

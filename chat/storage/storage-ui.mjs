@@ -21,12 +21,12 @@ export function createStorageUi(host) {
     const btn = (label, fn, cls = 'secondary') => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', fn); return b; };
     if (stateNow) {
       const mv = await import(host.moduleBase() + 'chat/models/models-view.mjs');
-      [...mv.languageRows(stateNow, { mode: lm.mode }), ...mv.withheldRows(stateNow)].forEach(vm => {
+      [...mv.languageRows(stateNow, { mode: lm.mode, hide: lm.qualityAvailable === false ? ['default'] : [] /* as on the Models page: a model this device cannot run is not listed unless chosen */ }), ...mv.withheldRows(stateNow)].forEach(vm => {
         const tier = vm.id, item = stateNow.tiers[tier] || stateNow.withheld[tier], present = vm.bytesOnDevice || 0;
-        row('Chat model: ' + (item.info.modelId || tier), mv.stateLine(vm), '' /* the state line already says "In memory, ready" */,
+        row('Chat model: ' + vm.label, mv.stateLine(vm), '' /* the state line already says "In memory, ready" */,
           present > 0 ? btn('Remove files', async () => { if (!await confirmDialog('Remove ' + (item.info.label || item.info.modelId) + '?', 'This deletes the downloaded model files (' + humanSize(present) + ') from this device. Your conversations are kept, and you can download it again later.', 'Remove files', { danger: true })) return; try { await lm.removeTier(tier); showToast('Removed. ' + humanSize(present) + ' freed.'); } catch (e) { showToast(e.message); } openStorageRefresh(); }) : null);
       });
-      row('Memory', stateNow.load.state === 'ready' ? 'Model is loaded' : 'Model is not loaded', 'Freeing memory keeps the download and your chats.',
+      row('Memory', stateNow.load.state === 'ready' ? (stateNow.tiers[stateNow.selection.tier]?.info?.label || 'The chat model') + ' is in memory' : 'No chat model is in memory', 'Freeing memory keeps the download and your chats.',
         stateNow.load.state === 'ready' ? btn('Free memory', async () => { try { await lm.freeMemory(); showToast('Memory freed. The download is kept.'); } catch (e) { showToast(e.message); } openStorageRefresh(); }) : null);
     }
     // the downloaded voices, in the same words as the pickers
@@ -49,10 +49,10 @@ export function createStorageUi(host) {
     const attBytes = attached.reduce((n, d) => n + (d.bytes || 0), 0), libBytes = docsList.filter(d => d.library).reduce((n, d) => n + (d.bytes || 0), 0);
     const refs = new Set(referencedDocIds());
     const unused = docsList.filter(d => !d.library && !refs.has(d.id));
-    row('Attachments', humanSize(attBytes), unused.length ? unused.length + ' file(s) are no longer used by any chat.' : '', unused.length ? btn('Delete unused', async () => { await pruneOrphanDocs(); openStorageRefresh(); }) : null);
+    row('Attachments', humanSize(attBytes), unused.length ? (unused.length === 1 ? '1 file is' : unused.length + ' files are') + ' no longer used by any chat.' : '', unused.length ? btn('Delete unused', async () => { await pruneOrphanDocs(); openStorageRefresh(); }) : null);
     if (pictures.length) row('Pictures you drew', humanSize(pictures.reduce((n, d) => n + (d.bytes || 0), 0)) + ' · ' + pictures.length + ' picture' + (pictures.length === 1 ? '' : 's'), 'Kept with the chats they were drawn in.',
       host.deleteAllPictures ? btn('Delete all pictures', async () => { const n = await host.deleteAllPictures(); if (n) showToast(n + ' picture' + (n === 1 ? '' : 's') + ' deleted.'); openStorageRefresh(); }) : null);
-    row('Document library', humanSize(libBytes) + ' · ' + docsList.filter(d => d.library).length + ' file(s)', '', btn('Manage', () => { handleDialog.close(); host.openLibrary(); }));
+    row('Document library', humanSize(libBytes) + ' · ' + ((n) => n + (n === 1 ? ' file' : ' files'))(docsList.filter(d => d.library).length), '', btn('Manage', () => { handleDialog.close(); host.openLibrary(); }));
     let est = null; try { est = await navigator.storage?.estimate?.(); } catch { /* not available */ }
     let persisted = null; try { persisted = await navigator.storage?.persisted?.(); } catch { /* not available */ }
     row('Browser storage', est ? humanSize(est.usage || 0) + ' used of about ' + humanSize(est.quota || 0) : 'Not reported by this browser',

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { languageRows, voiceRows, otherRows, stateLine, toggleAction, sizeText } from "../chat/models/models-view.mjs";
+import { languageRows, voiceRows, otherRows, stateLine, toggleAction, sizeText, approxSize } from "../chat/models/models-view.mjs";
 
 const item = (label, ok, bytes = 0) => ({ info: { label, modelId: label, downloadBytes: 2e9, memory: { steadyBytes: 3e9 } }, install: { ok, bytesPresent: bytes } });
 const base = () => ({ selection: { tier: "light" }, tiers: { light: item("Qwen3.5-2B", true, 2e9), granite: item("Granite", false) }, load: { state: "unloaded" }, busy: false, transfer: null, lastError: null });
@@ -47,6 +47,12 @@ test("other models come from the memory manager, minus the chat model and the vo
   assert.deepEqual(rows.map((r) => [r.id, r.label, r.state]), [["matching", "The embedding model", "downloaded"]]);
 });
 
+test("the image model is not listed as Downloaded while it is not in memory: its own row says whether its files are here", () => {
+  const residents = [{ id: "image", kind: "image", label: "the image model", state: "unloaded", busy: false }, { id: "matching", kind: "embedding", label: "the embedding model", state: "unloaded", busy: false }];
+  assert.deepEqual(otherRows({ residents }).map((r) => r.id), ["matching"]);
+  assert.deepEqual(otherRows({ residents: [{ ...residents[0], state: "loaded" }] }).map((r) => [r.id, r.state]), [["image", "loaded"]]);
+});
+
 test("the check of saved files at start-up is not a download: no 'Downloading 0%' while it runs", () => {
   const s = { ...base(), busy: "inspect", transfer: { bytesDone: 0, bytesTotal: 1.2e9, phase: "inspect" } };
   const row = languageRows(s)[0];
@@ -54,4 +60,8 @@ test("the check of saved files at start-up is not a download: no 'Downloading 0%
   assert.notEqual(row.state, "downloading");
   const r2 = languageRows({ ...base(), tiers: { light: item("Q", false) }, busy: "inspect", transfer: { bytesDone: 0, bytesTotal: 1e9, phase: "inspect" } })[0];
   assert.equal(r2.state, "none");
+});
+
+test("an estimate has no hundredths: about 10 GB, 1.6 GB, 2 GB, 350 MB", () => {
+  assert.deepEqual([10e9, 1.6e9, 2.04e9, 3.5e8].map(approxSize), ["10 GB", "1.6 GB", "2 GB", "350 MB"]);
 });

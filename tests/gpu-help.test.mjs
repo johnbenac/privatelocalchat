@@ -10,6 +10,7 @@ test('Firefox on Linux without WebGPU is told to use Chrome, not that shader-f16
 test('Chromium on Linux with no adapter is pointed at Vulkan and the flags',()=>{
  const r=explainGpu({userAgent:CR,platform:'Linux',webgpu:{available:false,hasApi:true,reason:'requestAdapter() returned no adapter'}});
  assert.equal(r.kind,'no-adapter');assert.ok(r.steps.some(s=>/vulkaninfo/.test(s))&&r.steps.some(s=>/--enable-unsafe-webgpu/.test(s)));
+ assert.doesNotMatch(r.headline+' '+r.detail,/requestAdapter|\(\)/,'code stays in the copied device details');
 });
 test('a software adapter is called what it is, and headless browsers are flagged',()=>{
  const r=explainGpu({userAgent:HL,platform:'Linux',webgpu:{available:true,isFallbackAdapter:true,shaderF16:false,adapter:{vendor:'google',architecture:'swiftshader'}}});

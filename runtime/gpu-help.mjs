@@ -31,5 +31,6 @@ export function explainGpu(env, { tier = "light" } = {}) {
     const why = env?.secureContext === false ? "This page is not in a secure context, so the browser hides WebGPU." : browser === "firefox" ? "This Firefox build does not offer WebGPU." : "This browser does not offer WebGPU.";
     return { kind: "no-api", headline: "WebGPU is not available in this browser.", detail: why, steps, adapter: "" };
   }
-  return { kind: "no-adapter", headline: "The browser supports WebGPU but could not find a usable graphics card.", detail: (w.reason ? w.reason + ". " : "") + (w.softwareAdapterExists ? "Only a software renderer exists." : ""), steps: [...common, ...(browser === "firefox" ? ["Check that your graphics driver is current. If Firefox is the problem, try Chrome or Chromium."] : platform === "linux" ? linuxVulkan : ["Update your graphics driver and restart the browser.", "Open chrome://gpu and check the WebGPU line."])], adapter: "" };
+  // the browser's own reason (code) is in the copied device details, not the sentence
+  return { kind: "no-adapter", headline: "The browser supports WebGPU but could not find a usable graphics card.", detail: w.softwareAdapterExists ? "Only a software renderer exists." : "", steps: [...common, ...(browser === "firefox" ? ["Check that your graphics driver is current. If Firefox is the problem, try Chrome or Chromium."] : platform === "linux" ? linuxVulkan : ["Update your graphics driver and restart the browser.", "Open chrome://gpu and check the WebGPU line."])], adapter: "" };
 }

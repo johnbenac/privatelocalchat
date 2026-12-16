@@ -209,6 +209,8 @@ html.splashing #app { visibility: hidden; animation: lock-reveal 0s 8s forwards;
 .picture-details dt { font-weight: 600; }
 .picture-details dd { margin: 0; overflow-wrap: anywhere; }
 .picture-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+/* a drawing in progress types nothing: the step line shows progress, so no blinking reply cursor */
+.message.streaming.drawing .message-body > :last-child::after { content: none; }
 @media (pointer: coarse) { .picture-actions button, .draw-live button { min-height: 44px; } }
 .picture-missing { font-style: italic; }
 .draw-live { display: flex; align-items: center; gap: 10px; margin-top: 6px; }

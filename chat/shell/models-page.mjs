@@ -9,7 +9,7 @@ import { siteLinks } from "../site/site-links.mjs";
 import { appConfig } from "../../runtime/providers/app-config.mjs";
 import { personalSource } from "../models/personal-sources.mjs";
 import { sourceLabelAndHost } from "../models/source-notice.mjs";
-import { speechInputRows, imageRows, discoveredRows, languageRows, withheldRows, withheldChoiceNote, voiceRows, otherRows, stateLine, toggleAction, ACTION_LABEL, sizeText } from "../models/models-view.mjs";
+import { speechInputRows, imageRows, discoveredRows, languageRows, withheldRows, withheldChoiceNote, voiceRows, otherRows, stateLine, toggleAction, ACTION_LABEL, sizeText, approxSize } from "../models/models-view.mjs";
 
 export const UPDATED_BY_HOST_LINE = "This copy is updated by whoever hosts it.";
 
@@ -203,7 +203,8 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
       imageCard.append(rowEl(vm, { controls }));
       for (const a of vm.advisories) imageCard.append(h("div", { class: "set-note", "data-advisory": a.code, text: a.text }));
       imageCard.append(h("p", { class: "hint-text", id: "imageLicenceNote", text: vm.label + " is licensed under " + vm.license + ". Its use restrictions apply to everyone who uses it. The licence text is saved beside the files." }));
-      imageCard.append(snap.removal ? h("div", { class: "set-note", role: "status", id: "imageRemoved", text: "Removed. " + sizeText(snap.removal.freedBytes) + " freed." }) : null);
+      // append(null) would put the text "null" on the page
+      if (snap.removal) imageCard.append(h("div", { class: "set-note", role: "status", id: "imageRemoved", text: "Removed. " + sizeText(snap.removal.freedBytes) + " freed." }));
     }
   }
   async function startImage() { imgCtl = await app.loadImageModel?.(); if (!imgCtl) { paintImage(null); return; } imgCtl.subscribe((s) => { if (imageCard.isConnected) paintImage(s); }); paintImage(imgCtl.snapshot()); }
@@ -270,7 +271,8 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
     for (const r of snap.residents) {
       const controls = [];
       if ((r.state === "loaded" || r.state === "faulted") && !r.busy) controls.push(btn("Unload", () => mm.unload(r.id)));
-      const size = r.estimateBytes ? " · about " + sizeText(r.estimateBytes) : "";
+      // an estimate, so no hundredths; the image model's figure is one measurement
+      const size = r.estimateBytes ? " · about " + approxSize(r.estimateBytes) + (r.kind === "image" ? " (measured on one computer)" : "") : "";
       memCard.append(row(r.label.charAt(0).toUpperCase() + r.label.slice(1), (r.busy && r.state === "loaded" ? "Working now" : MEM_WORDS[r.state] || r.state) + size, controls));
     }
     if (snap.residents.some((r) => (r.state === "loaded" || r.state === "faulted") && !r.busy)) memCard.append(row("Free all memory", "Unload every model that is not working right now. Downloads are kept.", btn("Unload all", () => mm.unloadAll())));

@@ -12,12 +12,14 @@ import {
 import { deriveTitle, hasDefaultTitle } from "../threads.mjs";
 
 export const MEMORY_NOTE = "Drawing needs a lot of memory. On one computer it peaked near 10 GB. Your device may need more or less.";
-export const LICENCE_LINE = "Shared under the OpenRAIL-M licence, which limits some uses.";
+export const LICENCE_LINE = "Shared under the CreativeML Open RAIL-M licence, which limits some uses.";
 export const INTERRUPTED_LINE = "The drawing did not finish. The page may have been closed or reloaded, or the browser may have stopped it because it needed more memory. Nothing was saved. You can draw it again.";
 const WHERE = "Drawing happens on this device. Your prompt and picture are not sent anywhere.";
 
 const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 const sha256Of = async (bytes) => hex(await globalThis.crypto.subtle.digest("SHA-256", bytes));
+/** How far a download has got: "412 MB of 1.09 GB" (the bytes of the file being fetched count as they arrive). */
+const downloadedText = (snap) => { const total = snap.transfer?.bytesTotal || snap.sizeBytes || 0, done = snap.transfer?.bytesDone ?? Math.max(0, (snap.sizeBytes || 0) - (snap.remainingBytes || 0)); return (done > 0 ? sizeText(Math.min(done, total)) : "0 MB") + " of " + sizeText(total); };
 const sizeText = (n) => (n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : n >= 1e6 ? Math.round(n / 1e6) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
 const bytesOfDataUrl = (url) => { const raw = atob(String(url).slice(String(url).indexOf(",") + 1)); const out = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i); return out; };
 
@@ -85,14 +87,17 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
       let line = "";
       if (snap?.device?.reason === "safari") line = SAFARI_LINE;
       else if (!ctl || cannot) line = "On-device images are not available in this browser.";
-      else if (!snap?.installed) line = snap?.busy ? "Tiny SD is downloading. You can draw when it has finished."
+      else if (!snap?.installed) line = snap?.busy ? "Tiny SD is downloading: " + downloadedText(snap) + ". You can draw when it has finished."
         : "Tiny SD is not on this device yet. Download the model while you are online (" + (snap ? sizeText(snap.sizeBytes) : "about 1.1 GB") + ").";
       else if (snap?.device?.advisory?.some((x) => x.reason === "phone" || x.code === "phone")) line = "On a phone this may be slow, or may not work.";
       if (!status.dataset.problem) status.textContent = line;
       const draw = buttonOf("Draw"); if (draw) draw.disabled = !ready;
       const get = buttonOf("Download the model"); if (get) get.hidden = !ctl || Boolean(snap?.installed) || cannot || Boolean(snap?.busy);
+      const halt = buttonOf("Stop the download"); if (halt) halt.hidden = !ctl || !snap?.busy || Boolean(snap?.installed);
     };
     const actions = [];
+    // files already checked are kept when it stops, so a later Download goes on from them
+    if (ctl) actions.push({ label: "Stop the download", close: false, run: async () => { ctl.cancel(); showToast("The download stopped. The files already saved are kept."); refresh(); } });
     if (ctl) actions.push({ label: "Download the model", close: false, run: async () => { const r = await ctl.download(); if (r?.started) showToast("Tiny SD is downloading. Settings > Models shows how far it has got."); refresh(); } });
     actions.push({ label: "Cancel" });
     // the panel stays open while what was written cannot be drawn, and says why
@@ -224,6 +229,7 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     const line = el("p", "draw-progress", active.line); line.setAttribute("role", "status"); line.setAttribute("aria-live", "polite");
     const stopBtn = el("button", "secondary", "Stop"); stopBtn.type = "button"; stopBtn.addEventListener("click", stop);
     box.append(line, stopBtn); node.append(box);
+    node.classList.add("drawing"); // nothing is being typed: no reply cursor (chat.css)
     if (doc.activeElement === doc.body || !doc.activeElement) stopBtn.focus();
   }
   function watchLive(on) {

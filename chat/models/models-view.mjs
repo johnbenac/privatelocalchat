@@ -7,6 +7,8 @@
 
 import { isDiscoveredTier } from "./discovery.mjs";
 
+/** An estimate: whole gigabytes from 10 GB, one decimal below that, whole megabytes under 1 GB (no hundredths for a guess). */
+export const approxSize = (n) => (n >= 1e10 ? Math.round(n / 1e9) + " GB" : n >= 1e9 ? (n / 1e9).toFixed(1).replace(/\.0$/, "") + " GB" : Math.max(1, Math.round((n || 0) / 1e6)) + " MB");
 export const sizeText = (n) => (n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : n >= 1e6 ? (n / 1e6 < 10 ? (n / 1e6).toFixed(1) : Math.round(n / 1e6)) + " MB" : Math.max(1, Math.round((n || 0) / 1e3)) + " KB");
 
 /** The one-line description of a model's state (no cost words: nothing is "free", "light" or "instant"). */
@@ -105,15 +107,17 @@ export function speechInputRows(snap) {
 }
 
 /** Everything else the memory manager knows about (the embedding model, later image and OCR models), as read-only rows. */
+// The image model has its own row (imageRows) that knows whether its files are here; its resident is registered before anything is downloaded, so it is
+// listed here only while it is in memory (to offer Unload), never as "Downloaded" when it is not.
 export function otherRows(memorySnap, skipIds = ["chat-llm", "voice"]) {
-  return (memorySnap?.residents || []).filter((r) => !skipIds.includes(r.id)).map((r) => ({
+  return (memorySnap?.residents || []).filter((r) => !skipIds.includes(r.id) && !(r.kind === "image" && r.state === "unloaded")).map((r) => ({
     id: r.id, kind: r.kind, label: r.label.charAt(0).toUpperCase() + r.label.slice(1), state: r.busy && r.state === "loaded" ? "busy" : r.state === "unloaded" ? "downloaded" : r.state, sizeBytes: null, inUse: false, memoryBytes: r.estimateBytes }));
 }
 
 // ---------------------------------------------------------------- the image model (Tiny SD, chat/models/image-model.mjs)
 // The same states and words as every model. "Not available in this browser" is the one plain sentence for a browser without WebGPU; everything else about the device is advice
 // shown beside the row and never stops a download. The peak figure is always "measured on one computer": the app has not measured the person's device.
-// The advisory sentences below are PLC's own words and have not been cleared with Brand (only the memory advisory is, ui_team pin 1.2.2-7e1461f): treat them as advisory input.
+// The advisory sentences below are Brand's wording (16 Dec 2026). No shader-f16 is not advice any more: canRun makes it "Not available in this browser", which the row says.
 const PEAK_GB = (peakBytes) => Math.round((peakBytes || 10e9) / 1e9);
 export function imageAdvisories(device) {
   if (!device) return [];
@@ -121,11 +125,10 @@ export function imageAdvisories(device) {
   return (device.advisory || []).map((a) => {
     switch (a.code) {
       case "phone": return { code: a.code, text: "On a phone this may be slow, or may not work." };
-      case "software-adapter": return { code: a.code, text: "This browser draws with a software graphics adapter, so pictures may take very long." };
-      case "no-shader-f16": return { code: a.code, text: "This graphics card does not offer 16-bit shaders, so drawing may not work." };
-      case "buffer-limit": return { code: a.code, text: "This device allows only about 1 GB in one graphics buffer, so drawing may not work." };
-      case "memory-below-peak": return { code: a.code, text: "Drawing used about " + PEAK_GB(a.peakBytes) + " GB of memory at its peak (measured on one computer). This device reports " + a.deviceMemoryGB + " GB." };
-      case "memory-unknown": return { code: a.code, text: "Drawing used about " + PEAK_GB(a.peakBytes) + " GB of memory at its peak (measured on one computer). This browser does not say how much memory this device has." };
+      case "software-adapter": return { code: a.code, text: "This browser has no graphics card to draw with, so a picture may take a very long time." };
+      case "buffer-limit": return { code: a.code, text: "This device's graphics memory may be too small to draw, so it may not work." };
+      case "memory-below-peak": return { code: a.code, text: "On one computer drawing peaked near " + PEAK_GB(a.peakBytes) + " GB. This device reports " + a.deviceMemoryGB + " GB, which may not be enough." };
+      case "memory-unknown": return { code: a.code, text: "On one computer drawing peaked near " + PEAK_GB(a.peakBytes) + " GB. This browser does not say how much memory this device has." };
       default: return { code: a.code, text: "" };
     }
   }).filter((a) => a.text);

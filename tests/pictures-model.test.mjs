@@ -113,7 +113,7 @@ test("the words say what happened, plainly, with no raw revision in the sentence
   assert.equal(record.madeOn, "this device"); assert.equal(record.kind, "drawn"); assert.equal(record.mime, "image/png");
   assert.equal(record.seed, 7); assert.equal(record.sampler, "ddim-tiny-sd/1"); assert.equal(record.docId, "d1");
   assert.equal(pictureSentence(" A lighthouse "), "Drew a picture: A lighthouse");
-  assert.equal(pictureAlt("A lighthouse"), "Picture drawn from the prompt: A lighthouse");
+  assert.equal(pictureAlt("A lighthouse"), "Picture drawn from your prompt: A lighthouse");
   const line = honestyLine(record);
   assert.equal(line, "Drawn on this device by Tiny SD from your prompt. Your prompt and picture were not sent anywhere.");
   assert.doesNotMatch(line, /bcb34e/);

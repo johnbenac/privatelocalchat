@@ -56,7 +56,7 @@ try{
  await shot('1-panel-before-download');
  const before=await panel().innerText();
  assert(/Tiny SD is not on this device yet\. Download the model while you are online/.test(before),'the panel says the model is missing: '+before);
- assert(/Your prompt and picture are not sent anywhere/.test(before)&&/Drawing needs a lot of memory/.test(before)&&/OpenRAIL-M licence, which limits some uses/.test(before),'privacy, memory and licence lines: '+before);
+ assert(/Your prompt and picture are not sent anywhere/.test(before)&&/Drawing needs a lot of memory/.test(before)&&/CreativeML Open RAIL-M licence, which limits some uses/.test(before),'privacy, memory and licence lines: '+before);
  assert(!/WebGPU|open source|free to use|generate/i.test(before),'no technical or misleading words: '+before);
  assert(await panel().locator('.dialog-actions button',{hasText:'Draw'}).isDisabled(),'Draw is disabled without the model');
  await panel().locator('.dialog-actions button',{hasText:'Download the model'}).click();

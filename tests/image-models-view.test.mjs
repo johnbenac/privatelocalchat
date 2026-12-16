@@ -43,11 +43,15 @@ test("no WebGPU but files already kept: still downloaded, so they can be removed
   const vm = one({ device: { ok: false, reason: "no-webgpu", advisory: [] }, installed: true, bytesOnDevice: 5, remainingBytes: 0 });
   assert.equal(vm.state, "downloaded"); assert.equal(vm.unavailable, false);
 });
-test("the words: phone, graphics, memory; the peak is always 'measured on one computer'", () => {
+test("the words: phone, graphics, memory (Brand's wording); the peak is always 'on one computer'; no shader-f16 is not advice", () => {
   const w = Object.fromEntries(imageAdvisories({ ok: true, advisory: [{ code: "phone" }, { code: "software-adapter" }, { code: "no-shader-f16" }, { code: "buffer-limit", maxBufferSize: 2 ** 30 }, { code: "memory-below-peak", deviceMemoryGB: 4, peakBytes: 10e9 }, { code: "memory-unknown", peakBytes: 10e9 }] }).map((a) => [a.code, a.text]));
   assert.equal(w.phone, "On a phone this may be slow, or may not work.");
-  assert.match(w["memory-below-peak"], /about 10 GB of memory at its peak \(measured on one computer\)\. This device reports 4 GB\./);
-  assert.match(w["memory-unknown"], /\(measured on one computer\)/);
+  assert.equal(w["software-adapter"], "This browser has no graphics card to draw with, so a picture may take a very long time.");
+  assert.equal(w["buffer-limit"], "This device's graphics memory may be too small to draw, so it may not work.");
+  assert.equal(w["memory-below-peak"], "On one computer drawing peaked near 10 GB. This device reports 4 GB, which may not be enough.");
+  assert.equal(w["memory-unknown"], "On one computer drawing peaked near 10 GB. This browser does not say how much memory this device has.");
+  assert.equal(w["no-shader-f16"], undefined);
+  for (const t of Object.values(w)) assert.ok(!/16-bit|shader|requestAdapter/i.test(t), t);
   for (const t of Object.values(w)) assert.ok(!/free|instant|fast|light/i.test(t), t);
   assert.deepEqual(imageAdvisories(null), []);
 });
