@@ -277,6 +277,18 @@ function showError(error) {
   V.statusError = true;
   notify();
 }
+// A download that moves no bytes may be behind a Wi-Fi with no way out, where the browser still says it is online (iOS keeps navigator.onLine true; a
+// real iPhone sat at 'Downloading 0%' for minutes, T2470). After STALL_PROBE_MS without a byte the connection layer is asked to check the app's own origin
+// (chat/connection/connection-glue.mjs probe); when that fails it says offline, and the row and status say the download is waiting for the connection.
+const STALL_PROBE_MS=8000;
+let stallBytes=-1,stallSince=0,stallTimer=null;
+function watchStall(s,t){
+  // a running download, or one the recovery keeps wanting between tries (a cut network makes each try fail at once, so the host is not busy)
+  if(!['install','repair'].includes(s.busy)&&!downloadRecovery?.state?.pending){clearInterval(stallTimer);stallTimer=null;stallBytes=-1;return;}
+  // only new bytes count: a retry starts again from the saved files, and between tries there is no transfer at all
+  const b=t?.bytesDone||0;if(b>stallBytes){stallBytes=b;stallSince=Date.now();}
+  if(!stallTimer)stallTimer=setInterval(()=>{const o=window.plcApp?.offline;if(o&&o.connection?.state!=='offline'&&Date.now()-stallSince>=STALL_PROBE_MS)o.probe?.();},4000);
+}
 function render(s) {
   state = s;
   if(s.device) env=s.device;
@@ -294,6 +306,7 @@ function render(s) {
   const supported=isSupported(s);
   renderGpuHelp(s,supported);
   V.progress=t?(t.bytesDone || 0)/Math.max(1,t.bytesTotal || 1):null;
+  watchStall(s,t);
   const recovery=downloadRecovery?.state, idle=!s.busy&&!activeGeneration&&!recovery?.pending;
   show('downloadModel',supported&&idle&&item.install.ok!==true);
   show('loadModel',supported&&idle&&item.install.ok===true&&!ready);
@@ -305,7 +318,7 @@ function render(s) {
   if(recovery?.pending&&!s.busy)V.status+=(recovery.phase==='offline'?' · Download will continue when connected.':' · Download will continue automatically; completed files are kept.');
   // Lost the connection while a download is wanted: say it is waiting (not "Failed to fetch"), as soon as the app knows (the connection layer, not only the stall timeout).
   // a download started offline counts too: it has no saved request yet, and sat at 0% with no word on a real iPhone (T2470)
-  const waitingForConnection=(recovery?.pending&&recovery.phase==='offline')||(['install','repair'].includes(s.busy)&&window.plcApp?.offline?.connection?.state==='offline');
+  const waitingForConnection=(recovery?.pending&&recovery.phase==='offline')||((['install','repair'].includes(s.busy)||recovery?.pending)&&window.plcApp?.offline?.connection?.state==='offline');
   V.waitingForConnection=Boolean(waitingForConnection);
   if(waitingForConnection){V.statusError=false;V.status='Waiting for a connection. The download carries on by itself, and what is saved is kept'+(t?.bytesDone?' ('+gb(t.bytesDone)+' of '+gb(t.bytesTotal||item.info.downloadBytes)+' so far)':'')+'.';}
   if(recovery?.pending&&String(recovery.reason||'').startsWith('repeated:'))V.status+=` · The download keeps failing (${recovery.reason.slice(10)}). The browser may have no room left to save files for this site: free some space, close other tabs, or choose a smaller model. Saved files are kept and it keeps trying.`;

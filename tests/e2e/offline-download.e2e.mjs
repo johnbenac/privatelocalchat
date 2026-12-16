@@ -38,6 +38,22 @@ try{
  const after=await bytes();
  assert(after>atCut+5e6,'the download carried on by itself after the connection came back ('+atCut+' -> '+after+')');
  ok('back online: the download resumed by itself ('+Math.round(atCut/1e6)+' -> '+Math.round(after/1e6)+' MB)');
+ // a Wi-Fi with no way out: every request fails, but the browser still says it is online (an iPhone keeps navigator.onLine true there). A download that
+ // moves no bytes makes the app check its own origin, so it says it is waiting within seconds, not 'Downloading' with nothing happening
+ // (the page's navigator.onLine is held at true, as iOS does, while the network is cut for every request, the service worker's included)
+ await page.evaluate(()=>Object.defineProperty(Navigator.prototype,'onLine',{configurable:true,get:()=>true}));
+ await context.setOffline(true);
+ await page.waitForTimeout(2000);
+ assert(await page.evaluate(()=>navigator.onLine)===true,'the browser still says it is online');
+ const said=()=>page.evaluate(()=>JSON.stringify({waiting:window.localModels.view.waitingForConnection,status:window.localModels.view.status.slice(0,120),busy:window.localModels.state?.busy,recovery:window.localModels.downloadRecovery,connection:window.plcApp?.offline?.connection?.state,bytes:window.localModels.state?.transfer?.bytesDone}));
+ await page.waitForFunction(()=>window.localModels.view.waitingForConnection===true&&/Waiting for a connection/.test(window.localModels.view.status),null,{timeout:40000}).catch(async e=>{throw new Error('not waiting after 40 s: '+await said());});
+ ok('Wi-Fi without internet: the app finds out and says the download is waiting');
+ const atDead=await bytes();
+ await context.setOffline(false);
+ for(let i=0;i<120&&await bytes()<=atDead+5e6;i++)await page.waitForTimeout(1000);
+ assert(await bytes()>atDead+5e6,'and the download carried on when the network answered again');
+ await page.waitForFunction(()=>window.localModels.view.waitingForConnection===false,null,{timeout:40000});
+ ok('Wi-Fi without internet: the download went on by itself when the network answered again');
 
  await page.evaluate(()=>window.localModels.cancelDownload());
  await page.waitForFunction(()=>!window.localModels.state?.busy,null,{timeout:60000});
