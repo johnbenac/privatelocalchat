@@ -111,3 +111,5 @@ node scripts/data-snapshot.mjs capture  # a new snapshot
 ```
 
 **Pictures in the thread, release N (2026-12-15, T1596).** This build reads the message field `pictures` (records only; the bytes are `plc-docs` documents of kind `picture`), keeps it through every save, export and rich backup, and counts the documents it names as in use, so neither its start-up prune nor the storage screen's "Delete unused" removes a picture. It writes no picture. It is step one of the two releases: the build that first writes pictures ships after this one is in production, and the data snapshot is taken from that build (docs/IMAGE-GENERATION-PLAN.md section 6).
+
+**Pictures in the thread, release N+1 (2026-12-16, T1596).** Release N has been in production since 2026-12-16 (`f088a36`). This build writes pictures: a message's `pictures` records and their `plc-docs` documents of kind `picture`. No storage key is added or changed in format. The data snapshot taken from this build holds a chat with a drawn picture, so every later build is checked to keep it.

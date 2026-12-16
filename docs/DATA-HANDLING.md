@@ -21,6 +21,16 @@ The app has no server side. Everything the app itself keeps is in the browser of
 
 Files attached to a chat or added to the document library are kept in the IndexedDB database `plc-docs`. For each file the app keeps its name and size, the text it extracted, and that text cut into passages, not the original file. A picture is kept as encoded image data. Pictures can only be attached when a connected provider is in use.
 
+### Pictures you draw
+
+- **Where they are.** A picture drawn on this device ("Draw a picture") is two things: a record on its message in the saved chat (`chatThreads`), and the picture itself, a PNG of at most 2 MB, as a document of kind `picture` in `plc-docs`. The record holds the prompt, what to leave out, the steps, the seed, the guidance, the model's name and revision, the picture's size and SHA-256, when it was drawn and how long it took. The message's text says in words what was drawn ("Drew a picture: ..."), so a chat history file, a text export and an older version of the app all say what happened without the picture.
+- **The vault.** With the vault on, the picture is sealed with the other documents and the record with the chat, like an attachment.
+- **A temporary chat.** A picture drawn in it is kept in memory only, with the chat.
+- **Limits.** A chat keeps at most 40 pictures and a message 8; nothing is deleted to make room, the app says so and draws nothing.
+- **Deleting.** "Delete the picture" under a picture erases its document and leaves the prompt in the chat. "Delete all pictures" (Settings, Storage) does that for every chat, after asking. Deleting a chat permanently, or deleting all chat history, erases its pictures with it. A chat dropped from Trash after 30 days leaves its pictures unreferenced, and the start-up clean-up erases them. A picture still referred to by another chat (a branch copy shares its pictures) is kept.
+- **Backups.** A backup (the protected file) includes the pictures; the chat history file includes the records and not the pictures. Restoring a backup brings a picture back only if it is a PNG of at most 3 MB.
+- **Never sent.** Drawing happens on this device, in a worker, with the model files downloaded earlier and the ONNX Runtime this app serves. The prompt and the picture are sent nowhere. A picture is never given to a language model, on the device or connected: the model sees only the sentence that says what was drawn. "Save to device" writes the PNG through the browser's download, which the person controls.
+
 ### Memory, presets, preferences and settings
 
 - Memory items and custom presets are each a local storage key. A **character look** a person chose to keep for a preset (its layout and palette names, its pictures, who made them and under what licence, and the person's choices) is one more local storage key, `plc.presentations.v1`, one record per preset; the pictures are inside it. It never leaves the device, it is in the vault when the vault is on, and removing the look or the preset deletes it. So are the preferences (standing instructions, how Enter sends, the time of the last export), the choice between on-device and a connected provider, the chosen on-device model and the chosen voice.
@@ -44,7 +54,7 @@ The "copy" button beside the key field writes the key, as plain text, to the sys
 
 - Model files are kept on the device, not in the storage keys: the default (largest) model in the browser's Cache Storage, the smaller on-device models in the origin private file system (OPFS), with Cache Storage as the fallback where a browser cannot open OPFS.
 - Voice files are kept in OPFS.
-- The image model's files (Tiny SD, about 1.1 GB, downloaded only when the person asks, after being told the size and the licence) are kept in OPFS under their own folder, `plc-image-models`. They are the model, not anything the person wrote or drew: nothing a person writes or draws is part of this download, and the download request sends nothing but a file address to the configured model source. Remove frees the folder and says how much. Drawing itself is not built yet (docs/IMAGE-GENERATION-PLAN.md).
+- The image model's files (Tiny SD, about 1.1 GB, downloaded only when the person asks, after being told the size and the licence) are kept in OPFS under their own folder, `plc-image-models`. They are the model, not anything the person wrote or drew: nothing a person writes or draws is part of this download, and the download request sends nothing but a file address to the configured model source. Remove frees the folder and says how much. What is kept when a picture is drawn is in "Pictures you draw" above.
 - The small matching model (about 24 MB, used to search by meaning and by the assistant) is kept in Cache Storage. The vectors it computes are held in memory only.
 - The offline copy of the app is made by the service worker and kept in Cache Storage, one cache per build (named `plc-shell-` and the build's commit). It keeps the cache of the build before and of any build an open tab still runs, and deletes older ones.
 - These files are keyed by the address they were downloaded from, so a copy that changes its model source downloads again.
@@ -200,7 +210,7 @@ What the app sends depends on the mode the person is in. This section goes mode 
 - **From where.** Model, voice and matching-model files come from the first source in the copy's model configuration (`runtime/providers/app-config.mjs`, `docs/APP-CONFIG.md`) and from no other address. The shipped default source is the project's content delivery network, at the host `cdn.aiofourown.com` under the path `/models/`, labelled "Private Local Chat project CDN". A copy built or served with its own `config/app-config.json` uses that source instead; the list replaces the shipped one whole, and only its first entry is used. A source may be a path on the copy's own host.
 - **What the source sees.** That a download was asked for, from which address and at what time, as any web host does, and nothing typed. The requests carry no chat content. The model-source notice says this once, before the first model download, on a copy that uses the shipped source and names no site of its own in its manifest; a copy with its own source shows no notice, and Settings tells the person that the source is set by whoever runs the copy.
 - **Kept on the device,** keyed by the address they came from (section 1).
-- **Checked or not.** Model, voice and matching-model files are checked against their pinned size and SHA-256, whatever the source. The matching-model worker uses the publisher's six data-file pins and verifies each download and each cached response before use. A mismatch is refused. The plain CPU WASM runtime ships with the app and is pinned in `chat/vendor/embedding/VERSIONS.json`. The fetch tool still needs the matching-model files to be supplied separately.
+- **Checked or not.** Model, voice and matching-model files are checked against their pinned size and SHA-256, whatever the source. The matching-model worker uses the publisher's six data-file pins and verifies each download and each cached response before use. A mismatch is refused. The plain CPU WASM runtime ships with the app and is pinned in `chat/vendor/embedding/VERSIONS.json`. The ONNX Runtime that draws pictures is served by the app's own host (`chat/vendor/onnxruntime-web/1.31.1/`), fetched only when the Draw panel is opened with the model on the device or a picture is drawn, and checked against the pins in `chat/pictures/picture-runtime.mjs` before it is used; it is left out of the offline copy until it has been fetched once. The fetch tool still needs the matching-model files to be supplied separately.
 
 ### e. Updates
 
@@ -398,11 +408,11 @@ A host named in the source is not a host the app contacts: the provider list and
 | `ns.adobe.com` | `chat/vendor/pdfjs/pdf.worker.min.mjs` |
 | `nvlpubs.nist.gov` | `runtime/providers/vendor/noble-hashes/2.4.0/sha2.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/_polyval.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha2.js`, `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/sha3.js` |
 | `raw.githubusercontent.com` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
-| `registry.npmjs.org` | `runtime/providers/vendor/noble-hashes/2.4.0/provenance.json` |
+| `registry.npmjs.org` | `chat/vendor/onnxruntime-web/1.31.1/PROVENANCE.json`, `runtime/providers/vendor/noble-hashes/2.4.0/provenance.json` |
 | `research.kudelskisecurity.com` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/modular.js` |
 | `soatok.blog` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/hashes/hkdf.js` |
 | `tches.iacr.org` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/curves/abstract/weierstrass.js` |
-| `web.dev` | `chat/vendor/embedding/worker.js`, `chat/vendor/voice/ort.wasm.min.mjs`, `chat/vendor/voice/worker-kokoro.js`, `chat/vendor/voice/worker.js` |
+| `web.dev` | `chat/vendor/embedding/worker.js`, `chat/vendor/onnxruntime-web/1.31.1/ort.webgpu.min.mjs`, `chat/vendor/voice/ort.wasm.min.mjs`, `chat/vendor/voice/worker-kokoro.js`, `chat/vendor/voice/worker.js` |
 | `webgpureport.org` | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
 | `words.filippo.io` | `vendor/identity/issuer-verifier/profile/vendor/node_modules/@noble/ciphers/aes.js` |
 | `www.apache.org` | `chat/vendor/pdfjs/pdf.min.mjs`, `chat/vendor/pdfjs/pdf.worker.min.mjs`, `runtime/providers/vendor/webllm/web-llm-0.2.86.js` |
@@ -525,6 +535,12 @@ The app's own statements about data are not in this document. They are listed in
 | A backup leaves out temporary chats and nothing else, so Trash is included | `chat/transfer/backups.mjs` | `!t.temporary` |
 | Deleting a chat moves it to Trash by setting a time | `chat/list/conversation-list.mjs` | `thread.deletedAt = Date.now()` |
 | Only Delete permanently removes a chat from the list | `chat/list/conversation-list.mjs` | `deleteForever` |
+| Deleting a chat permanently erases its pictures | `chat/list/conversation-list.mjs` | `host.forgetDocs` |
+| A drawn picture is a plc-docs document of kind picture | `chat/pictures/pictures-model.mjs` | `kind: PICTURE_DOC_KIND` |
+| A chat keeps at most 40 pictures and nothing is deleted to make room | `chat/pictures/pictures-model.mjs` | `perChat: 40` |
+| Pictures and attachments are the documents the chats keep | `chat/pictures/pictures-model.mjs` | `referencedDocIdsOf` |
+| A picture is never given to a language model | `conversation-messages.mjs` | `a.kind==='image'` |
+| The drawing runtime is checked against its pins before use | `chat/pictures/picture-runtime.mjs` | `RUNTIME_PINS` |
 | A chat stays in Trash for 30 days | `chat/threads.mjs` | `TRASH_DAYS = 30` |
 | Chats past 30 days in Trash are dropped when the chats are loaded | `chat/core/thread-state.mjs` | `purgeExpired` |
 | Unsent text is held in session storage across an update reload | `local-models.js` | `plc.draft` |

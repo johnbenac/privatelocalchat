@@ -248,6 +248,28 @@ try{
     await sourceSection.getByRole('status').filter({hasText:'Private model saved'}).waitFor({timeout:90000});
     await closeSettings();
   }
+  // a picture drawn on this device (chat/pictures/, docs/IMAGE-GENERATION-PLAN.md section 6): a release build has no engine a capture can run without a graphics card, so the picture is
+  // written with the feature's own functions (pictureDocument, makePictureRecord, pictureSentence) into the chat about Lisbon, exactly as a drawing keeps it; a build without the feature writes none
+  if (await page.evaluate(() => typeof window.plcApp?.openDraw === 'function')) {
+    await page.evaluate(async () => {
+      const base = window.plcApp.moduleBase();
+      const [model, { docStore }, threads] = await Promise.all([import(base + 'chat/pictures/pictures-model.mjs'), import(base + 'chat/documents/doc-store.mjs'), import(base + 'chat/threads.mjs')]);
+      const c = new OffscreenCanvas(64, 64), g = c.getContext('2d'); g.fillStyle = '#2a6f97'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#f4d35e'; g.fillRect(24, 8, 16, 48);
+      const bytes = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
+      const t = window.plcApp.threads().find((x) => x.messages.some((m) => /Lisbon/.test(m.content)));
+      const request = { prompt: 'A lighthouse on a cliff at dusk', negative: 'fog', steps: 8, seed: 42, guidance: 7.5 };
+      await docStore.put(model.pictureDocument({ id: 'snapshot-picture-doc', bytes, width: 64, height: 64, sha256, addedAt: 1765843200000 }));
+      const record = model.makePictureRecord({ id: 'snapshot-picture', docId: 'snapshot-picture-doc', sha256, bytes: bytes.length, width: 64, height: 64, request,
+        result: { sampler: 'ddim-tiny-sd/1', seed: 42, steps: 8, vaeTileSize: 32 }, model: { id: 'tiny-sd', name: 'Tiny SD', revision: 'bcb34e52bbb548d5d4bbb3b210c9fa1cd248a9ed' }, madeAt: 1765843200000, ms: 41000 });
+      t.messages.push(threads.makeMessage('user', request.prompt), threads.makeMessage('assistant', model.pictureSentence(request.prompt), { model: 'Tiny SD', pictures: [record] }));
+      threads.touch(t);
+      const outcome = await window.plcApp.persistThreads(t.id, 'The picture was not saved');
+      if (!outcome.saved) throw new Error('the snapshot picture was not saved');
+      window.plcApp.renderThreadList();
+    });
+    console.log('pictures: this build draws pictures, so one is captured');
+  }
   if (identityFixture) await saveFixtureIdentity(IDENTITY_FIXTURE_LINKS.plain, false);
   plainProbe=await probe();
   // the same content again after a reload, so anything that changes by itself is found now and not by a later release

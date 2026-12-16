@@ -81,3 +81,77 @@ export const pictureDocIds = (message) => (Array.isArray(message?.pictures) ? me
  *  (docs/IMAGE-GENERATION-PLAN.md section 6), which is why this shipped one release before any picture is written. */
 export const referencedDocIdsOf = (threads) => (Array.isArray(threads) ? threads : []).flatMap((t) => (Array.isArray(t?.messages) ? t.messages : [])
   .flatMap((m) => [...(Array.isArray(m?.attachments) ? m.attachments : []).map((a) => a?.id).filter((id) => typeof id === "string" && id), ...pictureDocIds(m)]));
+
+// ---- the words (Brand's wording notes, docs/IMAGE-GENERATION-PLAN.md section 14): "draw" and "picture"; no raw ids in a sentence -------------------------------------------
+
+/** The plain sentence a picture's message holds, so every build and every text export says what happened without the picture. */
+export const pictureSentence = (prompt) => "Drew a picture: " + String(prompt ?? "").trim();
+
+/** Alt text: the prompt, stated as the prompt. The app does not know what the picture shows. */
+export const pictureAlt = (prompt) => "Picture drawn from the prompt: " + String(prompt ?? "").trim();
+
+/** The line under a picture, from its record. On this device it says nothing was sent; the revision is in the details, not here. */
+export function honestyLine(record) {
+  const name = record?.model?.name || "the model";
+  if (!record?.madeOn || record.madeOn === "this device") return `Drawn on this device by ${name} from your prompt. Your prompt and picture were not sent anywhere.`;
+  return `Drawn by ${record.madeOn} using ${name}. Your prompt and the picture size were sent there.`;
+}
+
+export const LOOK_NOTE = "The app does not look at the picture. Your prompt is the only description it has.";
+
+/** The details list of a picture, label and value, from its record (only what the record holds). */
+export function pictureDetails(record) {
+  const out = [];
+  const add = (label, value) => { if (value !== undefined && value !== null && value !== "") out.push([label, String(value)]); };
+  add("Prompt", record?.prompt);
+  add("Left out", record?.negative);
+  add("Model", [record?.model?.name, record?.model?.revision ? "revision " + record.model.revision.slice(0, 12) : ""].filter(Boolean).join(", "));
+  add("Steps", record?.steps);
+  add("Seed", record?.seed);
+  add("Guidance", record?.guidance);
+  add("Sampler", record?.sampler);
+  if (Number.isFinite(record?.ms)) add("Time", (record.ms / 1000).toFixed(1) + " s");
+  if (Number.isFinite(record?.madeAt)) add("Drawn", new Date(record.madeAt).toLocaleString());
+  return out;
+}
+
+/** How many pictures a chat holds (records on its messages). */
+export const pictureCount = (thread) => (Array.isArray(thread?.messages) ? thread.messages : []).reduce((n, m) => n + (Array.isArray(m?.pictures) ? m.pictures.length : 0), 0);
+
+/** Whether one more picture fits in the chat: { ok } or { ok:false, message }. Nothing is ever deleted to make room. */
+export function roomForPicture(thread, limits = PICTURE_LIMITS) {
+  const n = pictureCount(thread);
+  if (n >= limits.perChat) return { ok: false, message: `This chat already holds ${limits.perChat} pictures, the most one chat can keep. Delete a picture, or save pictures to your device and delete them here, then draw again.` };
+  return { ok: true };
+}
+
+/** Checks a request before it goes to the engine: the engine's own bounds. { ok, request } or { ok:false, message }. */
+export function checkDrawRequest({ prompt, negative = "", steps = 8, seed, guidance = 7.5 } = {}) {
+  const p = typeof prompt === "string" ? prompt.trim() : "";
+  if (!p) return { ok: false, message: "Write what to draw first." };
+  if (p.length > PICTURE_LIMITS.prompt) return { ok: false, message: `The prompt is ${p.length} characters; the most is ${PICTURE_LIMITS.prompt}.` };
+  if (typeof negative !== "string" || negative.length > PICTURE_LIMITS.prompt) return { ok: false, message: `What to leave out is longer than ${PICTURE_LIMITS.prompt} characters.` };
+  if (!Number.isInteger(steps) || steps < 1 || steps > 50) return { ok: false, message: "Steps must be a whole number from 1 to 50." };
+  if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295) return { ok: false, message: "The seed must be a whole number from 0 to 4294967295." };
+  if (!Number.isFinite(guidance) || guidance < 0 || guidance > 20) return { ok: false, message: "Guidance must be a number from 0 to 20." };
+  return { ok: true, request: { prompt: p, negative: negative.trim(), steps, seed, guidance } };
+}
+
+/** A new random seed (the default for every picture unless the person sets one). */
+export const randomSeed = (rand = () => globalThis.crypto.getRandomValues(new Uint32Array(1))[0]) => rand() >>> 0;
+
+const base64Of = (bytes) => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
+
+/** The plc-docs document that holds a picture's bytes (a PNG data URL, as attached pictures are kept). The feature and the data capture write exactly this. */
+export function pictureDocument({ id, bytes, width, height, sha256, temporary = false, addedAt = Date.now() }) {
+  return { id, name: "Picture", kind: PICTURE_DOC_KIND, size: bytes.length, addedAt, dataUrl: "data:image/png;base64," + base64Of(bytes), width, height, chars: 0, sha256, mime: "image/png", temporary: Boolean(temporary) };
+}
+
+/** The record a new picture's message keeps, from the request, the engine's result and where the bytes went. */
+export function makePictureRecord({ id, docId, sha256, bytes, width, height, request, result = {}, model, madeAt, ms }) {
+  return normalizePicture({
+    id, kind: "drawn", docId, sha256, mime: "image/png", bytes, width, height,
+    prompt: request.prompt, negative: request.negative || "", steps: result.steps ?? request.steps, seed: result.seed ?? request.seed, guidance: request.guidance,
+    sampler: result.sampler, vaeTileSize: result.vaeTileSize, model, madeOn: "this device", madeAt, ms
+  });
+}

@@ -186,6 +186,7 @@ export function createConversationList(host) {
     host.threads().splice(at, 1);
     const outcome = await persist(threadId, 'The chat was not deleted');
     if (!outcome.saved && !host.threads().includes(thread)) host.threads().splice(Math.min(at, host.threads().length), 0, thread);
+    else if (outcome.saved) await host.forgetDocs?.(thread.messages.flatMap(m => (m.pictures || []).map(p => p?.docId)));   // its drawn pictures go with it
     renderThreadList();
   }
 

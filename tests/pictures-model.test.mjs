@@ -79,3 +79,67 @@ test("the documents of pictures count as used, so prune and the storage screen k
   assert.deepEqual(pictureDocIds({ pictures: [record({ docId: "x" })] }), ["x"]);
   assert.deepEqual(referencedDocIdsOf(null), []);
 });
+
+// ---- release N+1: the words, the checks before drawing and the record a new picture keeps ----
+import { pictureSentence, pictureAlt, honestyLine, LOOK_NOTE, pictureDetails, pictureCount, roomForPicture, checkDrawRequest, randomSeed, makePictureRecord } from "../chat/pictures/pictures-model.mjs";
+
+test("a drawing request is checked against the engine's bounds before it is sent", () => {
+  const ok = checkDrawRequest({ prompt: "  a red door  ", negative: " fog ", steps: 8, seed: 42, guidance: 7.5 });
+  assert.deepEqual(ok, { ok: true, request: { prompt: "a red door", negative: "fog", steps: 8, seed: 42, guidance: 7.5 } });
+  for (const [bad, words] of [[{ prompt: "  ", seed: 1 }, /Write what to draw/], [{ prompt: "x".repeat(1001), seed: 1 }, /the most is 1000/], [{ prompt: "a", negative: "x".repeat(1001), seed: 1 }, /leave out/],
+    [{ prompt: "a", steps: 0, seed: 1 }, /Steps/], [{ prompt: "a", steps: 51, seed: 1 }, /Steps/], [{ prompt: "a", steps: 2.5, seed: 1 }, /Steps/], [{ prompt: "a", seed: -1 }, /seed/],
+    [{ prompt: "a", seed: 2 ** 32 }, /seed/], [{ prompt: "a", seed: 1, guidance: 21 }, /Guidance/], [{ prompt: "a", seed: 1, guidance: NaN }, /Guidance/]]) {
+    const r = checkDrawRequest(bad);
+    assert.equal(r.ok, false, JSON.stringify(bad)); assert.match(r.message, words);
+  }
+  for (let i = 0; i < 50; i++) { const s = randomSeed(); assert.ok(Number.isInteger(s) && s >= 0 && s <= 4294967295); }
+  assert.equal(randomSeed(() => -1), 4294967295);
+});
+
+test("a chat holds at most 40 pictures and nothing is deleted to make room", () => {
+  const thread = { messages: [{ pictures: Array.from({ length: 8 }, (_, i) => ({ id: "p" + i, docId: "d" + i })) }, { content: "hi" }] };
+  assert.equal(pictureCount(thread), 8);
+  assert.deepEqual(roomForPicture(thread), { ok: true });
+  const full = { messages: Array.from({ length: 5 }, () => thread.messages[0]) };
+  const r = roomForPicture(full);
+  assert.equal(r.ok, false); assert.match(r.message, /already holds 40 pictures/);
+  assert.equal(pictureCount(full), 40, "counting does not change the chat");
+});
+
+test("the words say what happened, plainly, with no raw revision in the sentence", () => {
+  const record = makePictureRecord({ id: "p1", docId: "d1", sha256: "a".repeat(64), bytes: 12345, width: 512, height: 512,
+    request: { prompt: "A lighthouse", negative: "", steps: 8, seed: 7, guidance: 7.5 }, result: { sampler: "ddim-tiny-sd/1", seed: 7, steps: 8, vaeTileSize: 32 },
+    model: { id: "tiny-sd", name: "Tiny SD", revision: "bcb34e5212345678901234567890" }, madeAt: 1765843200000, ms: 41234 });
+  assert.equal(record.madeOn, "this device"); assert.equal(record.kind, "drawn"); assert.equal(record.mime, "image/png");
+  assert.equal(record.seed, 7); assert.equal(record.sampler, "ddim-tiny-sd/1"); assert.equal(record.docId, "d1");
+  assert.equal(pictureSentence(" A lighthouse "), "Drew a picture: A lighthouse");
+  assert.equal(pictureAlt("A lighthouse"), "Picture drawn from the prompt: A lighthouse");
+  const line = honestyLine(record);
+  assert.equal(line, "Drawn on this device by Tiny SD from your prompt. Your prompt and picture were not sent anywhere.");
+  assert.doesNotMatch(line, /bcb34e/);
+  assert.equal(honestyLine({ ...record, madeOn: "an image service" }), "Drawn by an image service using Tiny SD. Your prompt and the picture size were sent there.");
+  const details = Object.fromEntries(pictureDetails(record));
+  assert.equal(details.Model, "Tiny SD, revision bcb34e521234");
+  assert.equal(details.Seed, "7"); assert.equal(details.Time, "41.2 s"); assert.equal(details["Left out"], undefined, "an empty field is not listed");
+  assert.match(LOOK_NOTE, /does not look at the picture/);
+  for (const text of [line, pictureSentence("x"), pictureAlt("x"), LOOK_NOTE]) assert.doesNotMatch(text, /generat|render|image\b|WebGPU/i);
+});
+
+test("a drawn picture is never given to a language model: only the sentence that says what was drawn", async () => {
+  const { messagesForInference } = await import("../conversation-messages.mjs");
+  const rec = makePictureRecord({ id: "p1", docId: "d1", sha256: "b".repeat(64), bytes: 100, width: 512, height: 512, request: { prompt: "A red door", steps: 8, seed: 3, guidance: 7.5 }, model: { name: "Tiny SD" } });
+  const thread = { messages: [{ id: "u", role: "user", content: "A red door" }, { id: "a", role: "assistant", content: pictureSentence("A red door"), model: "Tiny SD", pictures: [rec] }, { id: "u2", role: "user", content: "what colour was it?" }] };
+  const out = messagesForInference(thread);
+  assert.deepEqual(out, [{ role: "user", content: "A red door" }, { role: "assistant", content: "Drew a picture: A red door" }, { role: "user", content: "what colour was it?" }]);
+  assert.doesNotMatch(JSON.stringify(out), /d1|image|pictures/);
+});
+
+test("the document a picture is kept in: a PNG data URL with its size and hash, in memory only for a temporary chat", async () => {
+  const { pictureDocument } = await import("../chat/pictures/pictures-model.mjs");
+  const bytes = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 255]);
+  const d = pictureDocument({ id: "d1", bytes, width: 512, height: 512, sha256: "c".repeat(64), addedAt: 5 });
+  assert.deepEqual(d, { id: "d1", name: "Picture", kind: "picture", size: 10, addedAt: 5, dataUrl: "data:image/png;base64," + Buffer.from(bytes).toString("base64"), width: 512, height: 512, chars: 0, sha256: "c".repeat(64), mime: "image/png", temporary: false });
+  assert.equal(pictureDocument({ id: "d2", bytes, width: 1, height: 1, sha256: "", temporary: 1 }).temporary, true);
+  const big = new Uint8Array(200000).map((_, i) => i & 255);
+  assert.equal(pictureDocument({ id: "d3", bytes: big, width: 1, height: 1, sha256: "" }).dataUrl, "data:image/png;base64," + Buffer.from(big).toString("base64"), "large pictures are encoded in slices, the same bytes");
+});

@@ -1,0 +1,19 @@
+{
+  "package": "onnxruntime-web",
+  "version": "1.31.1",
+  "license": "MIT",
+  "use": "the WebGPU build of ONNX Runtime that draws pictures on the device (chat/pictures/picture-runtime.mjs); loaded only when a picture is drawn, never part of the saved copy",
+  "tarball": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.31.1.tgz",
+  "registryIntegrity": "sha512-5GeH+bWQ+HxM10z7erGlsWqryrwMbSvm/1tkIsKTT48g0fI19VXVVC435t4t7VsPdSQeS7NmuZPXrQ73k82URw==",
+  "files": [
+    { "name": "LICENSE", "bytes": 1073, "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c" },
+    { "name": "ort.webgpu.min.mjs", "bytes": 70742, "sha256": "329cd956772397a1aedd668e911195d39afefb182f6fc14aafa4f08ac8d8f379" },
+    { "name": "ort-wasm-simd-threaded.asyncify.mjs", "bytes": 53457, "sha256": "59cf781530e1a16df2a291d78798e3ec1152467edaec402d6f9599d85047c302" },
+    { "name": "ort-wasm-simd-threaded.asyncify.wasm", "bytes": 28747738, "sha256": "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec" }
+  ],
+  "wasmDeliveryParts": [
+    { "name": "ort-wasm-simd-threaded.asyncify.wasm.part-1", "bytes": 16777216, "sha256": "273f77c856c0eae1945c74e67aa0a655cf96eaa9665f05c3e33d9b4a6930bfd3" },
+    { "name": "ort-wasm-simd-threaded.asyncify.wasm.part-2", "bytes": 11970522, "sha256": "26d616bf5474508679753aef352929a74a42209b3ff179487d952f0ae58017a2" }
+  ],
+  "note": "The npm package's dist files are copied unchanged. The .wasm is cut into two parts because the host refuses files over 25 MiB; the loader joins them and checks the whole against the sha256 above. The LICENSE is the MIT licence of the onnxruntime repository (the npm package carries none)."
+}

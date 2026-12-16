@@ -105,6 +105,7 @@ export function createModelServices({ moduleBase, isGenerating = () => false, te
     let engineLoader = null;
     const resident = (await import(moduleBase() + 'chat/models/image-resident.mjs')).createImageResident({ memory: mm, label: 'the image model', loadEngine: () => { if (!engineLoader) throw new Error('The image engine is not available in this version'); return engineLoader(); } });
     ctl.resident = Object.assign(resident, { setEngineLoader: f => { engineLoader = f; } });
+    if (typeof hook?.engine === 'function') ctl.testEngine = hook.engine; // development builds only: a fixture engine that draws without a graphics card
     mm.subscribe(() => ctl.notifyState());
     return ctl;
   })().catch(() => null));

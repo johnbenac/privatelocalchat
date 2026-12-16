@@ -483,6 +483,50 @@
       "section": "1",
       "says": "Removing model files deletes them from the device and keeps conversations.",
       "verified": "true"
+    },
+    {
+      "id": "pictures.where",
+      "kind": "ui-note",
+      "file": "chat/pictures/pictures.mjs",
+      "pieces": [
+        "Drawn on this device. Your prompt and picture are not sent anywhere."
+      ],
+      "section": "1",
+      "says": "A picture is drawn on the device and its prompt and picture are sent nowhere.",
+      "verified": "true"
+    },
+    {
+      "id": "pictures.honesty-line",
+      "kind": "ui-note",
+      "file": "chat/pictures/pictures-model.mjs",
+      "pieces": [
+        "Your prompt and picture were not sent anywhere."
+      ],
+      "section": "1",
+      "says": "The line under a picture drawn on this device says nothing was sent.",
+      "verified": "true"
+    },
+    {
+      "id": "pictures.delete",
+      "kind": "ui-note",
+      "file": "chat/pictures/pictures.mjs",
+      "pieces": [
+        "The picture is erased from this browser. Its prompt stays in the chat."
+      ],
+      "section": "1",
+      "says": "Deleting a picture erases its document and keeps the prompt.",
+      "verified": "true"
+    },
+    {
+      "id": "pictures.delete-all",
+      "kind": "ui-note",
+      "file": "chat/pictures/pictures.mjs",
+      "pieces": [
+        "you drew will be erased from this browser. Their prompts stay in the chats."
+      ],
+      "section": "1",
+      "says": "Delete all pictures erases every picture's document and keeps the prompts.",
+      "verified": "true"
     }
   ]
 }

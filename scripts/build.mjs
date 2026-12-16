@@ -224,7 +224,7 @@ async function walk(dir){
   if(ent.isDirectory()){await walk(p);continue;}
   if(dir===out&&(NOT_SHELL_ROOT_FILES.includes(ent.name)||LICENCE_FILES.includes(ent.name)||ent.name===RELEASE_RECORD))continue;
   const url='/'+path.relative(out,p).split(path.sep).join('/');
-  if(url===IDENTITY_RETURN_FILE||/\/chat\/vendor\/(voice|embedding\/ort)\//.test(url))continue;
+  if(url===IDENTITY_RETURN_FILE||/\/chat\/vendor\/(voice|embedding\/ort|onnxruntime-web)\//.test(url))continue;
   shell.push(url);
  }
 }

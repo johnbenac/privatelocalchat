@@ -934,7 +934,7 @@
         encounters, el, M: () => M, events, readJson, writeJson, threads: () => threads, currentThreadId: () => currentThreadId, clearCurrentThread: () => { currentThreadId = null; },
         getThread, createThread, selectThread, renameThread, exportThreadMarkdown, buildPreloadUrl, saveThreads, persistThreads, generateThreadId, generation: () => gen, threadList, messageInput,
         createEmoji, actionButton, messageDecorators, messageActionHandlers, closeThreadMenu, placeMenu, openThreadMenu: () => chrome.openThreadMenu, updateThreadListMinHeight,
-        promptDialog, confirmDialog, copyTextDialog, openAppDialog, showToast
+        promptDialog, confirmDialog, copyTextDialog, openAppDialog, showToast, forgetDocs: ids => docsUi.forgetDocs(ids)
       });
       const { newThread, createFolder, moveToFolder, toggleThreadMenu, saveFolders, selectedFolderInstructions } = convoList;
       const renderThreadList = convoList.render;
@@ -1066,7 +1066,7 @@
       // ---- storage screen and the backup reminder (chat/storage/storage-ui.mjs) ----
       const storageUi = createStorageUi({
         el, M: () => M, moduleBase, threads: () => threads, THREAD_KEY, prefs, savePrefs, lock: () => lock, confirmDialog, showToast, humanSize, loadDocModules, loadVoiceChoice, loadImageModel, loadDiscovery, loadTransferUi,
-        openAppDialog, openLibrary: () => openLibrary(), referencedDocIds, pruneOrphanDocs
+        openAppDialog, openLibrary: () => openLibrary(), referencedDocIds, pruneOrphanDocs, deleteAllPictures: () => window.plcApp?.deleteAllPictures?.()
       });
       const { openStorage, updateBackupNudge } = storageUi;
 
@@ -1285,7 +1285,7 @@
         encounters, characterStore: characters.portableStore, el, M: () => M, moduleBase, threads: () => threads, setThreads: list => { threads = list; }, currentThreadId: () => currentThreadId, clearCurrentThread: () => { currentThreadId = null; },
         prefs, savePrefs, saveThreads, persistThreads, getThread, ensureThreadExists, selectThread, renderThreadList: () => renderThreadList(), updateChatAvailability, loadCrypto: () => loadCrypto(),
         askPassphrase: (...a) => askPassphrase(...a), restoreExtras: (...a) => restoreExtras(...a), openAppDialog, confirmDialog, showToast, THREAD_KEY, ACTIVE_THREAD_KEY, importInput,
-        threadTitleInput, systemPromptInput, messageInput, messagesEl
+        threadTitleInput, systemPromptInput, messageInput, messagesEl, forgetDocs: ids => docsUi.forgetDocs(ids)
       });
       const { exportHistory, importHistory, clearChatHistory } = historyIo;
 
@@ -1638,7 +1638,23 @@
       // a conversation with a mind on this computer (chat/mind/, docs/MIND-CONVERSATION.md): a thread kind with its own screen; it joins the page through plcApp, the event list and the shell registry only
       let mindFeature = null;
       const startMind = async shell => { try { mindFeature = (await import(moduleBase() + 'chat/mind/mind.mjs')).createMind({ app: plcApp, events }); mindFeature.attach(shell.registry); mindFeature.sync(); } catch (err) { console.error('A conversation with a mind could not start.', err); } };
-      import(moduleBase() + 'chat/shell/shell.mjs').then(mod => { window.plcShell = mod.createShell(plcApp); renderThreadList(); startMind(window.plcShell); })
+      // drawing a picture on this device (chat/pictures/, docs/IMAGE-GENERATION-PLAN.md): the Draw entries, the drawing in the chat, the picture in its message
+      let picturesFeature = null;
+      const startPictures = async shell => {
+        try {
+          picturesFeature = (await import(moduleBase() + 'chat/pictures/pictures.mjs')).createPictures({
+            app: plcApp, messageDecorators, getThread, loadDocModules, forgetDocs: ids => docsUi.forgetDocs(ids), el, showToast, confirmDialog, openDialog: o => openAppDialog(o),
+            renderMessages: t => { if (t && t.id === currentThreadId) renderMessages(t, { keepScroll: true }); },
+            makeMessage: (...a) => M.model.makeMessage(...a), touch: t => M.model.touch(t), STATUS: M.model.STATUS,
+            loadEngineModule: () => import(moduleBase() + 'chat/pictures/picture-engine.mjs')
+          });
+          picturesFeature.attach(shell.registry);
+          const open = getThread(currentThreadId); if (open?.messages.some(m => m.pictures?.length)) renderMessages(open, { keepScroll: true });
+        } catch (err) { console.error('Drawing pictures could not start.', err); }
+      };
+      plcApp.openDraw = preset => picturesFeature?.openDraw(preset);
+      plcApp.deleteAllPictures = () => picturesFeature?.deleteAll() ?? 0;
+      import(moduleBase() + 'chat/shell/shell.mjs').then(mod => { window.plcShell = mod.createShell(plcApp); renderThreadList(); startMind(window.plcShell); startPictures(window.plcShell); })
         .catch(err => { console.error('The app shell failed to start.', err); showToast('Part of the app did not load. Reload the page; if it happens again, see Help.'); });
       /* IDENTITY_SETTINGS_START */
       if (pendingIdentityReturn) void pendingIdentityReturn.then(async result => {

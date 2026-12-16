@@ -244,6 +244,7 @@ export function createHistoryIo(host) {
     if (!confirmed) {
       return;
     }
+    const pictureDocs = host.threads().flatMap(t => t.messages.flatMap(m => (m.pictures || []).map(p => p?.docId)));   // the drawn pictures go with the chats
     if (host.encounters) {
       // one fenced step in the same lock as every conversation save: the records are cleared with the chats and no other tab can write the old history back
       const cleared = await host.encounters.clearAll();
@@ -261,6 +262,7 @@ export function createHistoryIo(host) {
         await saveThreads();
       }
     }
+    await host.forgetDocs?.(pictureDocs);
     threadTitleInput.value = '';
     systemPromptInput.value = '';
     if (messageInput) {

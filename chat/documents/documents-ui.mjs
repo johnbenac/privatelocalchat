@@ -176,6 +176,15 @@ export function createDocumentsUi(host) {
   function referencedDocIds() {
     return referencedDocIdsOf(host.threads()); // attachments and drawn pictures (chat/pictures/pictures-model.mjs)
   }
+  // the documents of chats that were just deleted (their drawn pictures): each is removed unless a chat this tab still has refers to it (a branch copy shares them).
+  // Only the named ids are touched, so a document another tab is about to refer to is never swept up (pruneOrphanDocs at start stays the backstop).
+  async function forgetDocs(ids) {
+    const named = [...new Set((ids || []).filter(id => typeof id === 'string' && id))];
+    if (!named.length) return 0;
+    const used = new Set(referencedDocIds()); let removed = 0;
+    try { const { store } = await loadDocModules(); for (const id of named) if (!used.has(id)) { await store.remove(id); removed++; } } catch { /* storage unavailable: start-up prune removes them later */ }
+    return removed;
+  }
   async function pruneOrphanDocs() {
     try { const { store } = await loadDocModules(); await store.prune(referencedDocIds()); } catch { /* storage unavailable: nothing to prune */ }
   }
@@ -217,7 +226,7 @@ export function createDocumentsUi(host) {
   }
 
   return {
-    loadDocModules, humanSize, contextWindowTokens, renderSources, referencedDocIds, pruneOrphanDocs, openLibrary, apiMessages,
+    loadDocModules, humanSize, contextWindowTokens, renderSources, referencedDocIds, pruneOrphanDocs, forgetDocs, openLibrary, apiMessages,
     /** The files attached to the message being written. */
     // restore: a send that was refused gives back what it took (in front of anything attached meanwhile)
     attachments: { count: () => pendingAttachments.length, take: takePendingAttachments, restore: list => { pendingAttachments = [...list, ...pendingAttachments]; renderChips(); host.updateSendButtonDisabled(host.getChatState().ready); } },

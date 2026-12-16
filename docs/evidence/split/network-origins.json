@@ -354,6 +354,7 @@
    "runtime/providers/vendor/webllm/web-llm-0.2.86.js"
   ],
   "registry.npmjs.org": [
+   "chat/vendor/onnxruntime-web/1.31.1/PROVENANCE.json",
    "runtime/providers/vendor/noble-hashes/2.4.0/provenance.json"
   ],
   "research.kudelskisecurity.com": [
@@ -367,6 +368,7 @@
   ],
   "web.dev": [
    "chat/vendor/embedding/worker.js",
+   "chat/vendor/onnxruntime-web/1.31.1/ort.webgpu.min.mjs",
    "chat/vendor/voice/ort.wasm.min.mjs",
    "chat/vendor/voice/worker-kokoro.js",
    "chat/vendor/voice/worker.js"

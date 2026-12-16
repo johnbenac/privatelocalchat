@@ -25,7 +25,7 @@ test("the resident is listed with the published peak as an advisory estimate", (
   const r = memory.snapshot().residents.find((x) => x.id === IMAGE_RESIDENT_ID);
   assert.deepEqual([r.kind, r.state, r.busy, r.estimateBytes], ["image", "unloaded", false, IMAGE_PEAK_NOTE.peakBytes]);
   assert.equal(image.light().peakBytes, IMAGE_PEAK_NOTE.peakBytes);
-  assert.match(memoryNote(), /up to about 10 GB of memory/);
+  assert.match(memoryNote(), /Drawing needs a lot of memory. On one computer it peaked near 10 GB. Your device may need more or less./);
 });
 
 test("switch on: loading the image model unloads the chat model first, and says so", async () => {

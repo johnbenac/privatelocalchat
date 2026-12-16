@@ -14,7 +14,8 @@ const GB = (n) => (n / 1e9).toFixed(0) + " GB";
 
 /** The plain size note shown before the engine loads: the peak is measured on one device and is only a guide. */
 export function memoryNote(label = "The image model", peakBytes = IMAGE_PEAK_NOTE.peakBytes) {
-  return `${label} can use up to about ${GB(peakBytes)} of memory while it draws (${IMAGE_PEAK_NOTE.basis}). This device may have less, and then it may be slow or may not work.`;
+  void label; // the sentence is about drawing, not about a named model (Brand's wording, docs/IMAGE-GENERATION-PLAN.md section 14)
+  return `Drawing needs a lot of memory. On one computer it peaked near ${GB(peakBytes)}. Your device may need more or less.`;
 }
 
 export function createImageResident({ memory, loadEngine, label = "the image model", id = IMAGE_RESIDENT_ID, peakBytes = IMAGE_PEAK_NOTE.peakBytes, onNote = () => {} } = {}) {
