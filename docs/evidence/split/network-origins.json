@@ -224,7 +224,6 @@
    "brand/wordmark-light.svg",
    "chat/call/call.mjs",
    "chat/icons.mjs",
-   "chat/lock/lock.mjs",
    "chat/lock/padlock.mjs",
    "index.html"
   ],
