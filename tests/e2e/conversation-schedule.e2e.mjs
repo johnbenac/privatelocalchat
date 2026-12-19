@@ -61,12 +61,12 @@ try {
   });
   const settings = page.getByRole('dialog', { name: 'Settings' });
   const feeds = settings.getByRole('region', { name: 'Private report feeds' });
-  const queue = page.getByRole('dialog', { name: 'Conversation queue' });
+  const queue = page.getByRole('dialog', { name: 'Characters take turns' });
   const queueButton = name => queue.getByRole('button', { name, exact: true });
   const queueStatus = queue.getByRole('status');
   const namedReply = (name, text) => queue.getByRole('list', { name: 'Sequence replies' })
     .getByRole('listitem').filter({ hasText: text }).getByText(name, { exact: true });
-  const openQueue = () => page.getByRole('button', { name: 'Reply sequence', exact: true }).click();
+  const openQueue = () => page.getByRole('button', { name: 'Take turns', exact: false }).click();
   const closeSettings = () => settings.getByRole('button', { name: 'Close settings' }).click();
   async function openSettings(section) {
     await page.getByRole('button', { name: 'This device menu' }).click();

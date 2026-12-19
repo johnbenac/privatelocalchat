@@ -117,7 +117,7 @@ Playback accepts mono 16-bit PCM WAV from 8 to 48 kHz, up to 120 seconds and
 samples. Files stay in the existing character store. Playback adds no saved
 state or network resource lookup.
 
-Replies visible to the person in Reply sequence offer a separate Listen action.
+Replies visible to the person in Take turns offer a separate Listen action.
 Those words come from the reply event. The selected downloaded voice makes
 the audio on the device. If the browser blocks playback or the voice is
 unavailable, the person can retry or choose the system voice explicitly.

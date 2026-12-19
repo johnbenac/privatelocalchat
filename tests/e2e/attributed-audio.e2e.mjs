@@ -82,14 +82,14 @@ try {
     && document.querySelector('#voicePill').innerText.includes('Kitten'), null, { timeout: 150000 });
   const before = await count();
 
-  await page.getByRole('button', { name: 'Reply sequence' }).click();
-  const queue = page.getByRole('dialog', { name: 'Conversation queue' });
+  await page.getByRole('button', { name: 'Take turns' }).click();
+  const queue = page.getByRole('dialog', { name: 'Characters take turns' });
   await queue.getByLabel('Participant', { exact: true }).selectOption({ label: 'Bex' });
   await queue.getByRole('button', { name: 'Add participant with current model' }).click();
   await queue.getByRole('button', { name: 'Arm for next message' }).click();
   await page.locator('#messageInput').fill('Here is a short sentence.');
   await page.locator('#sendBtn').click();
-  await page.getByRole('button', { name: 'Reply sequence' }).click();
+  await page.getByRole('button', { name: 'Take turns' }).click();
   await queue.getByRole('button', { name: 'Listen to Bex' }).click();
   const speech = audio('Generated speech for Bex');
   assert(await count() === before, 'opening the attributed text does not play generated speech');

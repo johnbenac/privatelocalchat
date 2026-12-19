@@ -246,7 +246,7 @@ export function createConversationQueueUi({
     }
 
     render();
-    dialog = openAppDialog({ title: 'Conversation queue', content, actions: [{ label: 'Done' }] });
+    dialog = openAppDialog({ title: 'Characters take turns', content, actions: [{ label: 'Done' }] });
     const unsubscribe = subscribe(render);
     dialog.onClose = () => {
       unsubscribe?.();

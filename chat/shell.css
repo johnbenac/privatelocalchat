@@ -286,7 +286,7 @@ body.shell .composer-bar .shell-voicepick { margin-left: 0 !important; }
   body.shell .composer-bar .shell-model:not(.shell-voicepick) .shell-model-name { min-width: 0; }
   body.shell .composer-bar .shell-voicepick { flex: none; }
 }
-/* "Reply sequence" is the one worded button among the composer's icons: on a phone it keeps its words at their natural width and,
+/* "Take turns" (#replySequence) is the one worded button among the composer's icons: on a phone it keeps its words at their natural width and,
    when the controls do not all fit on one line, takes a line of its own under them, so Send and the call button stay in place */
 @media (max-width: 899px) {
   body.shell .message-form .composer-actions #replySequence { width: auto; padding: 0 0.9rem; white-space: nowrap; order: 99; }

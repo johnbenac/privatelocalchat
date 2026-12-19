@@ -280,7 +280,7 @@ export function createSender(host) {
     const plan = host.schedule?.planFor(thread);
     const receiverChoice = host.selectedReceiver?.(thread) ?? {};
     if (plan && (receiverChoice.localOnly || receiverChoice.feedId != null || text.startsWith('/'))) {
-      showToast('Clear the single reply selection or disarm the reply sequence before sending.');
+      showToast('Clear the single reply selection or disarm the turns before sending.');
       return;
     }
     if (receiverChoice.invalid) {

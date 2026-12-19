@@ -396,7 +396,7 @@
           <div class="composer-bar">
             <div id="composerTools" class="composer-tools"></div>
             <div class="composer-actions">
-              <button type="button" id="replySequence" class="secondary" hidden>Reply sequence</button>
+              <button type="button" id="replySequence" class="secondary" aria-label="Take turns: several characters reply, one after another" hidden>Take turns</button>
               <button type="button" id="stopGeneration" class="stop-btn" aria-label="Stop" hidden><span class="emoji-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></span><span class="btn-label">Stop</span></button>
               <button type="submit" id="sendBtn" class="send-btn" aria-label="Send">
                 <span class="emoji-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span>
@@ -1172,7 +1172,7 @@
         if (!media) { showToast('Audio playback is unavailable. The reply text is still available.'); return; }
         interruptAttributedAudio();
         const entry = { kind: 'Generated speech', speaker: reply.label, text: reply.text,
-          origin: 'Text from this reply sequence. Audio is made using your selected voice.' };
+          origin: 'Text from these turns. Audio is made using your selected voice.' };
         const controls = media.attributedAudioControls({ el, playback: attributedAudio, entry, current });
         replyAudioDialog = openAppDialog({ title: 'Listen to ' + reply.label, content: controls.root, actions: [{ label: 'Done' }] });
         const unsubscribe = schedule.subscribe(() => { if (!current()) interruptAttributedAudio(); });

@@ -147,9 +147,9 @@ writer claim. Turning it off may restore saved approval information, which
 does not authorize secret resolution, source reads, or admission.
 Approving a new source establishes authority for that one source and audience.
 
-## Reply sequences
+## Taking turns
 
-In a saved conversation, **Reply sequence** lets the person assign the current
+In a saved conversation, **Take turns** lets the person assign the current
 model or connected provider to each chosen receiving agent. The person can
 reorder the agents and choose up to three rounds. A sequence can contain up to
 eight distinct agents and twelve turns. Arming it applies to the next saved
@@ -157,7 +157,7 @@ prompt in that conversation.
 
 The scheduler runs one turn at a time. Each turn uses its assigned model and
 the context allowed for that agent at dispatch. Replies are attributed in the
-scoped ledger. **Reply sequence** shows the person the replies they may see.
+scoped ledger. **Take turns** shows the person the replies they may see.
 Ordinary chat and other agents do not receive those replies. Private feed
 choices use their existing single-reply action.
 

@@ -158,8 +158,8 @@ try {
   await closePrepared();
   const recipient = await page.evaluate(id => plcApp.encounters.participants({ thread: plcApp.currentThreadId() })
     .find(participant => participant.individualId === id).id, removed);
-  await page.getByRole('button', { name: 'Reply sequence' }).click();
-  const sequence = page.getByRole('dialog', { name: 'Conversation queue' });
+  await page.getByRole('button', { name: 'Take turns' }).click();
+  const sequence = page.getByRole('dialog', { name: 'Characters take turns' });
   await sequence.getByLabel('Participant', { exact: true }).selectOption(recipient);
   await sequence.getByRole('button', { name: 'Add participant with current model' }).click();
   await sequence.getByRole('button', { name: 'Arm for next message' }).click();

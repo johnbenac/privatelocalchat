@@ -22,7 +22,7 @@ const { page } = app;
 const settings = page.getByRole('dialog', { name: 'Settings' });
 const policy = settings.locator('#receiverPolicy');
 const feeds = settings.getByRole('region', { name: 'Private report feeds' });
-const queue = page.getByRole('dialog', { name: 'Conversation queue' });
+const queue = page.getByRole('dialog', { name: 'Characters take turns' });
 
 async function plus(text) {
   await page.getByRole('button', { name: 'Add files and more' }).click();
@@ -44,7 +44,7 @@ async function openSettings() {
 const closeSettings = () => settings.getByRole('button', { name: 'Close settings' }).click();
 async function sendFor(name, label, attach = false) {
   console.log('Checking', label);
-  await page.getByRole('button', { name: 'Reply sequence' }).click();
+  await page.getByRole('button', { name: 'Take turns' }).click();
   await queue.getByLabel('Participant', { exact: true }).selectOption({ label: name });
   await queue.getByRole('button', { name: 'Add participant with current model' }).click();
   await queue.getByRole('button', { name: 'Arm for next message' }).click();
@@ -56,7 +56,7 @@ async function sendFor(name, label, attach = false) {
   try {
     await page.waitForFunction(label => window.packageReportModelCalls.some(call => call.request.includes(label) && (call.finished || call.error)), label, { timeout: 120000 });
   } catch (cause) {
-    await page.getByRole('button', { name: 'Reply sequence' }).click();
+    await page.getByRole('button', { name: 'Take turns' }).click();
     const calls = await page.evaluate(() => window.packageReportModelCalls.map(({ characters, tokens, finished, error }) => ({ characters, tokens, finished, error })));
     throw new Error('No finished CPU reply for ' + label + '. ' + await queue.innerText() + ' ' + JSON.stringify(calls), { cause });
   }

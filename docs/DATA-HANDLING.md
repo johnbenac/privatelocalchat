@@ -265,7 +265,7 @@ Only when the person has set one up ("Talk with a mind", docs/MIND-CONVERSATION.
 
 ### m. A request made for a receiving individual
 
-Ordinary chat is unchanged. A request made for a receiving individual (a participant of a conversation other than you and the default assistant) is composed on the device by `chat/context/composer.mjs`, before anything is looked up, summarised or sent, and then goes to the provider you chose, like any other request. The Reply sequence and explicit prepared model reply controls can start this kind of request. What it carries is set by your saved sharing choices (Settings, Data controls, "What a receiving individual is told"; `docs/RECEIVER-POLICY.md`):
+Ordinary chat is unchanged. A request made for a receiving individual (a participant of a conversation other than you and the default assistant) is composed on the device by `chat/context/composer.mjs`, before anything is looked up, summarised or sent, and then goes to the provider you chose, like any other request. The Take turns and explicit prepared model reply controls can start this kind of request. What it carries is set by your saved sharing choices (Settings, Data controls, "What a receiving individual is told"; `docs/RECEIVER-POLICY.md`):
 
 - the lines of the conversation the individual was meant to hear, as the app recorded them. Older lines with no record of who they were for are left out unless you say otherwise;
 - your memory, your preferences and the chat's instructions only if you switched each one on, and never memory in a temporary chat;

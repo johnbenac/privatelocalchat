@@ -68,7 +68,7 @@ export function createConversationSchedule({ currentThread, getThread, participa
     const thread = currentThread();
     const state = queue.snapshot();
     if (!thread || thread.temporary || thread.mind) return refused('Open a saved conversation first.');
-    if (state.active || state.pending.length) return refused('Finish or stop the current reply sequence first.');
+    if (state.active || state.pending.length) return refused('Finish or stop the turns in progress first.');
     const { participants: maximum, rounds, turns } = CONVERSATION_QUEUE_LIMITS;
     if (!Array.isArray(choices) || choices.length < 1 || choices.length > maximum
         || !Number.isSafeInteger(loops) || loops < 1 || loops > rounds || choices.length * loops > turns
@@ -85,11 +85,11 @@ export function createConversationSchedule({ currentThread, getThread, participa
   function planFor(thread) { return armed?.threadId === thread.id ? armed : null; }
 
   function start(plan, prompt) {
-    if (armed !== plan) return refused('The reply sequence changed while the prompt was saving.');
+    if (armed !== plan) return refused('The turns changed while the prompt was saving.');
     if (!prompt?.id || prompt.role !== 'user') return refused('The saved prompt is missing.');
     const scope = Object.freeze({ run: plan.id, events: Object.freeze(captureEvents(plan.threadId)) });
     const result = queue.start({ threadId: plan.threadId, participants: plan.choices.map(choice => choice.id), rounds: plan.loops });
-    if (!result.ok) return refused('The reply sequence is busy.');
+    if (!result.ok) return refused('The turns are busy.');
     running = { id: plan.id, prompt: structuredClone(prompt), events: scope,
       bindings: new Map(plan.choices.map(choice => [choice.id, choice])) };
     runLabels = plan.choices.map(choice => ({ id: choice.id, label: choice.label }));
