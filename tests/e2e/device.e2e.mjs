@@ -10,7 +10,8 @@ const more=async(loc,action)=>{await loc.locator('[data-action="more"]').click()
 
 const requests=async()=>(await (await fetch(`http://127.0.0.1:${h.api.port}/__requests`)).json());
 const settle=async()=>{await page.waitForFunction(()=>/^(Response complete\.|The response was interrupted|Answered on this device|Earlier messages summarized|Summary)/.test(document.querySelector('#generationStatus').textContent));await page.waitForFunction(()=>!document.querySelector('#stopGeneration').offsetParent);};
-const send=async text=>{await page.fill('#messageInput',text);await page.click('#sendBtn');await settle();};
+// clear the last reply's status first, so settle() sees this reply's end, not the previous one (T3061)
+const send=async text=>{await page.evaluate(()=>{document.querySelector('#generationStatus').textContent='';});await page.fill('#messageInput',text);await page.click('#sendBtn');await settle();};
 const newChat=async()=>{await page.click('#newChatBtn');};
 // the places a person reaches things: the profile menu, the Settings page, the rail's Explore menu
 const openSettings=async section=>{if(!await page.locator('#settingsPage').isVisible()){await page.click('button[aria-label="This device menu"]');await page.click('.shell-pop-row:has-text("Settings")');}await page.click(`.settings-nav-item[data-section="${section}"]`);};
@@ -40,6 +41,8 @@ try{
  assert(/uses about|getting long/.test(await page.locator('#contextMeter span').first().innerText()),'meter recovered');
  await page.click('.context-divider button');
  await page.fill('.app-dialog textarea','');await page.click('.app-dialog button:has-text("Save")');
+ // the chat is drawn again after the change is saved
+ await page.waitForSelector('.context-divider',{state:'detached',timeout:5000}).catch(()=>{});
  assert(await page.locator('.context-divider').count()===0,'summary can be cleared');
  ok('context meter and summary');
 
@@ -107,7 +110,9 @@ try{
  const raw=readFileSync(file,'utf8');
  assert(!raw.includes('hide this one')&&!raw.includes('green')&&JSON.parse(raw).format==='plc-encrypted-backup/1','backup file is ciphertext');
  // wipe everything and restore
- await page.evaluate(async()=>{localStorage.clear();await new Promise(r=>{const q=indexedDB.deleteDatabase('plc-docs');q.onsuccess=q.onerror=q.onblocked=()=>r();});});
+ // as 'clear site data' does: the saved-chat safety records in IndexedDB go too (a surviving record with its chats gone refuses every
+ // write by design, docs/evidence/encryption/storage-inventory.json)
+ await page.evaluate(async()=>{localStorage.clear();for(const {name} of await indexedDB.databases())await new Promise(r=>{const q=indexedDB.deleteDatabase(name);q.onsuccess=q.onerror=q.onblocked=()=>r();});});
  await page.reload();await page.waitForSelector('#messageInput');await page.waitForFunction(()=>!document.querySelector('#messageInput').disabled);
  assert(!(await page.evaluate(()=>localStorage.getItem('plc.memory.v1')||'')).includes('green'),'wiped');
  await importFile(file);

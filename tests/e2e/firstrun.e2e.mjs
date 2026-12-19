@@ -61,7 +61,7 @@ const run=async(label,viewport,touch)=>{
   await page.evaluate(()=>{window.__holdPrep=false;});
   const box=await page.locator('.message.assistant .prep-card').boundingBox();
   assert(box.x>=0&&box.x+box.width<=viewport.width+1,label+': card fits the screen '+JSON.stringify(box));
-  await page.waitForFunction(()=>/Local answer to: Hello from my wife/.test(document.querySelector('.message.assistant')?.innerText||''),null,{timeout:15000});
+  await page.waitForFunction(()=>/Local answer to: Hello from my wife/.test(document.querySelector('.message.assistant')?.innerText||'')&&document.getElementById('stopGeneration').hidden,null,{timeout:15000});
   assert(await page.locator('.prep-card').count()===0,label+': progress card replaced by the answer');
   assert(/Response complete/.test(await status()),label+': completes normally');
 
@@ -70,7 +70,8 @@ const run=async(label,viewport,touch)=>{
   await page.fill('#messageInput','second question');await page.click('#sendBtn');
   await page.waitForSelector('.message.assistant:last-of-type .prep-card');
   await page.click('.message.assistant:last-of-type .prep-card button:has-text("Cancel message")');
-  await page.waitForFunction(()=>/Response stopped/.test(document.querySelector('#generationStatus').textContent));
+  // the status changes before the reply is drawn again; Stop is hidden only after that (T3061)
+  await page.waitForFunction(()=>/Response stopped/.test(document.querySelector('#generationStatus').textContent)&&document.getElementById('stopGeneration').hidden);
   assert(!(await page.evaluate(()=>window.__cancelCalls)),label+': cancelling the message does not cancel the download');
   assert(await page.locator('.prep-card').count()===0,label+': card gone after Stop');
   assert(await page.locator('.message.user').count()===2&&await page.locator('.message.assistant').count()===1,label+': her question stays, no empty reply');
@@ -80,7 +81,7 @@ const run=async(label,viewport,touch)=>{
   await page.fill('#messageInput','a message while downloading');await page.click('#sendBtn');
   await page.waitForSelector('.message.assistant:last-of-type .prep-card');
   await page.click('.message.assistant:last-of-type .prep-card button:has-text("Cancel download")');
-  await page.waitForFunction(()=>/The download was stopped/.test(document.querySelector('#generationStatus').textContent));
+  await page.waitForFunction(()=>/The download was stopped/.test(document.querySelector('#generationStatus').textContent)&&document.getElementById('stopGeneration').hidden);
   assert((await page.evaluate(()=>window.__cancelCalls))===1,label+': the download was cancelled');
   assert(await page.locator('.message-meta.failed').count()===0&&await page.locator('.prep-card').count()===0,label+': no error shown for a cancel');
   assert(/a message while downloading/.test(await page.locator('#messages').innerText()),label+': her message is still there');
