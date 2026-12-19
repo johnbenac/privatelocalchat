@@ -166,3 +166,59 @@ only. It does not exercise the chat UI, live access after revocation or storage.
 The person has two simulated bodies and a bound presence in the encounter.
 The resident avatar is idle. The scripted provider uses no model or speech.
 Hosted invitations belong to the hosted leg. Phone proof remains T2616.
+
+## Phone legs (T2616)
+
+Two drivers repeat the work above on the reserved iPhone 15 Pro (Safari). Infra's
+lane (T2617) steers the phone through `session.sh`: one owned Safari automation
+session, allowed only on two public HTTPS names, and a whole-device cut on
+boiler's test AP. Caddy passes each name to a loopback port on this host, where
+the driver serves:
+
+| Name | Port | Served by |
+| --- | --- | --- |
+| `plc-t2616-local.benac.dev` | 26161 | `phone-local-leg.mjs`: a logging pass-through to the T2607 kit's own server |
+| `plc-t2616-hosted.benac.dev` | 26162 | `phone-hosted-leg.mjs`: `phone-hosted-server.mjs` with `phone-page.html` |
+
+```sh
+node tools/o230/phone-local-leg.mjs --out NEW_DIR [--kit FILE --kit-sha SHA --weights DIR --tier mini|nano]
+node tools/o230/phone-hosted-leg.mjs --out NEW_DIR
+```
+
+**Browser-local person on the phone.** Install the model, create and start
+Rowan, then take one turn: record the visitor's words and offer a turn until a
+reply is committed. Then cut the phone off and probe that the origin does not
+answer. Next comes a cold page reload from the service worker, which records
+the navigation type, transfer size and a new time origin. The journal must read
+back exactly as before. A second turn is then taken while still cut off.
+Restore, then measure storage. The pass-through records every request per
+phase, so the receipt shows whether anything reached the server during the cut.
+A cut lasts at most 300 s and cannot be re-armed while on. A longer turn renews
+it with a short gap, and the gap is recorded. A receipt is written on failure
+too, with the failed phase. A page that reloads by itself during a step is
+recorded as a content-process end, which is how iOS ends a page that uses too
+much memory.
+
+**Phone-to-desktop replacement.** The phone (person A) and a desktop Chromium
+on this host (person B) load the same page. Each fetches its fixture
+credentials once from `/handoff/ROLE`. Credentials therefore never pass through
+the driver's commands or logs, and a second request for the same role gets 404.
+The steps:
+
+1. Both devices join the shared group and their own private encounter.
+2. The phone sends one contribution whose acknowledgement the page server
+   withholds.
+3. The phone is cut off. Its private contribution goes unanswered.
+4. The desktop re-admits A with the same session and invitation under a new
+   client id. It checks identity and scope, and that B is refused A's cursor.
+   It reads the suffix after A's cursor, which holds the outstanding
+   contribution. The retry returns the original receipt with a fresh grant,
+   stored exactly once. The desktop then carries on in the group.
+5. The cut is removed. The phone's private conversation continues.
+
+The receipt records the phone's old group client without judging it. In this
+fixture it still answers, because the wire has no rule that retires a client.
+
+`--rehearse` (hosted leg) or `--session` with `rehearsal-session.mjs` (local
+leg) runs the same steps with desktop Chromium playing the phone. A rehearsal
+is a check of the driver, not evidence.

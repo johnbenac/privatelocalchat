@@ -1,0 +1,145 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLC phone to desktop witness</title>
+<style>body { font: 16px/1.4 system-ui, sans-serif; margin: 1rem } li.fail { color: #9b1c1c }</style>
+<h1>Phone to desktop witness</h1>
+<ol id="steps"></ol>
+<script type="module">
+import { discover, operation } from './client.mjs'
+
+// One page for both devices. Clients live only in this page; credentials come from
+// /handoff/ROLE once and are never returned to the driver.
+const check = (ok, reason) => { if (!ok) throw new Error(reason) }
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const fields = ({ occurrence, participant, origin, sequence, kind, value }) =>
+  ({ occurrence, participant, origin, sequence, kind, value })
+const sorted = list => [...list].sort((a, b) => a.occurrence.localeCompare(b.occurrence))
+const failure = e => ({ name: e.name, status: e.status ?? null, code: e.code ?? null })
+const timed = (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(15000) })
+const LOST = ['lost-ack', 2, 'Please keep both accounts.']
+let service, expected
+const c = {}, kept = {}
+
+async function handoff(role) {
+  const response = await timed('/handoff/' + role, { credentials: 'omit', cache: 'no-store' })
+  check(response.ok, 'handoff refused')
+  return response.json()
+}
+const person = () => 'sonalon-fixture:' + expected.replacement.residentId
+const join = (h, key, clientId) =>
+  service.admit({ session: h.session, invitation: h[key], expectedPerson: person(), clientId })
+const attributed = (client, op) => ({ ...op, participant: client.identity.participant })
+async function send(client, op) {
+  const result = await client.contribute(op)
+  check(result.disposition === 'retained' && result.occurrence === op.occurrence, 'missing receipt')
+  return fields(attributed(client, op))
+}
+async function history(client, expectedOps, cursor = 0) {
+  const { entries, gap, more } = await client.replay(cursor)
+  check(!gap && !more, 'incomplete replay')
+  const actual = sorted(entries).map(fields)
+  check(same(actual, sorted(expectedOps).map(fields)), 'unexpected replay or attribution')
+  return { ...client.identity, entries: actual }
+}
+async function refusal(call, status, code) {
+  try { await call() } catch (e) {
+    check(e.status === status && e.code === code, 'unexpected refusal')
+    return { status: e.status, code: e.code }
+  }
+  throw new Error('expected refusal')
+}
+// A transport failure: no answer from the service (cut, closed connection, unreadable body).
+async function unanswered(call) {
+  try { await call() } catch (e) {
+    check(!e.status, 'the service answered')
+    return failure(e)
+  }
+  throw new Error('the service answered')
+}
+
+const steps = {
+  // Phone: person A joins the shared group and A's private encounter.
+  async phoneJoin() {
+    const h = await handoff('phone')
+    const id = expected.replacement.beforeClient
+    ;[c.group, c.private] = await Promise.all([join(h, 'group', id), join(h, 'private', id)])
+    kept.group = await send(c.group, operation(c.group.identity, 'phone-group-1', 1, 'Phone: the bridge is open.'))
+    kept.private = [await send(c.private, operation(c.private.identity, 'phone-private-1', 1, 'Phone: my private east map.'))]
+    return { group: c.group.identity, private: c.private.identity, sent: [kept.group, ...kept.private],
+      userAgent: navigator.userAgent, onLine: navigator.onLine }
+  },
+  // Desktop: person B joins the same group and B's own private encounter.
+  async peerJoin() {
+    const h = await handoff('peer')
+    const id = expected.replacement.otherClient
+    ;[c.peer, c.peerPrivate] = await Promise.all([join(h, 'group', id), join(h, 'private', id)])
+    kept.peer = await send(c.peer, operation(c.peer.identity, 'desk-group-1', 1, 'Desk: the bridge is closed.'))
+    kept.peerPrivate = await send(c.peerPrivate, operation(c.peerPrivate.identity, 'desk-private-1', 1, 'Desk: my private west map.'))
+    return { group: c.peer.identity, private: c.peerPrivate.identity, sent: [kept.peer, kept.peerPrivate] }
+  },
+  // Phone: the service keeps one contribution, but its acknowledgement never reaches the phone.
+  async phoneLost() {
+    const { cursor } = await c.group.replay()
+    const lost = await unanswered(() => c.group.contribute(operation(c.group.identity, ...LOST)))
+    return { cursor, lost, pending: fields(attributed(c.group, operation(c.group.identity, ...LOST))) }
+  },
+  // Phone, while cut off: its private stream cannot be reached.
+  async phoneOffline() {
+    kept.offline = operation(c.private.identity, 'phone-private-2', 2, 'Phone: written while cut off.')
+    return { unanswered: await unanswered(() => c.private.contribute(kept.offline)), onLine: navigator.onLine }
+  },
+  // Desktop: the same person A takes the group over on a new client while the phone is cut off.
+  async deskReplace({ phone, cursor, sent }) {
+    const h = await handoff('replace')
+    c.next = await join(h, 'group', expected.replacement.afterClient)
+    const after = c.next.identity
+    check(after.clientId !== phone.clientId && after.person === phone.person &&
+      after.participant === phone.participant && after.encounter === phone.encounter, 'wrong replacement')
+    const otherCursor = await refusal(() => c.peer.replay(cursor), 403, 'cursor_scope')
+    const pending = fields(attributed(c.next, operation(phone, ...LOST)))
+    const suffix = await history(c.next, [pending], cursor)
+    const recovered = await c.next.contribute(operation(phone, ...LOST))
+    const proof = await (await timed('/proof/ack', { method: 'POST', credentials: 'omit',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify(recovered) })).json()
+    check(proof.sameReceipt && proof.freshGrant && recovered.disposition === 'retained' &&
+      recovered.occurrence === 'lost-ack', 'original acknowledgement mismatch')
+    const later = await send(c.next, operation(after, 'desk-group-2', 3, 'Desk: carrying on for the phone.'))
+    const group = [...sent, kept.peer, pending, later]
+    const histories = await Promise.all([history(c.next, group), history(c.peer, group)])
+    const peerPrivate = await history(c.peerPrivate, [kept.peerPrivate])
+    return { before: phone, after, otherCursor, suffix, ...proof,
+      recovered: { occurrence: recovered.occurrence, disposition: recovered.disposition },
+      copies: histories[0].entries.filter(e => e.occurrence === 'lost-ack').length, histories, peerPrivate }
+  },
+  // Phone, reconnected: the private conversation continues; the old group client is recorded.
+  async phoneResume() {
+    kept.private.push(await send(c.private, kept.offline))
+    const own = await history(c.private, kept.private)
+    let oldGroupClient
+    try {
+      const { entries } = await c.group.replay()
+      oldGroupClient = { answered: true, occurrences: sorted(entries).map(e => e.occurrence) }
+    } catch (e) { oldGroupClient = { answered: false, ...failure(e) } }
+    return { private: own, oldGroupClient, onLine: navigator.onLine }
+  }
+}
+
+window.leg = async (name, input = {}) => {
+  const item = document.createElement('li')
+  item.textContent = name + ': running'
+  document.getElementById('steps').append(item)
+  try {
+    service ??= await discover(location.origin, timed)
+    expected ??= await (await timed('/expectations.json')).json()
+    const result = await steps[name](input)
+    item.textContent = name + ': passed'
+    return result
+  } catch (e) {
+    item.textContent = name + ': failed'
+    item.className = 'fail'
+    throw e
+  }
+}
+window.legReady = true
+</script>
