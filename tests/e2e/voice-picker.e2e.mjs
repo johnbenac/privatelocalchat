@@ -148,11 +148,14 @@ try{
  await page.evaluate(()=>{document.querySelector('#modelPill .shell-model-name').textContent='Qwen3.5-2B (light)';}); // a realistic, long model name
  await page.setViewportSize({width:390,height:800});await page.waitForTimeout(400);
  const geo=await page.evaluate(()=>{const bar=document.querySelector('.composer-bar'),b=bar.getBoundingClientRect();
-  const boxes=['#shellPlus','#modelPill','#voicePill','#micBtn','#voiceModeBtn','#sendBtn'].map(id=>{const e=document.querySelector(id);if(!e)return null;const r=e.getBoundingClientRect();return {id,l:Math.round(r.left),r:Math.round(r.right),w:Math.round(r.width),h:Math.round(r.height),shown:r.width>0&&getComputedStyle(e).display!=='none'};}).filter(x=>x&&x.shown);
+  const boxes=['#shellPlus','#modelPill','#voicePill','#micBtn','#voiceModeBtn','#sendBtn','#replySequence'].map(id=>{const e=document.querySelector(id);if(!e)return null;const r=e.getBoundingClientRect();return {id,l:Math.round(r.left),r:Math.round(r.right),t:Math.round(r.top),b:Math.round(r.bottom),w:Math.round(r.width),h:Math.round(r.height),shown:r.width>0&&getComputedStyle(e).display!=='none'};}).filter(x=>x&&x.shown);
   return {barW:Math.round(b.width),overflow:bar.scrollWidth>bar.clientWidth+1,pageOverflow:document.documentElement.scrollWidth>window.innerWidth+1,boxes};});
  assert(!geo.overflow&&!geo.pageOverflow,'the composer does not overflow at 390 px: '+JSON.stringify(geo));
- const vis=geo.boxes.filter(x=>x.id!=='#sendBtn').sort((a,b)=>a.l-b.l);
- for(let i=1;i<vis.length;i++)assert(vis[i].l>=vis[i-1].r-1,'no two controls overlap: '+vis[i-1].id+' and '+vis[i].id+' '+JSON.stringify(vis));
+ // "Reply sequence" may take a line of its own under the others on a phone, so two controls overlap only if their boxes do
+ const vis=geo.boxes.filter(x=>x.id!=='#sendBtn');
+ for(const a of vis)for(const c of vis)if(a!==c&&a.l<c.l)assert(c.l>=a.r-1||c.t>=a.b-1||a.t>=c.b-1,'no two controls overlap: '+a.id+' and '+c.id+' '+JSON.stringify(vis));
+ const rs=geo.boxes.find(x=>x.id==='#replySequence');
+ assert(!rs||await page.evaluate(()=>{const e=document.getElementById('replySequence'),r=e.getBoundingClientRect(),g=document.createRange();g.selectNodeContents(e);const t=g.getBoundingClientRect();return t.left>=r.left-1&&t.right<=r.right+1&&t.height<r.height;}),'"Reply sequence" keeps its words on one line inside its button');
  const vp=geo.boxes.find(x=>x.id==='#voicePill');assert(vp&&vp.h>=32,'the voice pill is a comfortable target: '+JSON.stringify(vp));
  ok('phone layout');
  assert(h.errors.length===0,'no page errors: '+h.errors.join('|'));

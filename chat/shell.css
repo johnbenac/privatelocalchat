@@ -286,6 +286,20 @@ body.shell .composer-bar .shell-voicepick { margin-left: 0 !important; }
   body.shell .composer-bar .shell-model:not(.shell-voicepick) .shell-model-name { min-width: 0; }
   body.shell .composer-bar .shell-voicepick { flex: none; }
 }
+/* "Reply sequence" is the one worded button among the composer's icons: on a phone it keeps its words at their natural width and,
+   when the controls do not all fit on one line, takes a line of its own under them, so Send and the call button stay in place */
+@media (max-width: 899px) {
+  body.shell .message-form .composer-actions #replySequence { width: auto; padding: 0 0.9rem; white-space: nowrap; order: 99; }
+  /* wrapping would stop the model pill from shrinking, so it asks for no room when lines are made and then grows back to its natural width */
+  body.shell .composer-bar:has(#replySequence:not([hidden])) { flex-wrap: wrap; row-gap: 6px; justify-content: flex-end; }
+  body.shell .composer-bar:has(#replySequence:not([hidden])) > .composer-actions { display: contents; }
+  body.shell .composer-bar:has(#replySequence:not([hidden])) .shell-model:not(.shell-voicepick) { flex: 1 1 0; min-width: 0; max-width: max-content; }
+}
+/* on a phone it always has a line of its own, so the model keeps its name */
+@media (max-width: 600px) {
+  body.shell .composer-bar:has(#replySequence:not([hidden])) { row-gap: 3px; }
+  body.shell .composer-bar:has(#replySequence:not([hidden]))::after { content: ""; order: 98; flex-basis: 100%; height: 0; }
+}
 
 /* the offer to turn on "One model at a time" after a model fails (chat/models/memory-offer.mjs) */
 .memory-offer { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 9000; max-width: 34rem; margin: 0 auto; padding: 14px 16px; border-radius: 14px; background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-border-strong, #8896a8); box-shadow: 0 8px 28px rgba(0,0,0,.35); font: 15px/1.4 system-ui, sans-serif; }
