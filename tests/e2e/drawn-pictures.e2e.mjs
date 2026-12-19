@@ -136,15 +136,27 @@ try{
  await page.evaluate(()=>{window.__drawFake&&(window.__drawFake.slow=false);});
  ok('a drawing the page did not live to finish says so after the next start and keeps nothing');
 
+ // the next drawing after one that did not finish asks first (docs/PREPARE-DEVICE.md); Cancel draws nothing and adds nothing
+ const msgsBefore=(await stored()).flatMap(t=>t.messages).length,callsBefore=await page.evaluate(()=>window.__drawFake.calls.length);
+ await page.locator('figure.drawn-picture').first().locator('button',{hasText:'Draw again'}).click();
+ const askedAgain=await answer('Cancel');
+ assert(/The last picture did not finish/.test(askedAgain)&&/drawing uses a lot/.test(askedAgain)&&/Try again/.test(askedAgain),'asks before drawing after one that did not finish: '+askedAgain);
+ await page.waitForTimeout(300);
+ assert((await stored()).flatMap(t=>t.messages).length===msgsBefore&&await page.evaluate(()=>window.__drawFake.calls.length)===callsBefore,'declining draws nothing and adds nothing');
+ ok('after a drawing that did not finish, the next one asks first and Cancel draws nothing');
+
  // Reuse the settings fills the panel; Draw again draws the same prompt with a new seed
  await page.locator('figure.drawn-picture').first().locator('button',{hasText:'Reuse the settings'}).click();
  await panel().waitFor();
  assert(await page.inputValue('#drawPrompt')==='A lighthouse on a cliff at dusk'&&await page.inputValue('#drawSeed')==='42','the panel has the prompt and seed');
  await panel().locator('.dialog-actions button',{hasText:'Cancel'}).click();
  await page.locator('figure.drawn-picture').first().locator('button',{hasText:'Draw again'}).click();
+ await answer('Try again'); // still asked: the declined attempt left the marker in place
  await page.waitForFunction(()=>document.querySelectorAll('figure.drawn-picture img[src^="blob:"]').length===2,null,{timeout:20000});
  const calls=await page.evaluate(()=>window.__drawFake.calls);
  assert(calls.at(-1).prompt==='A lighthouse on a cliff at dusk'&&calls.at(-1).seed!==42,'drawn again with a new seed');
+ // a drawing that finished clears the marker: the next one is not asked about
+ assert(await page.evaluate(async()=>(await (await window.plcApp.loadImageModel()).drawMarker.pending())===null),'a finished drawing leaves no marker');
  ok('Reuse the settings and Draw again');
 
  // Delete the picture: asks, erases its document, keeps the prompt in the chat

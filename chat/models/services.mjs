@@ -106,6 +106,17 @@ export function createModelServices({ moduleBase, isGenerating = () => false, te
     const resident = (await import(moduleBase() + 'chat/models/image-resident.mjs')).createImageResident({ memory: mm, label: 'the image model', loadEngine: () => { if (!engineLoader) throw new Error('The image engine is not available in this version'); return engineLoader(); } });
     ctl.resident = Object.assign(resident, { setEngineLoader: f => { engineLoader = f; } });
     if (typeof hook?.engine === 'function') ctl.testEngine = hook.engine; // development builds only: a fixture engine that draws without a graphics card
+    // "A drawing is under way", kept in the image model's own folder from just before a drawing until it ends in this page (runtime/providers/load-marker.mjs,
+    // docs/PREPARE-DEVICE.md): one found when the next drawing starts means the browser ended the last one (memory), so the page asks before trying again.
+    // Every tab sees the same folder and takes the same Web Lock. Without Web Locks there is no marker and nothing is asked.
+    if (globalThis.navigator?.locks?.request) {
+      const { createLoadMarker } = await import(moduleBase() + 'runtime/providers/load-marker.mjs');
+      const SET = 'plc-drawing-state', FILE = 'unfinished-drawing.txt';
+      ctl.drawMarker = createLoadMarker({ key: 'plc-image-unfinished-drawing', locks: navigator.locks, storage: {
+        getItem: async () => { const b = await files.read(SET, FILE).catch(() => null); return b ? new TextDecoder().decode(b) : null; },
+        setItem: (_key, value) => files.write(SET, FILE, new TextEncoder().encode(value)),
+        removeItem: () => files.remove(SET, FILE) } });
+    }
     mm.subscribe(() => ctl.notifyState());
     return ctl;
   })().catch(() => null));

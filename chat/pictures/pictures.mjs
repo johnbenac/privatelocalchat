@@ -7,7 +7,7 @@
 // memory only for a temporary chat). Nothing here sends anything anywhere: the engine runs in a worker on this device (chat/pictures/picture-engine.mjs), under the memory
 // manager's lease (chat/models/image-resident.mjs), and the model's files are the ones the person downloaded in Settings > Models.
 import {
-  PICTURE_LIMITS, pictureDocument, pictureSentence, pictureAlt, honestyLine, LOOK_NOTE, pictureDetails, roomForPicture, checkDrawRequest, randomSeed, makePictureRecord, SAFARI_LINE
+  PICTURE_LIMITS, pictureDocument, pictureSentence, pictureAlt, honestyLine, LOOK_NOTE, pictureDetails, roomForPicture, checkDrawRequest, randomSeed, makePictureRecord, SAFARI_LINE, UNFINISHED_TITLE, UNFINISHED_TEXT
 } from "./pictures-model.mjs";
 import { deriveTitle, hasDefaultTitle } from "../threads.mjs";
 import { isStorageLimit, STORAGE_LIMIT_LINE } from "../models/models-view.mjs";
@@ -124,6 +124,20 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
   // ---- drawing -------------------------------------------------------------------------------------------------------------------------------------------------------------------
   async function draw(request) {
     if (active) { showToast("A picture is being drawn. Wait for it, or stop it first."); return; }
+    // a drawing the browser ended (it left its marker behind) is not repeated unasked: say so and ask (docs/PREPARE-DEVICE.md)
+    const marker = (await imageModel().catch(() => null))?.drawMarker || null;
+    let attempt = null;
+    if (marker) {
+      let pending = null; try { pending = await marker.pending(); } catch { pending = null; }
+      if (pending !== null && !await confirmDialog(UNFINISHED_TITLE, UNFINISHED_TEXT, "Try again")) return;
+      const begun = await marker.begin({ approvedAttempt: pending }).catch(() => null);
+      if (begun && !begun.ok) { showToast("A drawing started in another tab. Try again when it has finished."); return; }
+      attempt = begun?.attempt || null;
+    }
+    try { await drawNow(request); }
+    finally { if (attempt) await marker.complete(attempt).catch(() => {}); }
+  }
+  async function drawNow(request) {
     let thread = app.currentThread();
     if (!thread) { const id = app.createThread(); thread = getThread(id); app.selectThread(id); }
     const room = roomForPicture(thread);
