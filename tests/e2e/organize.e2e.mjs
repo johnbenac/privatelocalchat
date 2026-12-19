@@ -7,7 +7,8 @@ const {page}=h;
 const ok=name=>console.log('PASS',name);
 const more=async(loc,action)=>{await loc.locator('[data-action="more"]').click();await page.click(`.thread-menu [data-menu-action="${action}"]`);};
 
-const send=async text=>{await page.fill('#messageInput',text);await page.click('#sendBtn');await page.waitForFunction(()=>/^(Response complete\.|The response was interrupted)/.test(document.querySelector('#generationStatus').textContent));await page.waitForFunction(()=>!document.querySelector('#stopGeneration').offsetParent);};
+// clear the last reply's status first, so the wait below sees this reply's end, not the previous one (T3061)
+const send=async text=>{await page.evaluate(()=>{document.querySelector('#generationStatus').textContent='';});await page.fill('#messageInput',text);await page.click('#sendBtn');await page.waitForFunction(()=>/^(Response complete\.|The response was interrupted)/.test(document.querySelector('#generationStatus').textContent));await page.waitForFunction(()=>!document.querySelector('#stopGeneration').offsetParent);};
 const newChat=async()=>{await page.click('#newChatBtn');};
 // the places a person reaches things: the profile menu and the Settings page
 const openSettings=async section=>{if(!await page.locator('#settingsPage').isVisible()){await page.click('button[aria-label="This device menu"]');await page.click('.shell-pop-row:has-text("Settings")');}await page.click(`.settings-nav-item[data-section="${section}"]`);};
@@ -18,6 +19,8 @@ const view=async name=>{if(name==='active'){await page.click('.thread-filter but
 const importFile=async file=>{await openSettings('data');const [fc]=await Promise.all([page.waitForEvent('filechooser'),page.click('#importBtn')]);await fc.setFiles(file);};
 const search=async q=>{await page.keyboard.press('Control+k');await page.fill('.search-input',q);};
 const names=async()=>page.locator('#threadList li[data-id] .thread-name').allInnerTexts();
+// The list is drawn again only after a change is saved (so a failed save can put it back): wait for it (T3061).
+const listed=async(test,message)=>{let n;for(const end=Date.now()+5000;;await page.waitForTimeout(50)){n=await names();if(test(n)||Date.now()>end)break;}assert(test(n),message+': '+JSON.stringify(n));};
 const menu=async(title,item)=>{await page.locator('#threadList li[data-id]').filter({hasText:title}).locator('.thread-menu-btn').click();await page.locator('.thread-menu button',{hasText:item}).click();};
 try{
  await page.waitForFunction(()=>!document.querySelector('#messageInput').disabled);
@@ -28,7 +31,7 @@ try{
  assert(JSON.stringify((await names()).slice(0,3))===JSON.stringify(['Plan a trip to Lisbon','Recipe for crème brûlée please','Tell me about the Hermitage museum']),'recent first: '+JSON.stringify(await names()));
  await page.locator('#threadList li[data-id]').filter({hasText:'Hermitage'}).locator('.thread-name').click();
  await send('And its collections?');
- assert((await names())[0].includes('Hermitage'),'used chat moves to the top');
+ await listed(n=>n[0].includes('Hermitage'),'used chat moves to the top');
  ok('titles and recency');
 
  // search (Ctrl+K) finds titles and messages, accent-insensitively, and opens the passage
@@ -54,11 +57,11 @@ try{
 
  // pin and archive
  await menu('Lisbon','Pin to top');
- assert((await names())[0].includes('Lisbon'),'pinned first');
+ await listed(n=>n[0].includes('Lisbon'),'pinned first');
  await menu('crème','Archive');
- assert(!(await names()).some(n=>n.includes('crème')),'archived chat left the list');
+ await listed(n=>!n.some(n=>n.includes('crème')),'archived chat left the list');
  await view('archived');
- assert((await names()).some(n=>n.includes('crème')),'archived view lists it');
+ await listed(n=>n.some(n=>n.includes('crème')),'archived view lists it');
  await search('brûlée');await page.waitForSelector('.search-item .search-item-title:has-text("Recipe")',{state:'detached',timeout:1500}).catch(()=>{});
  assert(await page.locator('.search-item:has-text("Recipe")').count()===0,'archived chats stay out of the default search');
  await page.click('.search-top button:has-text("Filters")');await page.selectOption('.search-filters select[aria-label="Include"]','only');
@@ -66,26 +69,26 @@ try{
  await page.keyboard.press('Escape');
  await menu('crème','Unarchive');
  await view('active');
- assert((await names()).some(n=>n.includes('crème')),'unarchived');
+ await listed(n=>n.some(n=>n.includes('crème')),'unarchived');
  ok('pin and archive');
 
  // delete goes to Trash, Undo and Restore work, permanent delete asks first
  await menu('Lisbon','Delete');
- assert(!(await names()).some(n=>n.includes('Lisbon')),'deleted from list');
+ await listed(n=>!n.some(n=>n.includes('Lisbon')),'deleted from list');
  await page.click('.toast-action');
- assert((await names()).some(n=>n.includes('Lisbon')),'undo restored');
+ await listed(n=>n.some(n=>n.includes('Lisbon')),'undo restored');
  await menu('Lisbon','Delete');
  await view('trash');
- assert((await names()).some(n=>n.includes('Lisbon')),'in trash');
+ await listed(n=>n.some(n=>n.includes('Lisbon')),'in trash');
  await menu('Lisbon','Restore');
  await view('active');
- assert((await names()).some(n=>n.includes('Lisbon')),'restored from trash');
+ await listed(n=>n.some(n=>n.includes('Lisbon')),'restored from trash');
  await menu('Lisbon','Delete');
  await view('trash');
  await menu('Lisbon','Delete permanently');
  assert(await page.locator('.app-dialog').isVisible(),'confirmation shown');
  await page.click('.app-dialog button:has-text("Delete permanently")');
- assert(!(await names()).some(n=>n.includes('Lisbon')),'gone for good');
+ await listed(n=>!n.some(n=>n.includes('Lisbon')),'gone for good');
  await view('active');
  ok('trash, undo, restore');
 
@@ -118,7 +121,7 @@ try{
 
  // duplicate and branch
  await menu('Hermitage','Duplicate');
- assert((await names()).filter(n=>n.includes('Hermitage')).length===2,'duplicate listed');
+ await listed(n=>n.filter(n=>n.includes('Hermitage')).length===2,'duplicate listed');
  await more(page.locator('.message.user').first(),'branch-here');
  await page.waitForFunction(()=>document.querySelectorAll('.message').length===1);
  assert(/branch/.test(await page.inputValue('#threadTitleInput')),'branch titled');
@@ -144,7 +147,7 @@ try{
  await page.check('#importMerge');
  await page.click('.app-dialog button:has-text("Import")');
  await page.waitForFunction(()=>[...document.querySelectorAll('#threadList .thread-name')].some(n=>n.textContent.includes('From ChatGPT')));
- assert((await names()).filter(n=>n.includes('Hermitage')).length===3,'existing chats untouched by merge');
+ await listed(n=>n.filter(n=>n.includes('Hermitage')).length===3,'existing chats untouched by merge');
  ok('safe import');
 
  const unexpected=h.errors.filter(e=>!/API responded with status 500|network error/.test(e));

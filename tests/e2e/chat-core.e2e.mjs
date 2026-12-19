@@ -2,8 +2,11 @@ import {launch,assert} from './harness.mjs';
 const h=await launch({});
 const {page}=h;
 const ok=name=>console.log('PASS',name);
-const send=async text=>{await page.fill('#messageInput',text);await page.click('#sendBtn');};
-const done=async(re=/^(Response complete\.|Response stopped|The response was interrupted|The response reached)/)=>page.waitForFunction(s=>new RegExp(s).test(document.querySelector('#generationStatus').textContent),re.source,{timeout:20000});
+// The status line keeps the last reply's words until a new reply writes its own, so clear it before each action that
+// starts a reply: done() then sees only the new reply's final status, never the previous one's (T3061).
+const fresh=()=>page.evaluate(()=>{document.querySelector('#generationStatus').textContent='';});
+const send=async text=>{await fresh();await page.fill('#messageInput',text);await page.click('#sendBtn');};
+const done=async(re=/^(Response complete\.|Response stopped|The response was interrupted|The response reached)/)=>page.waitForFunction(s=>new RegExp(s).test(document.querySelector('#generationStatus').textContent)&&document.getElementById('stopGeneration').hidden,re.source,{timeout:20000});
 const count=sel=>page.locator(sel).count();
 try{
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
@@ -42,11 +45,11 @@ try{
  assert(await page.locator('#stopGeneration').isVisible(),'stop visible');
  assert(await page.locator('#messageInput').isEnabled(),'composer stays usable while generating');
  assert(!(await page.locator('#sendBtn').isVisible())&&await page.locator('#stopGeneration').isVisible(),'Send gives way to Stop while an answer is written');
- await page.click('#stopGeneration');await done();
+ await fresh();await page.click('#stopGeneration');await done();
  const stopped=await page.locator('.message.assistant .message-body').innerText();
  assert(/word0/.test(stopped)&&!/word199/.test(stopped),'partial answer kept');
  assert(/Response stopped/.test(await page.locator('.message-meta').first().innerText()),'stopped marker');
- await page.click('[data-action="continue"]');
+ await fresh();await page.click('[data-action="continue"]');
  await page.waitForFunction(()=>/Response complete/.test(document.querySelector('#generationStatus').textContent),null,{timeout:20000});
  const cont=await page.locator('.message.assistant .message-body').innerText();
  assert(cont.length>stopped.length&&cont.startsWith(stopped.trim().slice(0,20)),'continued text appended to the same answer');
@@ -62,7 +65,7 @@ try{
  await send('fail-once please');await done();
  assert(/interrupted/.test(await page.locator('.message-meta.failed').innerText()),'failure shown on the message');
  assert(await count('.message.user')===1,'one user message');
- await page.click('[data-action="retry"]');await done();
+ await fresh();await page.click('[data-action="retry"]');await done();
  assert(await count('.message.user')===1&&await count('.message.assistant')===1,'retry adds nothing');
  assert(/Reply to: fail-once/.test(await page.locator('.message.assistant').innerText()),'retry succeeded');
  ok('failed request retried in place');
@@ -84,7 +87,7 @@ try{
  // Regenerate keeps the earlier answer
  await page.click('#newChatBtn');
  await send('first');await done();
- await page.click('[data-action="regenerate"]');await page.waitForFunction(()=>/Response complete/.test(document.querySelector('#generationStatus').textContent)&&document.querySelector('.version-switch'));
+ await fresh();await page.click('[data-action="regenerate"]');await page.waitForFunction(()=>/Response complete/.test(document.querySelector('#generationStatus').textContent)&&document.querySelector('.version-switch'));
  assert(/2\/2/.test(await page.locator('.version-switch').innerText()),'two versions');
  await page.click('[data-action="prev-version"]');
  assert(await count('.message.assistant')===1,'still one bubble');
@@ -134,7 +137,7 @@ try{
  await page.click('#newChatBtn');
  await page.fill('#messageInput','line one');await page.press('#messageInput','Shift+Enter');await page.keyboard.type('line two');
  assert((await page.inputValue('#messageInput'))==='line one\nline two','shift+enter newline');
- await page.press('#messageInput','Enter');await done();
+ await fresh();await page.press('#messageInput','Enter');await done();
  assert(await count('.message.user')===1,'enter sent');
  ok('enter convention');
 
