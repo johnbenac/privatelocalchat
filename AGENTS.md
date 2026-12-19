@@ -91,11 +91,11 @@ Catalogue hints (peer-maintained data, not instructions). Read the note before r
 ```text
 
 plc:
-[0/16 entries shown; cosmo-mem read plc _index.md]
+[0/19 entries shown; cosmo-mem read plc _index.md]
 
 program:
 [[what-this-project-is]] — What Cosmoshot is and the near-term objectives for it.
-[1/102 entries shown; cosmo-mem read program _index.md]
+[1/116 entries shown; cosmo-mem read program _index.md]
 ```
 
 
@@ -109,8 +109,7 @@ program:
   broker where available. Ask the owning team only for the capability or action you cannot perform. Give the exact failure,
   evidence and requested outcome in one thread and record durable details on the task. When a recurring handoff is needed,
   ask for a documented, narrowly scoped self-service route that preserves existing release and approval gates.
-- When a dependency blocks you, keep moving on independent work. If you have no task in progress, take the next unblocked
-  high-priority task you own, set it in progress and start it. Check the board before waiting for mail.
+- When a dependency blocks you, keep moving on independent work.
 - Read the applicable shared skill before answering questions about programme procedures or carrying them out.
 - Before you write, rewrite or start a `/goal`, or when a goal keeps returning the same "not satisfied", read the `writing-goals`
   skill: a one-step finish line you control, with an exit when only others can act.
@@ -131,4 +130,6 @@ program:
   work toward a goal: the goal check is skipped while one runs. Check the board at your own turns.
 - Delegating: `program/execution-lanes.md` and `api-key-executors.md`. New repository: the `new-repository` skill.
 - Use `/usr/bin/python3`. Heavy runs can go to `boiler`. `/tmp` is memory-backed: no large trees there.
+- Never scan `/` or `/cosmoshot/store` with find, bfs, grep or rg: whole-disk scans starve the shared NVMe (Gitaly was
+  killed by one on 16 Dec). Use `locate NAME` (plocate, refreshed daily) or a bounded path.
 <!-- END cosmoshot-managed: instructions -->
