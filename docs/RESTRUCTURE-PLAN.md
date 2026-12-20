@@ -60,3 +60,5 @@ Step 3 depends on step 4 (the transfer glue is mostly the provider settings), so
 - A framework, a bundler or TypeScript. The static, no-build shape is a strength.
 - Rewriting working features. Each step moves code; it should not change what the app does. If a move exposes a bug (the start-up "Downloading 0%" did), fix it in the same commit and say so.
 - Real-device checks, privacy and help-label drift tests: tracked in `docs/TECHNICAL-DEBT.md`.
+
+- [x] 2026-12-20 (T1635, T1597). Kept the optional statement verifier in connections and the outside drawing client in provider. Both use existing settings and vault interfaces. The settings page sends its Models panel a local `shell-hide` event to clear an unsaved key.

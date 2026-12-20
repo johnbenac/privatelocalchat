@@ -3,6 +3,7 @@
 // The rows come from chat/models/models-view.mjs (the same words the composer pickers use). Actions go through app.models (the chat model controller), the voice picker
 // controller and the memory manager; nothing here reads or writes the legacy model form, which stays in the page, hidden, only because local-models.js still renders into it.
 
+import { imageProvider } from "../provider/image-provider.mjs";
 import { rowParts, renderRowText } from "./model-row.mjs";
 import { buildOfflineSection } from "./offline-section.mjs";
 import { siteLinks } from "../site/site-links.mjs";
@@ -127,6 +128,50 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
   const provSwitch = h("div", { id: "providerSwitch" });
   providerSection.append(provSwitch);
   if (apiSettings) providerSection.append(apiSettings);
+  // The picture service has its own choice and key. It never changes the chat provider.
+  const imageEndpoint = h("input", { type: "url", autocomplete: "off", id: "imageEndpoint", spellcheck: "false" });
+  const imageName = h("input", { type: "text", autocomplete: "off", id: "imageName", maxlength: 200, spellcheck: "false" });
+  const imageKey = h("input", { type: "password", autocomplete: "off", id: "imageKey", maxlength: 4096 });
+  const imageStatus = h("p", { class: "set-desc", role: "status", id: "imageServiceStatus" });
+  const saveImage = btn("Save image service", () => updateService(true));
+  const forgetImage = btn("Forget image service", () => updateService(false));
+  const imageFields = h("div", { class: "set-card" },
+    row("OpenAI-compatible base URL", "Include the API version, such as /v1.", imageEndpoint),
+    row("Image model", "Use the name your service gives the model.", imageName),
+    row("Image API key", "Enter a fresh key whenever you save.", imageKey),
+    h("div", { class: "set-actions" }, saveImage, forgetImage));
+  imageEndpoint.setAttribute("aria-label", "Image service base URL");
+  imageName.setAttribute("aria-label", "Image model name");
+  imageKey.setAttribute("aria-label", "Image API key");
+  const imageSettings = h("details", { id: "imageService" },
+    h("summary", { text: "Outside image service (optional)" }),
+    h("p", { class: "set-desc", text: "Adds “Draw with a provider” to the + menu. Only that choice sends your prompt, picture size (512 × 512), model name and API key to the service. “Draw a picture” stays on this device." }),
+    imageStatus, imageFields);
+  providerSection.append(imageSettings);
+  function refreshService() {
+    const service = imageProvider.current();
+    imageFields.hidden = !imageProvider.available();
+    imageKey.value = "";
+    imageEndpoint.value = service?.endpoint || "";
+    imageName.value = service?.model || "";
+    forgetImage.hidden = !service;
+    imageStatus.textContent = imageFields.hidden
+      ? "Turn on encryption in Settings > Security > App lock, unlock the app and select “Remember my API keys” to use an image service."
+      : service ? (service.ready ? "Saved. " : "Enter the key again. ") + service.endpoint + " · " + service.model : "No image service saved.";
+  }
+  async function updateService(save) {
+    saveImage.disabled = forgetImage.disabled = true;
+    try {
+      if (save) await imageProvider.save({ endpoint: imageEndpoint.value.trim(), model: imageName.value.trim(), key: imageKey.value.trim() });
+      else await imageProvider.clear();
+      refreshService();
+    } catch (error) { imageStatus.textContent = error.message; }
+    finally { imageKey.value = ""; saveImage.disabled = forgetImage.disabled = false; }
+  }
+  imageSettings.addEventListener("toggle", refreshService);
+  w.addEventListener("shell-refresh", refreshService);
+  w.addEventListener("shell-hide", () => { imageKey.value = ""; });
+  refreshService();
   function paintProvider() {
     const L = lm(); provSwitch.textContent = "";
     if (L?.mode !== "api") provSwitch.append(row("Use a connected provider", "Replies come from a service you choose, with your own key. Nothing is sent until you do.", btn("Use a provider", () => { L?.setMode("api"); paintLanguage(); paintProvider(); })));

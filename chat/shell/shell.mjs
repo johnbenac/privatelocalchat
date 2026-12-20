@@ -514,6 +514,7 @@ function buildSettings({ app, shell, registry, moved }) {
   const stash = h("div", { hidden: true }); document.body.append(stash);
   function show(id) {
     if (id !== "data") reportSettings?.clearToken();
+    if (id !== "models") built.get("models")?.dispatchEvent(new Event("shell-hide"));
     const s = sections.find((x) => x.id === id) || sections[0];
     if (!built.has(s.id)) built.set(s.id, s.build());
     for (const w of built.values()) if (w.parentNode === content) stash.append(w); // never detach: the app looks these controls up by id
@@ -536,7 +537,7 @@ function buildSettings({ app, shell, registry, moved }) {
       else content.focus({ preventScroll: true });
       if (!desktopQ.matches) app.closeSidebar();
     },
-    close() { reportSettings?.clearToken(); page.hidden = true; document.body.classList.remove("settings-open"); for (const [, w] of built) stash.append(w); lastFocus?.focus?.({ preventScroll: true }); }
+    close() { reportSettings?.clearToken(); built.get("models")?.dispatchEvent(new Event("shell-hide")); page.hidden = true; document.body.classList.remove("settings-open"); for (const [, w] of built) stash.append(w); lastFocus?.focus?.({ preventScroll: true }); }
   };
   const desktopQ = window.matchMedia("(min-width: 900px)");
   const openPanel = () => { if (desktopQ.matches) document.body.classList.remove("shell-collapsed"); else app.openSidebar(); };

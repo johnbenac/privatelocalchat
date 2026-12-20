@@ -335,6 +335,11 @@ body.shell .composer-bar .shell-voicepick { margin-left: 0 !important; }
 .set-models .set-note[data-error="true"] { color: var(--plc-danger, #b42318); }
 /* the provider form sits in a card like every other group on the page */
 .set-models #apiSettings:not([hidden]) { border: 1px solid var(--color-border, #d4dbe5); border-radius: 12px; padding: 12px 16px; margin-top: 8px; }
+#imageService { margin-top: 12px; overflow-wrap: anywhere; }
+#imageService summary { cursor: pointer; font-weight: 600; }
+#imageService .set-actions { padding: 0 16px; }
+#imageService .set-control { max-width: 100%; }
+.draw-panel { overflow-wrap: anywhere; }
 .set-models #apiSettings .form-group { margin: 10px 0; }
 .set-models #apiSettings label { font-weight: 600; font-size: .9rem; }
 

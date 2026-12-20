@@ -159,10 +159,10 @@ export function pictureDocument({ id, bytes, width, height, sha256, temporary = 
 }
 
 /** The record a new picture's message keeps, from the request, the engine's result and where the bytes went. */
-export function makePictureRecord({ id, docId, sha256, bytes, width, height, request, result = {}, model, madeAt, ms }) {
+export function makePictureRecord({ id, docId, sha256, bytes, width, height, request, result = {}, model, madeOn = "this device", madeAt, ms }) {
   return normalizePicture({
     id, kind: "drawn", docId, sha256, mime: "image/png", bytes, width, height,
     prompt: request.prompt, negative: request.negative || "", steps: result.steps ?? request.steps, seed: result.seed ?? request.seed, guidance: request.guidance,
-    sampler: result.sampler, vaeTileSize: result.vaeTileSize, model, madeOn: "this device", madeAt, ms
+    sampler: result.sampler, vaeTileSize: result.vaeTileSize, model, madeOn, madeAt, ms
   });
 }

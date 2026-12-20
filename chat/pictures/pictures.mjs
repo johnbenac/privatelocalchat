@@ -4,17 +4,20 @@
 //
 // A drawing is two messages: the prompt as the person's message, the picture as the answer. The answer's `content` says in words what was drawn ("Drew a picture: ..."), its
 // `pictures` list holds the record (chat/pictures/pictures-model.mjs), and the bytes are a document of kind "picture" in plc-docs (sealed by the vault when it is on, kept in
-// memory only for a temporary chat). Nothing here sends anything anywhere: the engine runs in a worker on this device (chat/pictures/picture-engine.mjs), under the memory
+// memory only for a temporary chat). Only Draw with a provider sends a prompt outside this device. The local engine runs in a worker on this device (chat/pictures/picture-engine.mjs), under the memory
 // manager's lease (chat/models/image-resident.mjs), and the model's files are the ones the person downloaded in Settings > Models.
 import {
   PICTURE_LIMITS, pictureDocument, pictureSentence, pictureAlt, honestyLine, LOOK_NOTE, pictureDetails, roomForPicture, checkDrawRequest, randomSeed, makePictureRecord, SAFARI_LINE, UNFINISHED_TITLE, UNFINISHED_TEXT
 } from "./pictures-model.mjs";
+import { imageProvider } from "../provider/image-provider.mjs";
 import { deriveTitle, hasDefaultTitle } from "../threads.mjs";
 import { isStorageLimit, STORAGE_LIMIT_LINE } from "../models/models-view.mjs";
 
 export const MEMORY_NOTE = "Drawing needs a lot of memory. On one computer it peaked near 10 GB. Your device may need more or less.";
 export const LICENCE_LINE = "Shared under the CreativeML Open RAIL-M licence, which limits some uses.";
 export const INTERRUPTED_LINE = "The drawing did not finish. The page may have been closed or reloaded, or the browser may have stopped it because it needed more memory. Nothing was saved. You can draw it again.";
+const SERVICE_LABEL = "Image service";
+const isDrawing = (msg) => msg?.role === "assistant" && (msg.model === "Tiny SD" || msg.model === SERVICE_LABEL);
 const WHERE = "Drawing happens on this device. Your prompt and picture are not sent anywhere.";
 
 const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -46,6 +49,29 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
   // ---- the panel -----------------------------------------------------------------------------------------------------------------------------------------------------------------
   const field = (label, input, note) => { const w = el("div", "draw-field"); const l = el("label", null, label); l.htmlFor = input.id; w.append(l, input); if (note) w.append(el("p", "muted", note)); return w; };
   const input = (id, type, value, attrs = {}) => { const i = el(type === "textarea" ? "textarea" : "input"); i.id = id; if (type !== "textarea") i.type = type; i.value = value ?? ""; for (const [k, v] of Object.entries(attrs)) i.setAttribute(k, v); return i; };
+
+  // Always review the current destination, even when reusing an imported picture.
+  // Neither a record nor an openDraw preset can choose an endpoint.
+  function openService(promptText = "") {
+    if (app.currentThread()?.mind) return;
+    const service = imageProvider.current();
+    if (!service?.ready) { showToast("Set up the image service in Settings > Models > Connected provider first."); return; }
+    const body = el("div", "draw-panel");
+    const prompt = input("servicePrompt", "textarea", promptText, { maxlength: String(PICTURE_LIMITS.prompt), rows: "3" });
+    const status = el("p", "muted"); status.setAttribute("role", "status");
+    body.append(el("p", null, service.endpoint), field("What to draw", prompt),
+      el("p", "muted", `Send your prompt, picture size (512 × 512), model name (${service.model}) and API key to this service. The service may charge you.`), status);
+    openDialog({ title: "Draw with a provider", content: body, actions: [
+      { label: "Cancel" },
+      { label: "Send to provider", primary: true, close: false, run: (handle) => {
+        const text = prompt.value.trim();
+        if (!text || text.length > PICTURE_LIMITS.prompt) { status.textContent = "Enter a prompt up to " + PICTURE_LIMITS.prompt + " characters."; prompt.focus(); return; }
+        handle.close();
+        void draw({ prompt: text }, service);
+      } }
+    ] });
+    prompt.focus();
+  }
 
   async function openDraw(preset = {}) {
     const thread = app.currentThread();
@@ -84,7 +110,10 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
       const snap = ctl?.snapshot?.() || null;
       // no WebGPU, WebGPU without 16-bit shader numbers, or Safari (canRun in chat/models/image-model.mjs): nothing is offered to download or draw
       const cannot = snap?.device?.ok === false;
+      const wasReady = ready;
       ready = Boolean(snap?.installed) && !cannot;
+      // Also warm the program if the model finishes downloading while this panel stays open.
+      if (!wasReady && ready && globalThis.navigator?.onLine !== false) void loadEngineModule().then((m) => m.warmRuntime?.()).catch(() => {});
       let line = "";
       if (snap?.device?.reason === "safari") line = SAFARI_LINE;
       else if (!ctl || cannot) line = "On-device images are not available in this browser.";
@@ -116,14 +145,20 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     handle = openDialog({ title: "Draw a picture", content: body, actions });
     if (ctl?.subscribe) unsubscribe = ctl.subscribe(() => refresh());
     refresh();
-    // the drawing program (about 29 MB, served by this app) is fetched once while online, so a later drawing works offline; the saved copy keeps what was fetched
-    if (ready && globalThis.navigator?.onLine !== false) void loadEngineModule().then((m) => m.warmRuntime?.()).catch(() => {});
     prompt.focus();
   }
 
   // ---- drawing -------------------------------------------------------------------------------------------------------------------------------------------------------------------
-  async function draw(request) {
-    if (active) { showToast("A picture is being drawn. Wait for it, or stop it first."); return; }
+  let drawing = false;
+  async function draw(request, service = null) {
+    if (drawing) { showToast("A picture is being drawn. Wait for it, or stop it first."); return; }
+    drawing = true;
+    try {
+      if (service) await drawNow(request, service);
+      else await drawLocally(request);
+    } finally { drawing = false; }
+  }
+  async function drawLocally(request) {
     // a drawing the browser ended (it left its marker behind) is not repeated unasked: say so and ask (docs/PREPARE-DEVICE.md)
     const marker = (await imageModel().catch(() => null))?.drawMarker || null;
     let attempt = null;
@@ -137,7 +172,7 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     try { await drawNow(request); }
     finally { if (attempt) await marker.complete(attempt).catch(() => {}); }
   }
-  async function drawNow(request) {
+  async function drawNow(request, service = null) {
     let thread = app.currentThread();
     if (!thread) { const id = app.createThread(); thread = getThread(id); app.selectThread(id); }
     const room = roomForPicture(thread);
@@ -156,10 +191,10 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
       if (derived && thread.title === derived) { thread.title = titleBefore; showTitle(); }
       renderMessages(thread); app.renderThreadList(); return;
     }
-    const answer = makeMessage("assistant", "Drawing a picture…", { status: STATUS.STREAMING, model: "Tiny SD" });
+    const answer = makeMessage("assistant", "Drawing a picture…", { status: STATUS.STREAMING, model: service ? SERVICE_LABEL : "Tiny SD" });
     thread.messages.push(answer);
     const controller = new AbortController();
-    active = { threadId: thread.id, messageId: answer.id, controller, line: "Preparing the model" };
+    active = { threadId: thread.id, messageId: answer.id, controller, line: service ? "Waiting for " + new URL(service.endpoint).origin : "Preparing the model" };
     app.renderThreadList(); renderMessages(thread); watchLive(true);
     const started = performance.now();
     const say = (line) => { if (!active) return; active.line = line; const node = doc.querySelector(`[data-drawing="${answer.id}"] .draw-progress`); if (node) node.textContent = line; };
@@ -168,23 +203,35 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
       // the answer is saved before the drawing starts, so a page that is closed or stopped by the browser mid-drawing (Safari ends a tab that uses too much memory)
       // leaves a drawing that a later start marks interrupted, not a prompt with no answer
       await app.persistThreads(thread.id, "The chat was not saved");
-      const ctl = await imageModel();
-      const room = await makingRoom();
-      if (room) say(room);
-      const out = await ctl.resident.use((engine) => engine.draw(request, {
-        signal: controller.signal,
-        onProgress: (p) => { if (Number.isInteger(p?.completed) && Number.isInteger(p?.total)) say(`Step ${p.completed} of ${p.total}`); else if (p?.stage) say("Preparing the model"); },
-      }), { signal: controller.signal });
+      let out, model, madeOn;
+      if (service) {
+        const { endpoint, model: name } = service;
+        madeOn = new URL(endpoint).origin;
+        model = { name };
+        out = await imageProvider.draw({ endpoint, model: name, prompt: request.prompt }, { signal: controller.signal });
+      } else {
+        const ctl = await imageModel();
+        const room = await makingRoom();
+        if (room) say(room);
+        out = await ctl.resident.use((engine) => engine.draw(request, {
+          signal: controller.signal,
+          onProgress: (p) => { if (Number.isInteger(p?.completed) && Number.isInteger(p?.total)) say(`Step ${p.completed} of ${p.total}`); else if (p?.stage) say("Preparing the model"); },
+        }), { signal: controller.signal });
+        model = { id: "tiny-sd", name: "Tiny SD", revision: ctl.manifest?.descriptor?.resource?.revision };
+      }
       controller.signal.throwIfAborted();
       const bytes = out.bytes;
       if (bytes.length > PICTURE_LIMITS.bytes) throw Object.assign(new Error("The picture is larger than a picture can be here."), { code: "too-large" });
       const sha256 = await sha256Of(bytes);
       docId = globalThis.crypto.randomUUID();
       const { store } = await loadDocModules();
+      controller.signal.throwIfAborted();
       await store.put(pictureDocument({ id: docId, bytes, width: out.width, height: out.height, sha256, temporary: thread.temporary }));
+      // Stop may have arrived while the vault was committing the PNG. The catch removes it.
+      controller.signal.throwIfAborted();
       const ms = Math.round(performance.now() - started);
       const record = makePictureRecord({ id: globalThis.crypto.randomUUID(), docId, sha256, bytes: bytes.length, width: out.width, height: out.height, request, result: out.result,
-        model: { id: "tiny-sd", name: "Tiny SD", revision: ctl.manifest?.descriptor?.resource?.revision }, madeAt: Date.now(), ms });
+        model, madeOn, madeAt: Date.now(), ms });
       answer.content = pictureSentence(request.prompt);
       answer.pictures = [record];
       delete answer.status;
@@ -196,12 +243,18 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
         await forgetDocs([docId]);
       }
     } catch (error) {
+      delete answer.pictures;
       if (docId) { try { const { store } = await loadDocModules(); await store.remove(docId); } catch { /* start-up prune removes it */ } }
       const stopped = controller.signal.aborted || error?.code === "invoke-aborted" || error?.name === "AbortError";
-      const { explainEngineError } = await loadEngineModule().catch(() => ({ explainEngineError: () => "The picture could not be drawn. Try again." }));
-      answer.content = stopped ? "Stopped. Nothing was kept." : explainEngineError(error);
+      if (service) {
+        // Never persist an endpoint error body, or invoke the local engine after an outside failure.
+        answer.content = stopped ? "Stopped waiting. The provider may still finish the picture." : "The image service could not draw the picture. Check the service settings and try again.";
+      } else {
+        const { explainEngineError } = await loadEngineModule().catch(() => ({ explainEngineError: () => "The picture could not be drawn. Try again." }));
+        answer.content = stopped ? "Stopped. Nothing was kept." : explainEngineError(error);
+        if (!stopped) answer.error = String(error?.message || error).slice(0, 300);
+      }
       answer.status = stopped ? STATUS.STOPPED : STATUS.FAILED;
-      if (!stopped) answer.error = String(error?.message || error).slice(0, 300);
       active = null;
       await app.persistThreads(thread.id, "The chat was not saved");
     } finally {
@@ -238,7 +291,7 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
   // the progress line and Stop, on the drawing's bubble: the page does not decorate a message while it is being written, so the box is put on the bubble whenever the
   // list is drawn again (a thread switch and back, a reply elsewhere) while the drawing lasts
   let watcher = null;
-  function mountLive() {
+  function mountLive(first = false) {
     if (!active) return;
     const node = doc.querySelector(`#messages .message[data-id="${active.messageId}"]`);
     if (!node || node.querySelector(".draw-live")) return;
@@ -247,21 +300,21 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     const stopBtn = el("button", "secondary", "Stop"); stopBtn.type = "button"; stopBtn.addEventListener("click", stop);
     box.append(line, stopBtn); node.append(box);
     node.classList.add("drawing"); // nothing is being typed: no reply cursor (chat.css)
-    if (doc.activeElement === doc.body || !doc.activeElement) stopBtn.focus();
+    if ((first && !doc.querySelector(".app-dialog")) || doc.activeElement === doc.body || !doc.activeElement) stopBtn.focus();
   }
   function watchLive(on) {
     watcher?.disconnect(); watcher = null;
     const list = doc.getElementById("messages");
     if (on && list && typeof MutationObserver === "function") { watcher = new MutationObserver(() => mountLive()); watcher.observe(list, { childList: true }); }
-    if (on) mountLive();
+    if (on) mountLive(true);
   }
 
   function decorate(thread, msg, index, _ctx, actions, div) {
-    if (msg.role === "user" && thread.messages[index + 1]?.role === "assistant" && thread.messages[index + 1]?.model === "Tiny SD") actions.querySelector('[data-action="edit-message"]')?.remove();   // a drawing's prompt: Reuse the settings changes it
+    if (msg.role === "user" && isDrawing(thread.messages[index + 1])) actions.querySelector('[data-action="edit-message"]')?.remove();   // a drawing's prompt: Reuse the settings changes it
     // an answer of the image model is not an answer of the language model: it is not regenerated or continued by the chat model (Draw again does that)
-    if (msg.role === "assistant" && msg.model === "Tiny SD") for (const b of actions.querySelectorAll('[data-action="regenerate"], [data-action="continue"], [data-action="retry"]')) b.remove();
+    if (isDrawing(msg)) for (const b of actions.querySelectorAll('[data-action="regenerate"], [data-action="continue"], [data-action="retry"]')) b.remove();
     // its own sentence says what happened, so the chat's note about retrying or continuing a reply is taken off; a drawing the page did not live to finish says so
-    if (msg.role === "assistant" && msg.model === "Tiny SD" && msg.status && active?.messageId !== msg.id) {
+    if (isDrawing(msg) && msg.status && active?.messageId !== msg.id) {
       div.querySelector(".message-meta .badge")?.closest(".message-meta")?.remove();
       if (msg.status === STATUS.INTERRUPTED && !msg.pictures?.length) { const body = div.querySelector(".message-body"); if (body) body.textContent = INTERRUPTED_LINE; }
     }
@@ -276,8 +329,12 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
       const bar = el("div", "picture-actions");
       const btn = (label, run) => { const b = el("button", "secondary", label); b.type = "button"; b.addEventListener("click", run); bar.append(b); return b; };
       btn("Save to device", async () => { const p = await picturePromise(record); if (!p.url) { showToast(p.error); return; } const a = el("a"); a.href = p.url; a.download = "picture-" + (record.seed ?? "drawn") + ".png"; doc.body.append(a); a.click(); a.remove(); });
-      btn("Draw again", () => { if (record.prompt) void draw({ prompt: record.prompt, negative: record.negative || "", steps: record.steps || 8, seed: randomSeed(), guidance: record.guidance ?? 7.5 }); });
-      btn("Reuse the settings", () => openDraw({ prompt: record.prompt, negative: record.negative, steps: record.steps, seed: record.seed, guidance: record.guidance }));
+      if (record.madeOn && record.madeOn !== "this device") {
+        btn("Draw again", () => openService(record.prompt));
+      } else {
+        btn("Draw again", () => { if (record.prompt) void draw({ prompt: record.prompt, negative: record.negative || "", steps: record.steps || 8, seed: randomSeed(), guidance: record.guidance ?? 7.5 }); });
+        btn("Reuse the settings", () => openDraw({ prompt: record.prompt, negative: record.negative, steps: record.steps, seed: record.seed, guidance: record.guidance }));
+      }
       btn("Delete the picture", () => deletePicture(thread, msg, record));
       fig.append(img, cap, details, bar);
       div.append(fig);
@@ -331,6 +388,8 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     openDraw, draw, stop, deleteAll,
     get drawing() { return active ? { threadId: active.threadId, messageId: active.messageId, line: active.line } : null; },
     attach(registry) {
+      registry.register("plus", { id: "draw-service", order: 46, label: "Draw with a provider", icon: "image",
+        visible: () => !app.currentThread()?.mind && Boolean(imageProvider.current()), open: () => openService() });
       registry.register("plus", { id: "draw", order: 45, ...entry });
       registry.register("explore", { id: "draw", order: 12, ...entry });
     },

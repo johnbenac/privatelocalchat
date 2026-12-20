@@ -77,6 +77,11 @@ try{
     assert(JSON.stringify(want(data.local['plc.memory.v1']?.items,i=>i.text))===JSON.stringify(have(found.local['plc.memory.v1']?.items,i=>i.text)),label+': memory: '+JSON.stringify(found.local['plc.memory.v1']));
     assert(JSON.stringify(want(data.local['plc.presets.v1'],p=>p.name+'|'+p.prompt))===JSON.stringify(have(found.local['plc.presets.v1'],p=>p.name+'|'+p.prompt)),label+': presets: '+JSON.stringify(found.local['plc.presets.v1']));
     assert(JSON.stringify(want(data.docs,d=>d.name+'|'+d.text))===JSON.stringify(have(found.docs,d=>d.name+'|'+d.text)),label+': documents: '+JSON.stringify(found.docs.map(d=>d.name)));
+    for(const picture of data.docs.filter(d=>d.kind==='picture')){
+      const restored=found.docs.find(d=>d.kind==='picture'&&d.id===picture.id);
+      assert(restored?.dataUrl===picture.dataUrl&&restored?.sha256===picture.sha256,label+': picture bytes or digest changed');
+      ok(label+': restored the exact PNG and its digest');
+    }
     ok(label+': the encrypted backup opens with chats, projects, memory, presets and documents');
 
     // 3. a wrong passphrase changes nothing

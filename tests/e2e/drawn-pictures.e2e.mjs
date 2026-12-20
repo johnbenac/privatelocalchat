@@ -4,29 +4,7 @@ import {launch,assert} from './harness.mjs';
 // The model's files are a SHRUNK set from an in-page fake source (as in image-model.e2e.mjs) and the engine is a FIXTURE that paints a small PNG with a canvas: this shows the
 // feature (panel, progress, Stop, the picture kept in its message and in plc-docs, shown again after a reload, Reuse, Delete, Delete all pictures, deleting the chat takes its
 // pictures, nothing sent anywhere), NOT a real Tiny SD run on a graphics card.
-const mocks=()=>{
- const fake=window.__drawFake={calls:[],slow:false,unloads:0};
- const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
- const bytesFor=(name,n)=>Uint8Array.from({length:n},(_,i)=>(name.charCodeAt(i%name.length)*31+i*7)&255);
- const png=async seed=>{const c=new OffscreenCanvas(64,64),g=c.getContext('2d');g.fillStyle='hsl('+(seed%360)+',70%,50%)';g.fillRect(0,0,64,64);g.fillStyle='#fff';g.fillRect(16,16,32,32);return new Uint8Array(await (await c.convertToBlob({type:'image/png'})).arrayBuffer());};
- window.__plcImageSet=async({tinySdManifest})=>{
-  const real=tinySdManifest(),contents=new Map(),files=[];
-  for(const [i,a] of real.descriptor.artifacts.entries()){const b=bytesFor(a.name,2000+i*311);contents.set(a.name,b);files.push([a.name,a.role,b.length,await sha(b)]);}
-  const parts=real.view.joins[0].parts,whole=new Uint8Array(parts.reduce((n,p)=>n+contents.get(p).length,0));let at=0;for(const p of parts){whole.set(contents.get(p),at);at+=contents.get(p).length;}
-  const joins=[{...real.view.joins[0],bytes:whole.length,sha256:await sha(whole)}];
-  const source={async open({name,offset}){const rest=contents.get(name).slice(offset);let pos=0;return {offset,body:new ReadableStream({pull(c){if(pos>=rest.length){c.close();return;}c.enqueue(rest.slice(pos,pos+700));pos+=700;}})};}};
-  const engine=async()=>({
-   async draw(request,{signal,onProgress}){
-    fake.calls.push(request);
-    for(let i=1;i<=request.steps;i++){if(signal?.aborted)throw new DOMException('Stopped','AbortError');await new Promise(r=>setTimeout(r,fake.slow?400:15));onProgress?.({completed:i,total:request.steps});}
-    if(signal?.aborted)throw new DOMException('Stopped','AbortError');
-    const bytes=await png(request.seed);return {bytes,mime:'image/png',width:64,height:64,result:{width:64,height:64,sampler:'ddim-tiny-sd/1',seed:request.seed,steps:request.steps,vaeTileSize:32}};
-   },
-   async unload(){fake.unloads++;}
-  });
-  return {manifest:tinySdManifest({files,joins}),source,env:{webgpu:{available:true,shaderF16:sessionStorage.getItem('draw.test.noF16')!=='1',isFallbackAdapter:false,maxBufferSize:4*2**30},deviceMemoryGB:8},engine};
- };
-};
+import {mocks} from './picture-fixture.mjs';
 const h=await launch({init:mocks,port:19481,storage:{'plc.test.image':'1'}});const {page}=h;
 page.on('dialog',d=>{console.error('NATIVE DIALOG (not allowed):',d.message());d.dismiss();process.exitCode=1;});
 const outside=[];page.on('request',r=>{const u=new URL(r.url());if(!['127.0.0.1','localhost'].includes(u.hostname)&&!/^(blob|data):/.test(r.url()))outside.push(r.url());});
@@ -50,6 +28,7 @@ const until=async(fn,arg,ms=15000,what='condition')=>{const end=Date.now()+ms;fo
 const boot=async()=>page.waitForFunction(()=>window.__plcBooted===true&&Boolean(window.plcShell),null,{timeout:20000});
 try{
  await boot();
+ await page.emulateMedia({reducedMotion:"reduce"});
 
  // the entry is in the "+" menu; before the model is downloaded the panel says so and Draw does nothing
  await plus('Draw a picture');await panel().waitFor();
@@ -76,6 +55,8 @@ try{
  await draw('A lighthouse on a cliff at dusk',{seed:42,steps:4});
  await page.waitForSelector('.draw-live .draw-progress');
  assert(await page.locator('.draw-live button',{hasText:'Stop'}).isVisible(),'Stop is shown while it draws');
+ assert(await page.locator('.draw-live button').evaluate(b=>b===document.activeElement),'Stop has focus during generation');
+ assert(await page.locator('.draw-live').evaluate(box=>matchMedia('(prefers-reduced-motion: reduce)').matches&&!box.getAnimations({subtree:true}).some(a=>a.playState==='running')),'reduced motion keeps drawing progress still');
  await shot('3-drawing-progress');
  await page.waitForFunction(()=>/Step \d of 4/.test(document.querySelector('.draw-live .draw-progress')?.textContent||''),null,{timeout:10000});
  await page.waitForSelector('figure.drawn-picture img[src^="blob:"]',{timeout:20000});
@@ -125,6 +106,8 @@ try{
  await page.evaluate(()=>{window.__drawFake.slow=true;});
  await draw('A paper boat on a pond',{seed:9,steps:20});
  await page.waitForSelector('.draw-live button:has-text("Stop")');
+ // Stop appears during setup. Interrupt only after the engine reports a drawing step.
+ await page.waitForFunction(()=>/Step \d+ of 20/.test(document.querySelector('.draw-live .draw-progress')?.textContent||''));
  await page.reload();await boot();
  const cut=page.locator('.message.assistant').last();
  await page.waitForFunction(()=>/The drawing did not finish\./.test([...document.querySelectorAll('.message.assistant')].at(-1)?.textContent||''),null,{timeout:10000});
@@ -181,7 +164,9 @@ try{
  await until(()=>!JSON.parse(localStorage.getItem('chatThreads')||'[]').some(x=>x.messages.some(m=>m.pictures?.length)),null,15000,'the records to go');
  await until(()=>new Promise(res=>{const r=indexedDB.open('plc-docs');r.onsuccess=()=>{const q=r.result.transaction('docs').objectStore('docs').getAll();q.onsuccess=()=>{r.result.close();res(!q.result.some(d=>d.kind==='picture'));};};}),null,15000,'the picture documents to go').catch(()=>{});
  assert(!(await docs()).some(x=>x.kind==='picture'),'no picture documents remain: '+JSON.stringify(await docs()));
- await page.keyboard.press('Escape').catch(()=>{});
+ // The old dialog closes while storage is inspected again. Close only the refreshed one.
+ await page.getByText('Pictures you drew',{exact:true}).waitFor({state:'detached'});
+ await page.locator('.app-dialog:has-text("Storage and backups")').getByRole('button',{name:'Done',exact:true}).click();
  ok('Delete all pictures in Storage');
 
  // deleting a chat for good takes its pictures with it
@@ -213,6 +198,82 @@ try{
  ok('without 16-bit shaders the panel says drawing is not available and offers no download');
 
  assert(outside.length===0,'nothing was sent off this device: '+outside.join(', '));
+ // Draw while encrypted, migrate in both directions, then verify permanent deletion after a fresh unlock.
+ await page.reload();await boot();
+ const lockSettings=async()=>{
+  await page.click('button[aria-label="This device menu"]');
+  await page.click('.shell-pop-row:has-text("Settings")');
+  await page.click('.settings-nav-item[data-section="security"]');
+  await page.click('.set-row:has-text("App lock") button');
+ };
+ const encrypt=async()=>{
+  await lockSettings();
+  await page.check('#lockEncrypt');
+  await page.fill('#lockNew1','correct horse');await page.fill('#lockNew2','correct horse');
+  await page.click('.app-dialog button:has-text("Lock the app")');
+  await page.click('.app-dialog button:has-text("Remove it")');
+  await page.waitForFunction(()=>localStorage.getItem('plc.vault.v1')&&!localStorage.getItem('chatThreads'));
+  await page.waitForFunction(async()=>!(await indexedDB.databases()).some(db=>db.name==='plc-docs'));
+  await page.click('button[aria-label="Close settings"]');
+ };
+ const reopen=async()=>{
+  await page.reload();await page.fill('#unlockPass','correct horse');await page.press('#unlockPass','Enter');
+  await page.waitForSelector('#lockScreen',{state:'hidden'});await boot();
+ };
+ const readPicture=docId=>page.evaluate(async id=>{
+  const {docStore}=await import(window.plcApp.moduleBase()+'chat/documents/doc-store.mjs');
+  return (await docStore.get(id))?.dataUrl;
+ },docId);
+ await encrypt();
+ await page.evaluate(()=>window.plcApp.newThread());
+ await draw('A paper windmill',{seed:6,steps:2});
+ await page.waitForSelector('figure.drawn-picture img[src^="blob:"]');
+ const windmill=await page.evaluate(()=>{
+  const chat=window.plcApp.threads().find(t=>t.messages.some(m=>m.pictures?.length));
+  return {id:chat.id,docId:chat.messages.find(m=>m.pictures?.length).pictures[0].docId};
+ });
+ const png=await readPicture(windmill.docId);
+ assert(png?.startsWith('data:image/png;base64,'),'drawing in the vault saved a PNG');
+ await lockSettings();await page.fill('#lockCurrent','correct horse');
+ await page.click('.app-dialog button:has-text("Turn encryption off")');await answer('Turn it off');
+ await page.waitForFunction(()=>/Encryption is off/.test(document.body.innerText));
+ await page.reload();await boot();
+ assert(await readPicture(windmill.docId)===png,'PNG survives decryption and reload');
+ await encrypt();await reopen();
+ assert(await readPicture(windmill.docId)===png,'PNG survives re-encryption and unlock');
+ const vaultPicture=()=>page.evaluate(async id=>{
+  const base=window.plcApp.moduleBase();
+  const {app}=await import(base+'chat/vault/vault-store.mjs');
+  const {docKeyId}=await import(base+'chat/vault/vault.mjs');
+  const key=docKeyId(id);
+  const log=await app._adapter.readLog();
+  return {key:app.vaultSession.state.keys.has(key),record:log.some(entry=>entry.keyId===key)};
+ },windmill.docId);
+ const beforeDelete=await vaultPicture();
+ assert(beforeDelete.key && beforeDelete.record,'vault has a document key and ciphertext before deletion');
+ await page.locator(`#threadList li[data-id="${windmill.id}"] .thread-menu-btn`).click();
+ await page.locator('.thread-menu button',{hasText:'Delete'}).click();
+ await page.click('button[aria-label="This device menu"]');
+ await page.click('.shell-pop-row:has-text("Settings")');
+ await page.click('.settings-nav-item[data-section="data"]');
+ await page.click('.set-row:has-text("Recently deleted") button');
+ await page.locator(`#threadList li[data-id="${windmill.id}"] .thread-menu-btn`).click();
+ await page.locator('.thread-menu button',{hasText:'Delete permanently'}).click();
+ await answer('Delete permanently');
+ await page.locator(`#threadList li[data-id="${windmill.id}"]`).waitFor({state:'detached'});
+ await until(id=>!window.plcApp.threads().some(t=>t.id===id),windmill.id);
+ await page.waitForFunction(async id=>{
+  const {docStore}=await import(window.plcApp.moduleBase()+'chat/documents/doc-store.mjs');
+  return !(await docStore.get(id));
+ },windmill.docId);
+ await page.waitForFunction(()=>localStorage.getItem("plc.vaultCompaction.v1")===null,null,{timeout:60000});
+ await reopen();
+ assert(await page.evaluate(id=>!window.plcApp.threads().some(t=>t.id===id),windmill.id),'the deleted conversation stays gone');
+ assert(await readPicture(windmill.docId)==null,'deleted PNG remains unreadable after unlock');
+ const afterDelete=await vaultPicture();
+ assert(!afterDelete.key && !afterDelete.record,'compaction removed both the document key and its ciphertext');
+ ok('vault on, draw, off, on, delete permanently, reopen, verify key and log');
+
  assert(h.errors.length===0,'no page errors: '+h.errors.join(' | '));
  console.log('ALL PASS');
 }catch(e){console.error(e);console.error((await page.locator('#messages').innerText().catch(()=>'(no messages)')).slice(0,2000));process.exitCode=1;}

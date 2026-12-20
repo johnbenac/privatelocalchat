@@ -29,26 +29,29 @@ Files attached to a chat or added to the document library are kept in the Indexe
 - **Limits.** A chat keeps at most 40 pictures and a message 8; nothing is deleted to make room, the app says so and draws nothing.
 - **Deleting.** "Delete the picture" under a picture erases its document and leaves the prompt in the chat. "Delete all pictures" (Settings, Storage) does that for every chat, after asking. Deleting a chat permanently, or deleting all chat history, erases its pictures with it. A chat dropped from Trash after 30 days leaves its pictures unreferenced, and the start-up clean-up erases them. A picture still referred to by another chat (a branch copy shares its pictures) is kept.
 - **Backups.** A backup (the protected file) includes the pictures; the chat history file includes the records and not the pictures. Restoring a backup brings a picture back only if it is a PNG of at most 3 MB.
-- **Never sent.** Drawing happens on this device, in a worker, with the model files downloaded earlier and the ONNX Runtime this app serves. The prompt and the picture are sent nowhere. A picture is never given to a language model, on the device or connected: the model sees only the sentence that says what was drawn. "Save to device" writes the PNG through the browser's download, which the person controls.
+- **Draw a picture.** A worker draws on this device with downloaded model files. This action sends neither the prompt nor the picture. When the person later asks a chat model to reply, the conversation can include the drawing prompt and a sentence describing the result. The app leaves the drawn picture itself out of that request. “Save to device” downloads the PNG through the browser.
+- **Draw with a provider.** This separate action sends a request to the image service selected by the person (section 2b). The resulting picture uses the same storage, deletion and backup rules. Its message records the service origin and selected model name. Removing a picture here cannot remove data held by the service.
 
 ### Memory, presets, preferences and settings
 
 - Memory items and custom presets are each a local storage key. A **character look** a person chose to keep for a preset (its layout and palette names, its pictures, who made them and under what licence, and the person's choices) is one more local storage key, `plc.presentations.v1`, one record per preset; the pictures are inside it. It never leaves the device, it is in the vault when the vault is on, and removing the look or the preset deletes it. So are the preferences (standing instructions, how Enter sends, the time of the last export), the choice between on-device and a connected provider, the chosen on-device model and the chosen voice.
-- The provider settings are in session storage: the endpoint, the model, the format and the theme (`chatConfig`), the provider's model list (`chatModels`) and the API keys (`chatEndpointTokens`).
+- The chat provider settings are in session storage: the endpoint, the model, the format and the theme (`chatConfig`), the provider's model list (`chatModels`) and the API keys (`chatEndpointTokens`).
 
 ### The API key
 
-A provider's API key is held in two places: `chatEndpointTokens` holds one key per exact destination (address, path and query), and `chatConfig` also holds the key of the endpoint in use. Where those two are, and how long the key lasts, depends on the vault (section 3):
+A chat provider's API key is held in two places: `chatEndpointTokens` holds one key per exact destination (address, path and query), and `chatConfig` also holds the key of the endpoint in use. Where those two are, and how long the key lasts, depends on the vault (section 3):
 
 - **Vault off.** Both are in session storage, and the key is stored as it is, not encrypted. The app does not remove it when the tab is closed; ending session storage is left to the browser. Browsers normally drop it when the tab or window is closed, but a browser may keep it and give it back when a closed tab is reopened or a session is restored. That is the browser's behaviour, and the app cannot prevent it. The key may therefore outlast the tab.
 - **Vault on, "Remember my API keys" on.** This setting is on by default (`rememberKeys` starts true). The key is not written to session storage. Both places are kept in the vault, sealed, so the key outlasts the tab and the browser's restart, and is there again after the vault is unlocked. A key that was in session storage before the vault was turned on stays there, unencrypted, until the person removes the unencrypted copy (section 3).
 - **Vault on, "Remember my API keys" off.** The key is not written to session storage and `chatEndpointTokens` is not stored. The stored copy of `chatConfig` has its key blanked. The key is held in the memory of the page and is lost when the page is reloaded or closed, or when the vault is locked (locking reloads the page).
 
-A key is sent only to the destination it was saved for. The one exception is a prompt, "Copy your API key?", that appears when the person chooses a new endpoint that has no saved key while a key is in use: it offers to copy the current key to the new endpoint. If the person answers yes, the key is saved for that endpoint and sent to it. The prompt is asked once for each new destination until the page is reloaded. If the person does not answer yes, no key is saved for the new destination and none is sent to it.
+A chat key is sent only to the destination it was saved for. The one exception is a prompt, "Copy your API key?", that appears when the person chooses a new endpoint that has no saved key while a key is in use: it offers to copy the current key to the new endpoint. If the person answers yes, the key is saved for that endpoint and sent to it. The prompt is asked once for each new destination until the page is reloaded. If the person does not answer yes, no key is saved for the new destination and none is sent to it.
 
-"Transfer settings" puts the key in the link, QR code or settings file only if the person ticks the box for it, and then only encrypted under a password they choose (section 2g). A key received that way is saved like a typed one, in the place that fits the cases above. The chat history file and the backup carry no API key and no provider settings.
+"Transfer settings" puts the chat key in the link, QR code or settings file only if the person ticks the box for it, and then only encrypted under a password they choose (section 2g). A key received that way is saved like a typed one, in the place that fits the cases above. The chat history file and the backup carry no API key and no provider settings.
 
 The "copy" button beside the key field writes the key, as plain text, to the system clipboard (section 2k).
+
+The optional image service has a separate credential. Saving it requires an unlocked, writable vault with “Remember my API keys” on. The vault stores the base URL, model and key together in `meta/imageProvider.v1`. The app cannot use them while locked. Forgetting the image service or turning off “Remember my API keys” removes the saved selection and key. Turning off encryption leaves no plaintext copy. The key stays out of picture records, transfers, backups and exports.
 
 ### Model and voice files, and the offline copy
 
@@ -174,7 +177,7 @@ What the app sends depends on the mode the person is in. This section goes mode 
 
 ### b. A connected provider
 
-- **When.** Only when the person has chosen "Connected provider". The app never switches to a provider on its own: every change of mode in the code is made by a button the person presses, a failed on-device model gives an error and not a request to a provider, and a request cannot be made without an endpoint and a model the person set. The mode is remembered in the browser; with no mode saved, a tab that already has a provider endpoint in session storage starts in provider mode, and otherwise the app starts on-device.
+- **Chat replies.** Only when the person has chosen "Connected provider". The app never switches to a provider on its own: every change of mode in the code is made by a button the person presses, a failed on-device model gives an error and not a request to a provider, and a request cannot be made without an endpoint and a model the person set. The mode is remembered in the browser; with no mode saved, a tab that already has a provider endpoint in session storage starts in provider mode, and otherwise the app starts on-device.
 - **What a reply request carries.** One POST to the provider's address, with the person's own API key, if there is one, in the header that the provider's API format uses: `Authorization: Bearer` by default, `api-key` for Azure, `x-api-key` for the Anthropic format (and for any provider entry whose key style says so). The Anthropic format also sends `anthropic-version` and `anthropic-dangerous-direct-browser-access: true`, the header Anthropic requires before it lets a browser call it with the person's own key. The body holds the model name and the conversation, made of:
   - the chat's own instructions (its system prompt or preset), the instructions of the folder the chat is in, and the person's standing preferences;
   - memory items (up to 40 items and 2,000 characters), unless the chat is temporary or the memory switch is off;
@@ -197,6 +200,8 @@ What the app sends depends on the mode the person is in. This section goes mode 
   Typing an address therefore sends a request to that address.
 - **Summarize earlier messages.** This is a button (under the message box when the conversation is nearly full, and under a reply that ran out of room). In provider mode it sends the provider one request for each piece of the earlier conversation (the person's and the assistant's earlier messages that are not left out of context, cut into pieces), with a fixed instruction and the summary made so far. The answer is stored as the chat's summary and is then sent in later reply requests (above). It does not carry memory, the folder's instructions or files. It is made by the same code as a reply, so a provider that answers 400 or 422 gets it again without streaming. In on-device mode the summary is made on the device and sends nothing.
 - **Who.** The providers the app lists are in the hosts table below; a host named there is contacted only if the person chooses it. A custom address can be any web address, including a program on the person's own computer or network (the list offers Ollama, LM Studio, llama.cpp and vLLM on `localhost`). The provider's own terms and prices apply, and what it keeps is for the provider to say.
+
+**Optional image service.** In either chat mode, “Draw with a provider” shows the destination, model and data to be sent. Only “Send to provider” submits the request. Saving the configuration makes no request. The app posts the drawing prompt, model ID and requested size (512 × 512) to `images/generations` under the selected API base, requesting one inline image. The service receives its own API key as a bearer token. The app requires HTTPS except for local loopback addresses. It omits cookies and the referrer, refuses redirects and never fetches an image URL from the response. The service receives no other chat messages, attachments or saved pictures in this request. Neither drawing action retries through the other.
 
 ### c. Voice
 
@@ -280,6 +285,7 @@ The choices are saved in this browser under `plc.receiverPolicy.v1` like other s
 
 - A configured issuer is contacted when the person selects Connect and completes sign-in. The tab keeps the temporary PKCE state and verifier in session storage. The return to the app host carries a short-lived code and state in the query. The app clears the query during startup and exchanges the code with the configured issuer without provider cookies or authorization headers.
 - The app verifies the signed recognition assertion and signed public documents. It saves a local record containing the issuer, a per-app opaque subject, a link ID and a time, and caches a bounded set of verified public documents. When the encrypted vault is on, these records live inside it. They are excluded from chat history, settings transfer and protected backups.
+- With two linked providers and an unlocked encrypted vault, you can choose a signed statement file. The app checks both signatures against configured roots and cached issuer documents on this device. Only after you confirm both sign-ins does it keep the statement in the vault. Chat files, backups and share links exclude it. Unlinking either sign-in removes the confirmation.
 - Viewing or removing a saved link makes no request to the issuer. Unlink removes the local link and discards its public documents if no other link uses that issuer. Local chat, vault unlock and passkeys are independent of the issuer.
 
 ### o. Selected Workspace work
@@ -469,7 +475,7 @@ What is stored is sealed with AES-256-GCM. Settings are sealed under a random va
 - **Guessing a weak passphrase** from a copy of the browser's files. Key derivation slows each guess; it cannot save a short passphrase.
 - **Metadata.** The number and times of records, their sizes (rounded to 1 KB), the ids of chats and documents, and which models are downloaded stay visible.
 - **Leftover bytes.** The records of a chat that was deleted, until the log is compacted (above). Plaintext written before the vault was turned on, or before an unencrypted copy was removed, may survive on the storage medium.
-- **What is sent to a provider.** A request to a connected provider carries the conversation in plain text (section 2b). The vault protects what is stored, not what is sent.
+- **What is sent to a provider.** A chat provider can read the conversation sent to it. An image provider can read the submitted prompt (section 2b). The vault protects what is stored, not what is sent.
 - **A lost passphrase.** The code has no recovery and no reset. The unlock screen says so, and its "Forgot the passphrase?" path erases the chats, documents, memory and settings kept in this browser, after two explicit steps, and keeps the downloaded models. A passkey is a second way in, not a recovery; if both the passphrase and the passkey are lost, nothing can open the vault. A protected backup (encrypted under its own password) is the safety net.
 
 ### The app lock and the lock reminder are separate
@@ -539,7 +545,7 @@ The app's own statements about data are not in this document. They are listed in
 | A drawn picture is a plc-docs document of kind picture | `chat/pictures/pictures-model.mjs` | `kind: PICTURE_DOC_KIND` |
 | A chat keeps at most 40 pictures and nothing is deleted to make room | `chat/pictures/pictures-model.mjs` | `perChat: 40` |
 | Pictures and attachments are the documents the chats keep | `chat/pictures/pictures-model.mjs` | `referencedDocIdsOf` |
-| A picture is never given to a language model | `conversation-messages.mjs` | `a.kind==='image'` |
+| A drawn picture is excluded from language model requests | `conversation-messages.mjs` | `a.kind==='image'` |
 | The drawing runtime is checked against its pins before use | `chat/pictures/picture-runtime.mjs` | `RUNTIME_PINS` |
 | A chat stays in Trash for 30 days | `chat/threads.mjs` | `TRASH_DAYS = 30` |
 | Chats past 30 days in Trash are dropped when the chats are loaded | `chat/core/thread-state.mjs` | `purgeExpired` |
