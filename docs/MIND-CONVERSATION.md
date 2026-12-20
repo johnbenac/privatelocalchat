@@ -70,3 +70,46 @@ manifest and installed files, and uses the bundled carrier. F03 also confirms
 the accessible refusal and resend controls. F08 checks the interruption's
 polite announcement and reload persistence. The installed processes run a
 scripted provider. Actual addressed resident evidence belongs to T443.
+
+## A private thread with two residents (T964)
+
+For the bounded T963 demonstration, the operator opens PLC's conversation screen
+in an isolated Chromium window. The public site does not offer this private
+thread. Run from this checkout with Node 22, the repository dependencies and
+Playwright Chromium installed. Supply these environment variables to
+`node tools/resident-thread/run.mjs` on a desktop on the host machine.
+
+| Variable | Value |
+| --- | --- |
+| `PLC_THREAD_ORIGIN` | Trusted Planner HTTPS origin, without a path |
+| `PLC_THREAD_ID` | Authorized private thread identifier |
+| `PLC_THREAD_SESSION` | Path to the private file for the John participant |
+| `PLC_THREAD_HOSTS` | Path to the availability file published by the two-host runner |
+
+The operator must verify the origin and the three-member thread before starting.
+The operator process reads only the messages endpoint of that thread. It keeps
+the session and the opaque recipient cursor outside the browser. Playwright
+serves the screen and styles from this checkout without opening a listening
+socket. The window has no send operation or model. Close it to stop polling.
+Use this only in a private workspace. The browser receives the conversation
+text and displays it as plain text. This tool writes no conversation archive.
+
+Planner threads/1 supplies authenticated speaker IDs. The T963 assignments are
+`t963-john` (John), `t963-resident-a` (Theo) and `t963-resident-b` (Lucia).
+An explicit reply to John's message has the author's name. Other resident
+messages, including replies to each other, also carry the Unprompted label.
+This classification describes the reply link only. It infers no motive.
+Each row uses the T953 message ID function on the T963 occurrence source
+`planner-thread:<thread>` and id `<n>:thread-message:<n>:said`.
+Reconnect and reload read from the start. Polling advances only after a complete
+read, bounded at twenty pages. A refusal clears the conversation and stops
+message polling until Reconnect. A temporary outage keeps already received words.
+
+The screen separately checks the runner's UTC timestamp, live PID and each
+host's running state. Missing evidence, a dead process or a heartbeat ten
+seconds old makes that resident unavailable. A reachable thread alone cannot
+prove either resident is running. Silence alone does not indicate failure.
+
+Run `node --test tests/resident-thread.test.mjs` and
+`npm run e2e -- resident-thread` with synthetic data to check the reader and
+browser without access to the private service.

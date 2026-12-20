@@ -99,7 +99,10 @@ export function createMindScreen({ doc = document, onSend, onAction, onConnectio
   function updateItem(parts, item, name) {
     parts.li.className = 'mind-msg ' + item.role;
     parts.li.dataset.marker = item.marker || '';
-    const label = item.role === 'person' ? 'You' : item.role === 'unasked' ? `${UNPROMPTED_LABEL} · ${item.speaker || name} · ${clock(item.at)}` : name;
+    // A private thread has several participants. Its title cannot identify the author.
+    const label = item.role === 'participant' ? item.speaker
+      : item.role === 'person' ? 'You'
+      : item.role === 'unasked' ? `${UNPROMPTED_LABEL} · ${item.speaker || name} · ${clock(item.at)}` : name;
     if (parts.label.textContent !== label) parts.label.textContent = label;
     if (parts.body.textContent !== item.text) parts.body.textContent = item.text;
     if (item.role !== 'person') {
