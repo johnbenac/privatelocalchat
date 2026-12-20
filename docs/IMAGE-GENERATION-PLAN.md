@@ -1,8 +1,8 @@
 # Image generation in Private Local Chat: the product plan
 
-Design note only (board card T1593, written 2026-12-15). Nothing here is built. It says where drawing appears, what a person controls, how a picture is kept, and what the cards T1594 to T1598 must build, with the files each will touch. Decisions that need the owner are in section 14. Where a statement is not checked against code or a measurement, it says **unverified**.
+This plan records the original design from 2026-12-15 (T1593). Sections 11 and 17 include the implementation and qualification results from 2026-12-20. It says where drawing appears, what a person controls, how a picture is kept, and what the cards T1594 to T1598 must build, with the files each will touch. Decisions that need the owner are in section 14. Where a statement is not checked against code or a measurement, it says **unverified**.
 
-## 1. What already exists and what does not
+## 1. Starting point on 15 December
 
 Ready (read in the code or on the board, not re-measured here):
 
@@ -116,19 +116,18 @@ Same states and plain words as every model; nothing is hidden and nothing is a g
 
 ## 11. The outside-service option, kept separate
 
-Local mode must never silently fall back to an API, and an API mode must not silently use the device (`AGENTS.md`). So:
+On 20 December 2026, T1597 added **Outside image service** in Settings → Models → Connected provider. It requires an unlocked, writable vault with **Remember my API keys** enabled. Enter the OpenAI-compatible base address, model name and a separate key. The app saves those settings only in the encrypted vault.
 
-- The outside image service is a separate choice in Settings under **Connected provider** (card T1597): an OpenAI-compatible image endpoint with the same rules as the chat provider (`chat/provider/`): the key lives in the vault, never in a descriptor or export; the page states before the first send what leaves the device (the prompt and the picture's size); the endpoint's identity is shown.
-- It is not a mode of the same Draw button. The Draw panel shows one "Draw with" choice that is explicit and remembered (`on this device` or `<endpoint name>`), and the person's choice never changes by itself on a failure. A failure says what happened and offers the other route as a button, not as an automatic retry.
-- A picture made by the service records `madeOn: "<endpoint host>"` and the model name the service reported, so the honesty line (section 12) stays true. The network inventory (`npm run inventory:check`, `scripts/network-inventory.mjs`) lists a new host only when the person has configured it.
-- It reuses the provider engine's image adapter that Cosmogenitor integrated (T521) through the shared `model-runtime` if available; PLC does not duplicate it. If that adapter is not in the vendored copy, the change is made in `/cosmoshot/model-runtime` and re-pinned (`AGENTS.md`), not here.
+The + menu keeps **Draw a picture** on the device. Configuring the service adds **Draw with a provider**. This keeps the local action unchanged and makes each outside request explicit. The review shows the destination and model. **Send to provider** sends the prompt, size, model and bearer key. Neither path retries on the other. Repeating an outside drawing opens a new review with the current address. An imported record cannot select a destination.
+
+The shared model-runtime adapter handles the request. PLC accepts a single 512 × 512 PNG. The picture record retains the service origin in `madeOn` and the requested model name. An endpoint need not report the actual model it ran. The key and the full request URL stay out of the picture record.
 
 ## 12. The honesty line
 
 Shown in the Draw panel and in every picture's details, from the record, not from fixed text:
 
 - On this device: "Drawn on this device by <model> (<revision>) from your prompt. Your prompt and picture were not sent anywhere."
-- Outside service: "Drawn by <endpoint host> using <model the service named>. Your prompt and the picture size were sent there."
+- Outside service: "Drawn by <endpoint host> using <requested model>. Your prompt and the picture size were sent there."
 - The model's licence notice (OpenRAIL-M) sits beside the weights in the model row and in the details, with a link through `chat/site/site-links.mjs` only (`siteLinks().href(page, anchor)`; the app never names `/help/` itself).
 - A plain note that the app does not check what the picture shows or the prompt's effect; the prompt is the only description it has.
 - Nothing about the prompt or the picture goes into diagnostics (`AGENTS.md`: diagnostics must not capture prompts or replies), and `docs/DATA-HANDLING.md` and its test are updated in the same change.
@@ -153,7 +152,7 @@ The questions as they were asked:
 4. **Keep the image model loaded after a picture, or unload each time?** Undecided until T1595 has a measurement on a real device.
 5. **Limits:** a count per chat (proposal 40), a maximum size per picture, and whether "Delete all pictures" asks first. No numbers here are measurements.
 6. **Entry point:** plus menu and Explore only (this note), or also a slash command later?
-7. **Default Draw route when both a local model and an outside service exist:** this note says the person chooses explicitly and the choice is kept; there is no default that switches by itself.
+7. **Draw route (resolved 20 December):** separate menu actions, as described in section 11.
 8. **Brand and UI advice** is invited on the words in sections 8, 10 and 12 (advisory input; approval is a separate dependency, not part of this note).
 
 ## 15. Data-format consequences
@@ -206,12 +205,9 @@ Order: T1594, then T1595, then T1596, then T1597 and T1598 (T1597 and T1598 depe
 - Release N+1 (writes): new `chat/pictures/pictures.mjs` (the feature: `createPictures({...})`, the Draw panel, the record, save to doc store, delete), `chat/pictures/pictures-model.mjs` (pure: records, limits, alt text, the honesty sentence; unit-tested), `chat/pictures/pictures.css` if needed; edit `chat/shell/shell.mjs` (the `plus` and `explore` entries), `index.html` (create the feature and add `plcApp.openDraw`/`plcApp.draw`; no `await` between registering the page's listeners and creating the thread state, `AGENTS.md`), `chat/core/messages-view.mjs` (render a picture with its details through `messageDecorators`), `chat/core/sender.mjs` or `thread-state.mjs` (delete a chat's pictures with the chat), `chat/documents/documents.mjs` (the `pictureBytes` limit), `chat/documents/doc-store.mjs` (`meta()` for the picture kind), `chat/transfer/backups.mjs` and `chat/transfer/portable-backup.mjs` (bytes in the protected backup), `chat/events.mjs` only if a new event is truly needed (then `docs/ARCHITECTURE.md`'s table, enforced by `tests/architecture-doc.test.mjs`), `docs/DATA-HANDLING.md`, `docs/DATA-COMPATIBILITY.md`, `docs/FILE-COMPATIBILITY.md`, `docs/ARCHITECTURE.md` (the `chat/pictures/` folder row), `docs/RESTRUCTURE-PLAN.md` if the page shrinks.
 - Evidence: a data snapshot (`tests/fixtures/data/`) and, if the backup changes, a file snapshot (`tests/fixtures/files/`); `tests/e2e/pictures.e2e.mjs` with a fixture engine; one retained real Tiny SD run on a desktop under `docs/evidence/`.
 
-**T1597, the outside image service** (wave 5)
-- Edit: `chat/provider/provider-settings.mjs` (a section under Connected provider), `chat/provider/api-formats.mjs` (or the shared `model-runtime` adapter, not a copy here), `chat/pictures/pictures.mjs` (the explicit "Draw with" choice, the record `madeOn`), `chat/shell/models-page.mjs`, `docs/evidence/split/network-origins.json` and `npm run inventory:check`, `docs/DATA-HANDLING.md` (what leaves the device).
-- Tests: missing key, wrong endpoint, differing origin, a failed generation leaves nothing half-saved, no fallback in either direction (mutation checks).
+**T1597, outside image service, 20 December 2026.** Section 11 describes the shipped controls. Run `node --test tests/image-provider.test.mjs`, `npm run e2e -- outside-images` and `npm run inventory:check`. The browser test intercepts a synthetic endpoint. It detected both injected fallback paths, a local failure retried outside and a provider failure retried on the device. The unit tests include a real cross-origin loopback redirect. These checks establish routing and data handling without sending a request to a commercial service.
 
-**T1598, qualification** (wave 5)
-- No feature code. Adds `tests/e2e/pictures-offline.e2e.mjs` if the offline run is scripted, evidence files under `docs/evidence/images/`, and the dated lines in this note, `docs/OFFLINE-PLAN.md` and `docs/HANDOVER.md`. Lists what is not shown.
+**T1598, qualification, 20 December 2026.** The [browser checks](evidence/t1598-browser.md) cover compatibility, vault storage, memory and accessibility. [Chrome on the Mac](evidence/t1598-offline.md) generated a real picture offline. [Safari on the Mac](evidence/t1598-devices.md) explained why drawing was unavailable, including after reloading with the server stopped. The device report distinguishes the earlier iPhone hardware measurements from a live visit and records the remaining limits on keyboard input. No visual quality assessment was made.
 
 ## 18. Standing rules this plan keeps
 

@@ -50,3 +50,7 @@ Platform (answer to the T32 vendoring request), Sonalon (T440 real-host cases fo
 2. Post a board note on T1666 that Codex took over; read VERDICT.md and the Mac evidence; fix findings (a), (b), (c); run unit suites and the three Chromium character suites on Boiler; ask the Mac for the WebKit rerun when free; land with the full deploy duty above; then T1700.
 3. Check Platform's reply on T32 vendoring; start design step 2.
 4. Tell John: recommend closing T222; the five T32 proposals stand.
+
+## Update on 20 December 2026
+
+The original December 1 task list above is historical. See [the drawing plan](IMAGE-GENERATION-PLAN.md) for T1597 and T1598, including [offline drawing](evidence/t1598-offline.md), [browser checks](evidence/t1598-browser.md) and [Safari limits](evidence/t1598-devices.md). [Connections](CONNECTIONS.md) describes the optional T1635 statement flow.
