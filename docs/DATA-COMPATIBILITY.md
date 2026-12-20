@@ -38,7 +38,7 @@ Dev and test builds briefly offered encryption to new profiles with a recovery c
 
 ## Optional sign-in evidence and image credentials (T1635, T1597)
 
-Release A (`8dd90ed`) reads the two versioned entries in the inventory’s
+Release A (`e908a67`, same app as `8dd90ed`) reads the two versioned entries in the inventory’s
 `vaultInternalKeys` list. Release B adds the writers. Both use existing
 encrypted key-value records. Neither changes the identity link format,
 the database version or the encryption format. Earlier readers preserve
@@ -62,6 +62,12 @@ their discovery cache, then verifies and writes a signed T1634 pair using
 the configured site build. The upgrade probe compares the complete saved
 record before and after an unrelated write and reload. For rollback,
 run the same probe and fixture against the release A app.
+
+On 20 December 2026 the clean writer at `036252b` produced snapshot
+`019-v0.114.0-036252b`. Both the plain and encrypted replays passed on
+`036252b`, `8dd90ed` and the previous app `7be81bf`. The oldest build
+lacks the reader accessor, so the test inspected the preserved vault entry
+directly in the unlocked session. The replay changed only the test probe.
 
 ## Data from every release: the snapshot suite
 
