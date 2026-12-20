@@ -69,3 +69,24 @@ still needs sealed device observations, verified replay through succession,
 stale-controller and fork refusals, explicit gaps and measured outage through
 return to the browser. Taskboard receives private replay references and a
 nonsecret manifest after correlation against the same deployment.
+
+## Capturing the original bytes
+
+Use `captureOrigin()` from `tools/o230/capture-origin.mjs` on the operator
+machine. It serves three read-only assets over loopback. Pin its asset sizes
+and hashes. The WebView uses port 23210 through a dedicated USB reverse
+forward. Remove that forward and stop the server to cut the app path.
+Record the cut separately from any whole-device network outage.
+
+Evaluate `capture` through private browser automation on that origin. Pass
+`{enrollment, fresh:true}` once, then wait for service worker control.
+On the disconnected page pass `{enrollment, input}`. After a cold restart
+pass only `{enrollment}` and compare the entire returned journal. The
+automation channel represents bytes as an array. Restore each with
+`Uint8Array.from(row.receiptBytes)` before checking the independent digest
+and calling Workspace. Seal the bytes before any storage-loss check.
+The disposable shell does not run the historical Mini model.
+
+```sh
+PLC_E2E_PROFILE_ROOT=/media/Vivarium/plc node --test tests/o230-capture.browser.mjs
+```
