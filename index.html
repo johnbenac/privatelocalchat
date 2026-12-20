@@ -1567,6 +1567,13 @@
             return client.beginHandoff(selected.config);
           },
           async read() { return (await loadIdentitySettings()).links.read(); },
+          async correspondence() {
+            if (!vaultApp.active || vaultApp.vaultSession?.locked) return null;
+            const { links, cache } = await loadIdentitySettings();
+            const { correspondenceActions } = await import(modulesAt + 'chat/connections/correspondence.mjs');
+            const actions = correspondenceActions({ providers: identityProviders, links, cache, dialogs: window.plcDialogs });
+            return { receipts: actions.receipts, accept: links.confirm && vaultApp.exclusive ? actions.accept : null };
+          },
           async remove(id) {
             const { links, cache } = await loadIdentitySettings();
             const before = await links.read();

@@ -164,6 +164,39 @@ export function createIdentityLinkStore({
     } catch { return []; }
   }
 
+  async function confirm(proof) {
+    if (!isEncrypted()) return refuse('vault-protected');
+    const epoch = vault.epoch;
+    try {
+      const { isVerifiedCorrespondence } = await import('./correspondence.mjs');
+      if (!isVerifiedCorrespondence(proof)) return refuse('invalid-confirmation');
+    } catch { return refuse('invalid-confirmation'); }
+    const current = () => {
+      const time = now();
+      return epoch === vault.epoch && isEncrypted() && Number.isSafeInteger(time) &&
+        time >= 0 && time < proof.validUntil;
+    };
+    return mutate(links => {
+      if (!proof.links.every(item => links.some(link =>
+        link.id === item.id && keyFor(link) === keyFor(item) && link.linkedAt === item.linkedAt))) {
+        return { outcome: refuse('link-changed') };
+      }
+      const previous = vault.identityCorrespondence();
+      const doc = evidence(previous);
+      const records = doc.records.filter(r => r.linkIds.every(id => links.some(link => link.id === id)));
+      if (records.some(r => r.statementId === proof.statementId)) return { outcome: refuse('replayed') };
+      const pair = records.findIndex(r => r.linkIds.every(id => proof.linkIds.includes(id)));
+      if (pair !== -1) {
+        if (!(records[pair].validUntil <= now())) return { outcome: refuse('already-confirmed') };
+        records.splice(pair, 1);
+      }
+      const { id, statementId, linkIds, validUntil, bundle } = proof;
+      records.push({ id, statementId, linkIds, validUntil, bundle });
+      const next = JSON.stringify({ ...doc, records });
+      return { outcome: { ok: true, status: 'confirmed' }, confirmation: { previous, next } };
+    }, current);
+  }
+
   async function mutate(plan, beforeCommit) {
     if (beforeCommit && !beforeCommit()) return refuse('handoff-expired');
     if (!locks?.request) return refuse('unsupported');
@@ -192,7 +225,13 @@ export function createIdentityLinkStore({
         if (beforeCommit && !beforeCommit()) return refuse('handoff-expired');
         const current = decodeIdentityLinks(raw);
         if (!current.ok) return current;
-        const { outcome, links } = plan(current.document.links);
+        const { outcome, links, confirmation } = plan(current.document.links);
+        if (confirmation) {
+          if (!encrypted || !beforeCommit()) return refuse('vault-protected');
+          attempted = true;
+          await mode.putCorrespondence(confirmation.previous, confirmation.next, beforeCommit);
+          return guard() ? outcome : refuse('unconfirmed');
+        }
         if (!links) return outcome;
         const next = JSON.stringify({ ...current.document, links });
         if (exceedsLimit(next)) return refuse('too-large');
@@ -265,5 +304,5 @@ export function createIdentityLinkStore({
     });
   }
 
-  return { read, add, remove, confirmations };
+  return { read, add, remove, confirm, confirmations };
 }

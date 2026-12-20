@@ -38,7 +38,7 @@ for(const branch of ['main','dev']){
      const target=path.posix.normalize(path.posix.join(path.posix.dirname(f),m[2]));
      // The link store protects previously saved links in neutral builds too.
      // Only a configured site's add operation can obtain the verifier's proof.
-     if(!configuredIdentity&&f.endsWith('/chat/connections/link-store.mjs')&&m[2]==='./identity-flow.mjs')continue;
+     if(!configuredIdentity&&f.endsWith('/chat/connections/link-store.mjs')&&['./identity-flow.mjs','./correspondence.mjs'].includes(m[2]))continue;
      if(!saved.has(target)&&!left(target))broken.push(f+' -> '+m[2]);
     }
    }

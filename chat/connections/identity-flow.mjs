@@ -73,7 +73,7 @@ function readDraft1Handoff(value, clientId, now) {
   return { subject, expiresAt, assertion };
 }
 
-function allowedEndpoints(endpoints, issuer) {
+export function allowedEndpoints(endpoints, issuer) {
   // These are the endpoints used by the pinned browser client and the document
   // reader. A signed endpoint for some other flow cannot change their authority.
   return endpoints.authorization === issuer.identityOrigin + '/'

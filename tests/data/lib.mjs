@@ -82,13 +82,15 @@ export const restoreInPage=async(dump)=>{
 /** What the app itself reads back: every stored value of the kinds a person keeps or chose, and every document, through the app's own storage layer. */
 export const probeInPage=async({encounters=false}={})=>{
   const base=window.plcApp.moduleBase();
-  const [{appLocal,appSession},{KEY_CLASSES},{docStore}]=await Promise.all([import(base+'chat/vault/vault-store.mjs'),import(base+'chat/vault/key-classes.mjs'),import(base+'chat/documents/doc-store.mjs')]);
+  const [{app,appLocal,appSession},{KEY_CLASSES},{docStore}]=await Promise.all([import(base+'chat/vault/vault-store.mjs'),import(base+'chat/vault/key-classes.mjs'),import(base+'chat/documents/doc-store.mjs')]);
   const out={local:{},session:{},docs:[]};
   for(const [key,info] of Object.entries(KEY_CLASSES)){
     if(!['user','setting'].includes(info.class))continue;
     const store=info.store==='local'?appLocal:appSession;
     const v=store.getItem(key);if(v!==null)out[info.store][key]=v;
   }
+  const correspondence = app?.identityCorrespondence?.();
+  if (correspondence) out.correspondence = JSON.parse(correspondence);
   out.docs=(await docStore.all()).filter(d=>!d.temporary);
   if (encounters) {
     const facade = window.plcApp.encounters;
@@ -118,6 +120,7 @@ export function project(probe){
     if(k==='chatEndpointTokens')value='(present)';                                                          // API keys are not written into fixtures
     out.session[k]=value;
   }
+  if (probe.correspondence !== undefined) out.correspondence = probe.correspondence;
   if (probe.encounters !== undefined) out.encounters=probe.encounters;
   out.docs=probe.docs.map(({chunks,embedding,embeddings,vectors,...rest})=>rest).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
   return out;

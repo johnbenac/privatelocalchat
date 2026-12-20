@@ -486,9 +486,28 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
         throw new VaultError("source-token-unknown", "The credential save could not be confirmed.");
       }
     },
+    async saveImageProvider(value) {
+      if (value !== null && (typeof value !== "string" || value.length > 32768)) {
+        throw new VaultError("image-provider", "Invalid image provider settings.");
+      }
+      return this.transition("image-provider", async fence => {
+        const adapter = _adapter, original = lease;
+        const guard = () => this.isCurrent(fence) && adapter === _adapter && lease === original &&
+          this.exclusive && rememberKeys;
+        if (!guard()) throw new VaultError("image-provider", "Unlock the writable vault and enable Remember API keys.");
+        if (value === null) await session.delKv(IMAGE_PROVIDER, { guard });
+        else await session.setKv(IMAGE_PROVIDER, value, { guard });
+        if (!guard()) throw sessionChanged();
+        const after = await readbackState({ adapter, session });
+        if (!guard() || after.damaged.length || (after.kv.get(IMAGE_PROVIDER) ?? null) !== value) {
+          throw new VaultError("unconfirmed", "The image provider save could not be confirmed.");
+        }
+      });
+    },
     setRememberKeys(on) {
       rememberKeys = Boolean(on);
       if (!session) return;
+      if (!on) schedule(IMAGE_PROVIDER, () => session.delKv(IMAGE_PROVIDER));
       if (!on) schedule(SOURCE_TOKENS, () => session.delKv(SOURCE_TOKENS));
       schedule("meta:remember", () => session.setKv(REMEMBER, on ? "1" : "0"));
       const cfg = mirror.session.get("chatConfig");

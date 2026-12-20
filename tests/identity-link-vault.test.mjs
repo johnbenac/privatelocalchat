@@ -716,3 +716,60 @@ test('an older vault reader preserves unfamiliar evidence, never restores it to 
   assert.equal(r.realLocal.getItem(internal), null);
   assert.equal(r.realLocal.getItem(key), encode([record('two')]));
 });
+
+test('only a current, verified pair can commit once across eight simultaneous confirmations', async () => {
+  const { fixture } = await import('./helpers/correspondence.mjs');
+  const { verifyCorrespondence } = await import('../chat/connections/correspondence.mjs');
+  const { providers, links, entries, bundle, now } = fixture();
+  const cache = { read: p => entries.find(entry => entry.id === p.id) };
+  const proof = await verifyCorrespondence({ providers, links, cache, now, text: JSON.stringify(bundle) });
+  assert.ok(proof);
+  const r = await rig();
+  await r.session.setKv('l/' + key, encode(links));
+  await r.reopen();
+  let clock = now;
+  const store = createRealIdentityLinkStore({ storage: r.app.local, vault: r.app,
+    now: () => clock, locks: createMemoryLocks(), coordination: null, vaultAdapter: r.adapter });
+  assert.equal((await store.confirm(structuredClone(proof))).ok, false);
+  clock = proof.validUntil;
+  assert.equal((await store.confirm(proof)).ok, false);
+  clock = now;
+  const outcomes = await Promise.all(Array.from({length: 8}, () => store.confirm(proof)));
+  assert.equal(outcomes.filter(result => result.ok).length, 1, JSON.stringify(outcomes));
+  await r.reopen();
+  assert.equal((await store.confirm(proof)).code, 'replayed');
+  assert.deepEqual(store.confirmations().map(r => r.bundle), [bundle]);
+  assert.equal(JSON.stringify(r.app.snapshot()).includes(proof.statementId), false);
+  assert.equal(await r.persisted(), encode(links));
+  assert.equal((await store.remove(links[0].id)).status, 'removed');
+  assert.equal((await store.confirm(proof)).ok, false);
+  await r.reopen();
+  assert.deepEqual(store.confirmations(), []);
+  assert.equal(r.app.identityCorrespondence(), null);
+  assert.equal(await r.persisted(), encode(links.slice(1)));
+  await r.control.disable(passphrase);
+  assert.equal((await store.confirm(proof)).ok, false);
+});
+
+test('image provider writes have a single winner, never enter snapshots and are forgotten with credentials', async () => {
+  const r = await rig();
+  const saves = await Promise.allSettled(Array.from({length: 8}, (_, i) => r.app.saveImageProvider('synthetic-' + i)));
+  assert.equal(saves.filter(result => result.status === 'fulfilled').length, 1);
+  const chosen = 'synthetic-' + saves.findIndex(result => result.status === 'fulfilled');
+  await r.reopen();
+  assert.equal(r.app.imageProvider(), chosen);
+  assert.equal(JSON.stringify(r.app.snapshot()).includes(chosen), false);
+  r.app.setRememberKeys(false);
+  assert.equal(r.app.imageProvider(), null);
+  await r.app.flush();
+  await r.reopen();
+  assert.equal(r.session.state.kv.has('meta/imageProvider.v1'), false);
+  await assert.rejects(r.app.saveImageProvider(chosen));
+  r.app.setRememberKeys(true);
+  await r.app.flush();
+  await r.app.saveImageProvider(chosen);
+  await r.control.disable(passphrase);
+  assert.equal(r.app.imageProvider(), null);
+  assert.equal(r.realLocal.getItem('meta/imageProvider.v1'), null);
+  await assert.rejects(r.app.saveImageProvider(chosen));
+});

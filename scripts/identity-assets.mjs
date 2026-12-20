@@ -56,6 +56,16 @@ export async function buildIdentityAssets(releaseDir, releaseUrl) {
     await writeFile(dest, content);
   }
 
+  // T1634 uses the issuer verifier's own SHA-256 module. Pages omits node_modules.
+  const draft = path.join(releaseDir, 'chat/connections/correspondence-draft.mjs');
+  const source = await readFile(draft, 'utf8');
+  const upstream = source.replaceAll('../../' + verifierDir + '/', '../../issuer/0.1.0-draft.1/');
+  if (createHash('sha256').update(upstream).digest('hex') !==
+      'cb27395f8c1fc4d8021d6f8e6734f40941ebc39ec2ed786e13a548be5e25fcf9') {
+    throw new Error('Platform correspondence draft checksum mismatch');
+  }
+  await writeFile(draft, source.replace(nobleDir, publicNobleDir));
+
   return '<script type="importmap">' + identityImportMap(releaseUrl) + '</script>';
 }
 

@@ -36,6 +36,33 @@ The header may carry the **semantic format `plc-vault/2`** once typed encounters
 
 Dev and test builds briefly offered encryption to new profiles with a recovery code. That offer is withdrawn (encryption stays opt-in). Such a profile may hold a header wrap of `type: "recovery"` and the plain key `plc.encryptionOffer.v1`. Current builds still open it with its passphrase: they only look at `passphrase` and `passkey` wraps, never drop the unknown wrap when the header is rewritten (`tests/vault-recovery-legacy.test.mjs`), and keep the key classified as plain. No production profile has either.
 
+## Optional sign-in evidence and image credentials (T1635, T1597)
+
+Release A (`8dd90ed`) reads the two versioned entries in the inventory’s
+`vaultInternalKeys` list. Release B adds the writers. Both use existing
+encrypted key-value records. Neither changes the identity link format,
+the database version or the encryption format. Earlier readers preserve
+unknown entries on replay and compaction. Both entries stay outside the
+browser storage mirrors, file exports, backups and sharing. Turning off
+encryption discards them with the vault. Turning off Remember API keys
+also removes the saved image provider.
+
+`meta/identityCorrespondence.v1` holds a format number and a bounded
+list of accepted statements, one per pair of existing link IDs. A receipt
+requires fresh verification against the current links and cached issuer
+documents. Removing a link invalidates its receipt at the link commit,
+then removes the corresponding evidence under the same writer lock.
+A crash between those writes leaves an orphan that cannot match a new
+link ID. The next confirmation or unlink prunes it. The vault log keeps
+historical records until compaction.
+
+Capture with `node scripts/data-snapshot.mjs capture --correspondence-fixture`
+on a clean private build. The fixture seeds two synthetic T32 links and
+their discovery cache, then verifies and writes a signed T1634 pair using
+the configured site build. The upgrade probe compares the complete saved
+record before and after an unrelated write and reload. For rollback,
+run the same probe and fixture against the release A app.
+
 ## Data from every release: the snapshot suite
 
 `tests/fixtures/data/` holds one folder per snapshot, numbered from `001`, named `NNN-<release>-<commit>`. Each has:
