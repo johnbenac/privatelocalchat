@@ -7,6 +7,14 @@
  "visibleFiles": [],
  "exceptions": [
   {
+   "rule": "other-app-names",
+   "paths": [
+    "releases/*/runtime/providers/THIRD-PARTY-NOTICES.md"
+   ],
+   "match": "^Cosmogenitor$",
+   "why": "The pinned model-runtime notice credits the source of the OpenAI-compatible adapter."
+  },
+  {
    "rule": "programme-internal-name",
    "paths": [
     "releases/*/chat/encounters/selected-report-wire.mjs"
