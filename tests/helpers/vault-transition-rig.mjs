@@ -82,7 +82,9 @@ export function buildModules(dir, kind = 'new') {
     if (kind === 'new-memory-readback' && file === 'vault-store.mjs') { // the stored log is never consulted: the in-memory state stands in for it, before and after the copy
       const memory = '{ kv: new Map(session.state.kv), threads: new Map(session.state.threads), damaged: [], history: { observedHistoryComplete: true, seenKvKeys: new Set() } }';
       text = replaceOnce(text, 'try { stored = await readbackState({ adapter, session }); } catch { stored = null; }', 'stored = ' + memory + ';', 'memory readback');
-      text = replaceOnce(text, 'const after = await readbackState({ adapter, session });', 'const after = ' + memory + ';', 'memory readback after');
+      // Target recovery, even when an earlier feature also reads back its write.
+      const recovery = '\n        check();\n        for (const { key, raw } of candidates)';
+      text = replaceOnce(text, 'const after = await readbackState({ adapter, session });' + recovery, 'const after = ' + memory + ';' + recovery, 'memory readback after');
     }
     if (kind === 'new-no-final-recheck' && file === 'vault-control.mjs') text = replaceOnce(text, 'restorePlaintext(snapshot, realLocal, realSession, { allow, blocked });', 'for (const [k, v] of Object.entries(snapshot.local)) realLocal.setItem(k, v); for (const [k, v] of Object.entries(snapshot.session)) realSession.setItem(k, v);', 'no final recheck');
     if (kind === 'new-no-exclusive-gate' && file === 'vault-control.mjs') text = replaceOnce(text, '  if (!app.exclusive) throw new VaultError("no-exclusive"', '  if (false) throw new VaultError("no-exclusive"', 'no exclusive gate');
