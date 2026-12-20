@@ -833,12 +833,18 @@ const WHY = { sole: "not in the encrypted copy", conflict: "differs from the enc
  * because it was deleted from the vault or is old: that is the only remaining copy, deleted for good, and is listed in `discarded` (never as a duplicate). A key that was never in the vault,
  * an unreadable list and a newer-format value are never removed. -> { removed: [key], kept: [{ key, reason }], discarded: [{ key, status }] }
  */
-export async function removeVerifiedPlaintext({ session, adapter, realLocal, realSession, discardDiffering = false, writer = true, exclusive = false, fence = null }) {
+export async function removeVerifiedPlaintext({ session, adapter, realLocal, realSession, discardDiffering = false, writer = true, exclusive = false, fence = null, dropDocsDb = null }) {
   if (!writer) throw new VaultError("read-only", "This app is open in another tab, so nothing can be removed here.");
   if (!exclusive) throw noExclusive("removing the unencrypted copy");
   if (fence && !fence()) throw sessionChanged();
   const entries = await inspectPlaintext({ session, adapter, realLocal, realSession });
   if (fence && !fence()) throw sessionChanged();
+  // Keep the plaintext keys that drive the cleanup warning until the old
+  // document database is gone. A reload or a blocked delete must leave a retry.
+  if (!entries.damaged && dropDocsDb) {
+    await dropDocsDb();
+    if (fence && !fence()) throw sessionChanged();
+  }
   const real = { local: realLocal, session: realSession }, removed = [], kept = [], discarded = [];
   for (const e of entries) {
     if (e.kind === "local" && LEGACY_HOLD.includes(e.key)) {

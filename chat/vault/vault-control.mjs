@@ -137,9 +137,8 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
       if (!app.active) throw new VaultError("inactive", "The vault is not on.");
       needExclusive(app, "removing the unencrypted copy");
       return app.transition("cleanup", async (fence) => {
-        const result = await removeVerifiedPlaintext({ session: fence.session, adapter: store(), realLocal, realSession, discardDiffering, writer: true, exclusive: true, fence: () => app.isCurrent(fence) });
-        if (app.isCurrent(fence)) await dropDocsDb(); // after a lock or a swap the replacement session decides; the old document database is only dropped by the action that still owns the vault
-        return result;
+        return removeVerifiedPlaintext({ session: fence.session, adapter: store(), realLocal, realSession,
+          discardDiffering, writer: true, exclusive: true, fence: () => app.isCurrent(fence), dropDocsDb });
       });
     },
     /**
@@ -310,5 +309,13 @@ export function createVaultControl({ app, adapter = null, realLocal = globalThis
 }
 
 async function defaultDropDocsDb() {
-  await new Promise((resolve) => { try { const q = globalThis.indexedDB.deleteDatabase("plc-docs"); q.onsuccess = q.onerror = q.onblocked = () => resolve(); } catch { resolve(); } });
+  await new Promise((resolve, reject) => {
+    const fail = () => reject(new VaultError("cleanup-incomplete",
+      "The old document storage could not be cleared. Close other tabs of the app and try again in Settings > Security."));
+    try {
+      const request = globalThis.indexedDB.deleteDatabase("plc-docs");
+      request.onsuccess = () => resolve();
+      request.onerror = request.onblocked = fail;
+    } catch { fail(); }
+  });
 }

@@ -28,14 +28,28 @@ fresh unlock found neither the conversation nor the PNG by document ID.
 The integrated Chromium rerun also checked the document key in the unlocked
 vault and scanned the encrypted log for that key ID. Both were present before
 deletion and absent after compaction and a fresh unlock.
-An earlier run reloaded as soon as the chat storage key cleared. The PNG was
-readable again after deleting the conversation and unlocking. The final test
-waits for the plaintext document database to disappear during migration and for
-the deleted conversation to leave the list before reloading. This leaves the
-interrupted migration case unresolved. The final full suite and three more
-isolated repeats of the completed vault sequence passed.
-This covers completed deletion in the application. It does not establish
-forensic erasure or recovery if a tab closes during the write.
+
+### Interrupted cleanup
+
+An early run reloaded as soon as the chat storage key cleared. The PNG was
+readable after deletion and unlock. A separate Chromium probe paused deletion
+of the unencrypted document database and reloaded the page. On the old path,
+a direct read of that database still returned the original PNG even after
+removing the encrypted picture. This reproduced a separate copy outside the
+vault. It does not establish which copy the first run read.
+
+Cleanup now waits for document database deletion before clearing the keys
+that make the warning and retry available. A blocked deletion reports a
+failure. The browser regression interrupts that operation during the second
+migration, reopens Settings, verifies the warning, and retries. After the
+retry, deletion, compaction and fresh unlock, the plaintext database was
+absent. The encrypted document, its key and the log records for that key
+were absent too. A separate interruption after chat removal but before
+document removal exercised startup pruning and the following compaction.
+
+A person who interrupts cleanup needs to finish it from Settings. These
+checks establish application behavior on the tested paths. They do not
+establish forensic erasure or remove copies kept by earlier versions.
 
 The `image-memory` suite exercised the real manager with substitute residents.
 With One model at a time on, the chat resident unloaded before the image

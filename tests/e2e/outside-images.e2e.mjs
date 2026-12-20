@@ -67,7 +67,7 @@ try {
   await page.reload();
   await page.fill("#unlockPass", pass);
   await page.press("#unlockPass", "Enter");
-  await page.waitForFunction(() => window.__plcBooted === true && Boolean(window.plcShell));
+  await page.waitForFunction(() => window.__plcBooted === true && Boolean(window.plcShell?.registry?.get('plus', 'draw')));
 
   await plus("Draw a picture");
   await button("Download the model");
@@ -75,7 +75,7 @@ try {
     page.waitForRequest("**/ort-wasm-simd-threaded.asyncify.wasm.part-2"),
     button("Download")
   ]);
-  await page.waitForFunction(async () => (await window.plcApp.loadImageModel())?.snapshot()?.installed === true);
+  await page.waitForFunction(() => [...document.querySelectorAll(".dialog-actions button")].some(b => b.textContent === "Draw" && !b.disabled));
   await page.evaluate(() => { window.__drawFake.fail = true; });
   await page.fill("#drawPrompt", "local only");
   await button("Draw");

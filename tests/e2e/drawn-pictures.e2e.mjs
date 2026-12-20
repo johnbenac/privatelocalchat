@@ -25,7 +25,7 @@ const draw=async(prompt,opts={})=>{
  await panel().waitFor({state:'detached'});
 };
 const until=async(fn,arg,ms=15000,what='condition')=>{const end=Date.now()+ms;for(;;){if(await page.evaluate(fn,arg))return;if(Date.now()>end)throw new Error('timed out waiting for '+what);await page.waitForTimeout(100);}};
-const boot=async()=>page.waitForFunction(()=>window.__plcBooted===true&&Boolean(window.plcShell),null,{timeout:20000});
+const boot=async()=>page.waitForFunction(()=>window.__plcBooted===true&&Boolean(window.plcShell?.registry?.get('plus', 'draw')),null,{timeout:20000});
 try{
  await boot();
  await page.emulateMedia({reducedMotion:"reduce"});
@@ -206,14 +206,32 @@ try{
   await page.click('.settings-nav-item[data-section="security"]');
   await page.click('.set-row:has-text("App lock") button');
  };
- const encrypt=async()=>{
+ const noPlainDocs=async()=>!(await indexedDB.databases()).some(db=>db.name==='plc-docs');
+ const encrypt=async({interrupt=false}={})=>{
   await lockSettings();
   await page.check('#lockEncrypt');
   await page.fill('#lockNew1','correct horse');await page.fill('#lockNew2','correct horse');
   await page.click('.app-dialog button:has-text("Lock the app")');
+  // Interrupt the second migration after verification, just before the
+  // browser deletes the original database. Reload discards this page stub.
+  if(interrupt)await page.evaluate(()=>{
+   const remove=indexedDB.deleteDatabase.bind(indexedDB);
+   indexedDB.deleteDatabase=name=>{
+    if(name!=='plc-docs')return remove(name);
+    window.cleanupStarted=true;
+    return {};
+   };
+  });
   await page.click('.app-dialog button:has-text("Remove it")');
+  if(interrupt){
+   await page.waitForFunction(()=>window.cleanupStarted);
+   await reopen();
+   await lockSettings();
+   await page.getByText('The old unencrypted copy of your data is still stored',{exact:false}).waitFor();
+   await page.getByRole('button',{name:'Remove the unencrypted copy',exact:true}).click();
+  }
   await page.waitForFunction(()=>localStorage.getItem('plc.vault.v1')&&!localStorage.getItem('chatThreads'));
-  await page.waitForFunction(async()=>!(await indexedDB.databases()).some(db=>db.name==='plc-docs'));
+  await until(noPlainDocs,null,15000,'the unencrypted document database to be removed');
   await page.click('button[aria-label="Close settings"]');
  };
  const reopen=async()=>{
@@ -239,7 +257,7 @@ try{
  await page.waitForFunction(()=>/Encryption is off/.test(document.body.innerText));
  await page.reload();await boot();
  assert(await readPicture(windmill.docId)===png,'PNG survives decryption and reload');
- await encrypt();await reopen();
+ await encrypt({interrupt:true});await reopen();
  assert(await readPicture(windmill.docId)===png,'PNG survives re-encryption and unlock');
  const vaultPicture=()=>page.evaluate(async id=>{
   const base=window.plcApp.moduleBase();
@@ -262,14 +280,15 @@ try{
  await answer('Delete permanently');
  await page.locator(`#threadList li[data-id="${windmill.id}"]`).waitFor({state:'detached'});
  await until(id=>!window.plcApp.threads().some(t=>t.id===id),windmill.id);
- await page.waitForFunction(async id=>{
+ await until(async id=>{
   const {docStore}=await import(window.plcApp.moduleBase()+'chat/documents/doc-store.mjs');
   return !(await docStore.get(id));
- },windmill.docId);
+ },windmill.docId,15000,'the picture to be removed from the vault');
  await page.waitForFunction(()=>localStorage.getItem("plc.vaultCompaction.v1")===null,null,{timeout:60000});
  await reopen();
  assert(await page.evaluate(id=>!window.plcApp.threads().some(t=>t.id===id),windmill.id),'the deleted conversation stays gone');
  assert(await readPicture(windmill.docId)==null,'deleted PNG remains unreadable after unlock');
+ assert(await page.evaluate(noPlainDocs),'no unencrypted document database survives cleanup and unlock');
  const afterDelete=await vaultPicture();
  assert(!afterDelete.key && !afterDelete.record,'compaction removed both the document key and its ciphertext');
  ok('vault on, draw, off, on, delete permanently, reopen, verify key and log');

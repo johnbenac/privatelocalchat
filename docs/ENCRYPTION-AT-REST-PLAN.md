@@ -206,6 +206,7 @@ Each phase: write the failing test first, change, run `npm test` and `npm run e2
 - [x] **2.2 `thread-state.mjs` and `doc-store.mjs` use it** (2026-11-04, `chat/core/thread-state.mjs`, `chat/documents/doc-store.mjs`). The prompt is written before it goes to the model or the API; a streaming reply is checkpointed about once a second, on hide and on page hide; a killed page shows "reply interrupted" at the next unlock.
 - [x] **2.3 Lock and unlock UI** (2026-11-04, `chat/vault/unlock-screen.mjs`, `chat/vault/vault-control.mjs`, `chat/lock/lock.mjs`) (`chat/lock/lock.mjs` becomes the vault's unlock); the not-locked reminder (`plc.lockSplash.v1`) is reconsidered; `vault:unlocked`, `vault:locked` and `vault:write-failed` join `chat/events.mjs`.
 - [x] **2.4 Migration both ways** (2026-11-04, `tests/vault-control.test.mjs`) with read-back verification before any plaintext is removed; the person is told what flash may keep (limit 5).
+  - [x] 2026-12-20 (T1598). Keep cleanup available after a reload while removing the original document database. Test the interrupted migration, retry, permanent deletion and log in [the drawing suite](../tests/e2e/drawn-pictures.e2e.mjs).
 - [x] **2.5 e2e** (2026-11-04, `tests/e2e/vault.e2e.mjs`). No plaintext at rest (marker scan), kill the page mid-reply, wrong passphrase, migration on and off, backup and restore round trip.
 
 ### Phase 3: every setting through the vault

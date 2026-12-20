@@ -37,7 +37,7 @@ async function boot(ctx, which = 'new', opts = {}) {
   const res = await mods.store.bootVault({ adapter: ctx.adapter, realLocal: ctx.local, ui: { unlock: async ({ vault }) => vault.unlock('pw') } });
   const docsPlain = new Map(readyDocs.map((d) => [d.id, d]));
   const docs = { all: async () => [...docsPlain.values()], put: async (d) => { docsPlain.set(d.id, d); } };
-  const control = mods.control.createVaultControl({ app: mods.store.app, adapter: ctx.adapter, realLocal: ctx.local, realSession: ctx.session, docs, dropDocsDb: async () => {}, iterations: FAST, reload: () => {} });
+  const control = mods.control.createVaultControl({ app: mods.store.app, adapter: ctx.adapter, realLocal: ctx.local, realSession: ctx.session, docs, dropDocsDb: opts.dropDocsDb || (async () => {}), iterations: FAST, reload: () => {} });
   return { mods, res, control, app: mods.store.app, docs, docsPlain, get: (k) => mods.store.appLocal.getItem(k) };
 }
 /** Hold the first call of an adapter method until released. */
@@ -393,4 +393,30 @@ test('control: without serialisation overlapping cleanups both run', async () =>
   const b = await boot(ctx, 'new-no-serialize'); const g = gate(ctx.adapter, 'readLog');
   const c1 = b.control.removePlaintext(); await g.entered; const c2 = b.control.removePlaintext(); g.release();
   const out = await Promise.allSettled([c1, c2]); assert.equal(out.filter((o) => o.status === 'fulfilled').length, 2, 'the defect: two transitions interleaved');
+});
+
+test('interrupted picture cleanup leaves the warning and a single retry while overlapping calls cannot erase new data', async () => {
+  const ctx = ctxOf({ 'plc.prefs.v1': PREFS });
+  await makeVault(ctx, s => s.setKv('l/plc.prefs.v1', PREFS));
+  let attempts = 0, entered, resume;
+  const pending = new Promise(resolve => { entered = resolve; });
+  const pause = new Promise(resolve => { resume = resolve; });
+  const { control } = await boot(ctx, 'new', { dropDocsDb: async () => {
+    attempts++;
+    if (attempts === 1) { entered(); await pause; throw new Error('blocked'); }
+    if (attempts === 2) ctx.local.setItem('plc.prefs.v1', 'changed during cleanup');
+  } });
+  const first = control.removePlaintext();
+  await pending;
+  assert.ok(control.plaintextRemaining().includes('plc.prefs.v1'));
+  const other = Array.from({ length: 4 }, () => assert.rejects(control.removePlaintext(), busy));
+  resume();
+  await Promise.all([assert.rejects(first, /blocked/), ...other]);
+  assert.equal(attempts, 1);
+  assert.equal(ctx.local.getItem('plc.prefs.v1'), PREFS);
+  const result = await control.removePlaintext();
+  assert.ok(result.kept.some(k => k.key === 'plc.prefs.v1'));
+  assert.equal(ctx.local.getItem('plc.prefs.v1'), 'changed during cleanup');
+  ctx.local.setItem('plc.prefs.v1', PREFS);
+  assert.ok((await control.removePlaintext()).removed.includes('plc.prefs.v1'));
 });
