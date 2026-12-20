@@ -15,6 +15,9 @@ import { REGISTRY_KEY, parseRegistry, findNewer, stampedRegistry } from "./data-
 
 export const VAULT_WRITER_LOCK = "plc-vault-writer";
 export const VAULT_MARKER = "plc.vault.v1"; // plain: "1" or JSON { autoMinutes }. Lets the page paint the locked state before IndexedDB answers.
+// Internal records never enter the local/session mirrors or plaintext restore.
+const CORRESPONDENCE = "meta/identityCorrespondence.v1";
+const IMAGE_PROVIDER = "meta/imageProvider.v1";
 const SOURCE_TOKENS = "meta/modelSourceTokens.v1";
 const THREADS = "chatThreads", THREAD_ORDER = "l/chatThreads.order", REMEMBER = "meta/rememberKeys";
 /** chatConfig holds the current API key too; when keys are not remembered the stored copy has it blanked (this visit keeps the full copy in memory). */
@@ -378,6 +381,13 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
       inFlight = entry;
       return entry.promise;
     },
+    identityCorrespondence() {
+      return session && !session.locked ? session.state.kv.get(CORRESPONDENCE) ?? null : null;
+    },
+    imageProvider() {
+      return session && !session.locked && this.exclusive && rememberKeys
+        ? session.state.kv.get(IMAGE_PROVIDER) ?? null : null;
+    },
     withIdentityLinkWrite({ guard }, run) {
       const store = this;
       return store.transition("identity-link", async fence => {
@@ -404,6 +414,25 @@ export function createAppStorage({ realLocal, realSession, onRemoval = () => {},
               throw new VaultError("identity-link-unreconciled", "Reopen the vault to read the stored identity links.");
             }
             return stored;
+          },
+          async putCorrespondence(expected, next, beforeAppend) {
+            check();
+            const stored = await readbackState({ adapter, session });
+            check();
+            if (stored.damaged.length || (stored.kv.get(CORRESPONDENCE) ?? null) !== expected ||
+                (stored.kv.get(ns("local", IDENTITY_LINKS)) ?? null) !== identityMirror() ||
+                store.identityCorrespondence() !== expected) {
+              throw new VaultError("identity-link-unreconciled", "Reopen the vault to read the stored confirmations.");
+            }
+            const options = { guard: () => { check(); return true; }, beforeAppend };
+            if (next === null) await session.delKv(CORRESPONDENCE, options);
+            else await session.setKv(CORRESPONDENCE, next, options);
+            check();
+            const after = await readbackState({ adapter, session });
+            check();
+            if (after.damaged.length || (after.kv.get(CORRESPONDENCE) ?? null) !== next) {
+              throw new VaultError("unconfirmed", "The confirmation change could not be checked.");
+            }
           },
           async putKV(key, expected, next, { beforeCommit } = {}) {
             if (key !== IDENTITY_LINKS || typeof next !== "string") {

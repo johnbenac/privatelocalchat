@@ -687,3 +687,32 @@ test('encrypted expiry after append preserves receipt, memory and visible mirror
   assert.equal(r.app.local.getItem(key), expected);
   assert.deepEqual(await store.add(proof), { ok: false, code: 'handoff-expired' });
 });
+
+test('an older vault reader preserves unfamiliar evidence, never restores it to plaintext, and unlink retires the pair', async () => {
+  const r = await rig();
+  const internal = 'meta/identityCorrespondence.v1';
+  const pair = { linkIds: ['link-one', 'link-two'], opaque: 'synthetic evidence' };
+  const raw = JSON.stringify({ format: 1, records: [pair] });
+  const store = r.linked();
+  await store.add(candidate('one'));
+  await r.linked('link-two').add(candidate('two'));
+  await r.session.setKv(internal, raw);
+  await r.session.compact();
+  await r.reopen();
+  assert.equal(r.app.identityCorrespondence(), raw);
+  assert.deepEqual(store.confirmations(), [pair]);
+  assert.equal(JSON.stringify(r.app.snapshot()).includes(pair.opaque), false);
+  r.app.detach();
+  assert.deepEqual(store.confirmations(), []);
+  await r.reopen();
+  const outcomes = await Promise.all(Array.from({ length: 8 }, () => store.remove('link-one')));
+  assert.equal(outcomes.filter(result => result.status === 'removed').length, 1);
+  await r.reopen();
+  assert.deepEqual(store.confirmations(), []);
+  assert.equal(r.app.identityCorrespondence(), null);
+  assert.deepEqual((await store.read()).links, [record('two')]);
+  await r.session.setKv(internal, raw);
+  await r.control.disable(passphrase);
+  assert.equal(r.realLocal.getItem(internal), null);
+  assert.equal(r.realLocal.getItem(key), encode([record('two')]));
+});

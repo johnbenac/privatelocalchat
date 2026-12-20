@@ -142,6 +142,28 @@ export function createIdentityLinkStore({
     }
   }
 
+  // Link IDs identify this particular pair of local link records. If an
+  // older build unlinks one, or a crash interrupts cleanup, a stale record
+  // cannot attach to a later sign-in with the same issuer and subject.
+  function evidence(raw) {
+    if (raw === null) return { format: 1, records: [] };
+    const doc = JSON.parse(raw);
+    if (doc?.format !== 1 || !Array.isArray(doc.records) ||
+        !doc.records.every(r => Array.isArray(r?.linkIds) && r.linkIds.length === 2 &&
+          r.linkIds.every(isId) && r.linkIds[0] !== r.linkIds[1])) throw new Error('Unknown confirmation format');
+    return doc;
+  }
+
+  function confirmations() {
+    try {
+      if (!isEncrypted()) return [];
+      const current = decodeIdentityLinks(storage.getItem(key));
+      if (!current.ok) return [];
+      const ids = new Set(current.document.links.map(link => link.id));
+      return evidence(vault.identityCorrespondence()).records.filter(r => r.linkIds.every(id => ids.has(id)));
+    } catch { return []; }
+  }
+
   async function mutate(plan, beforeCommit) {
     if (beforeCommit && !beforeCommit()) return refuse('handoff-expired');
     if (!locks?.request) return refuse('unsupported');
@@ -178,6 +200,17 @@ export function createIdentityLinkStore({
         const receipt = await mode.putKV(key, raw, next, { beforeCommit });
         if (receipt.status === 'not-written') return refuse(beforeWrite(encrypted) || receipt.reason || 'write-refused');
         if (receipt.status !== 'committed' || receipt.observed !== next || !guard()) return refuse('unconfirmed');
+        if (encrypted && outcome.status === 'removed') {
+          const previous = vault.identityCorrespondence?.() ?? null;
+          if (previous !== null) {
+            const doc = evidence(previous);
+            const ids = new Set(links.map(link => link.id));
+            const records = doc.records.filter(r => r.linkIds.every(id => ids.has(id)));
+            if (records.length !== doc.records.length) {
+              await mode.putCorrespondence(previous, records.length ? JSON.stringify({ ...doc, records }) : null);
+            }
+          }
+        }
         return outcome;
       }, { signal: controller.signal });
       if (encrypted) return await vault.withIdentityLinkWrite({ guard }, underFeatureLock);
@@ -232,5 +265,5 @@ export function createIdentityLinkStore({
     });
   }
 
-  return { read, add, remove };
+  return { read, add, remove, confirmations };
 }
