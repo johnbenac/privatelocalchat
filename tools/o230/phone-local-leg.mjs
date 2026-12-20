@@ -13,6 +13,7 @@ import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { parseArgs } from 'node:util'
 import { mapDesign } from './local-leg-core.mjs'
+import { createPageAsync } from './phone-async.mjs'
 
 const { values: options } = parseArgs({ options: {
   lane: { type: 'string', default: '/var/lib/cosmoshot/t2616-plc-20261216' },
@@ -41,7 +42,7 @@ const pins = {
   node: process.version, kitSha256: options['kit-sha'], tier: options.tier ?? 'kit default',
   archiveSha256: 'da08665120e8db9f2620bd55a807d990a27d8f37b7640ad54ed90537fb9bdee8',
   instructionSha256: '65b8323f7e61c62f7679e6ec66456a26290d6642931823e1961309eda693f9c9',
-  sources: Object.fromEntries(['phone-local-leg.mjs', 'local-leg-core.mjs'].map(f => [f, sha(local(f))]))
+  sources: Object.fromEntries(['phone-local-leg.mjs', 'local-leg-core.mjs', 'phone-async.mjs'].map(f => [f, sha(local(f))]))
 }
 assert.equal(pins.node, 'v22.24.0')
 const root = mkdtempSync(join(resolve(options.scratch ?? dirname(out)), 'plc-phone-local-'))
@@ -90,13 +91,9 @@ async function phone(command) {
   return answer
 }
 const js = async (script, args = []) => (await phone({ op: 'js', script, args })).value
-async function ajs(body, args = [], t = 60) {
-  const script = 'const done = arguments[arguments.length - 1];' +
-    'Promise.resolve().then(async () => {' + body + '}).then(done, e => done({ failed: String(e && e.message) }))'
-  const { value } = await phone({ op: 'ajs', script, args, t })
-  if (value?.failed) throw Error('page: ' + value.failed)
-  return value
-}
+// Never execute_async_script on the phone: it answers a counter, not the result (phone-async.mjs).
+const pageAsync = createPageAsync(phone)
+const ajs = (body, args = [], t = 60) => pageAsync(body, args, t)
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 // The whole-device cut lasts at most 300 s and cannot be re-armed while on: renew it just before
@@ -126,18 +123,33 @@ const cut = {
   }
 }
 
+// A new page has a new time origin, seconds later. Safari's performance.timeOrigin also drifts by
+// hundredths of a millisecond within one page (seen on the 15 Pro, 20 Dec 2026: .26 to .56 in 40 s),
+// so an exact comparison reads a live page as reloaded.
+const newPage = (later, earlier) => Math.abs(later - earlier) > 1000
 const probe = 'const s = document.querySelector("[role=status]");' +
   'return { status: s && s.textContent, busy: !!document.querySelector("form button")?.disabled,' +
   ' timeOrigin: performance.timeOrigin, kit: !!window.t2607 }'
+// A trusted tap first. Safari's automation refuses a touch whose page position is below the first
+// screen height (TargetOutOfBounds, whatever the scroll; seen on the 15 Pro, 20 Dec 2026, when the
+// restored journal pushed the buttons down): then the button is clicked by script, and recorded.
+async function press(value) {
+  const selector = 'button[value="' + value + '"]'
+  const answer = JSON.parse((await tool(['ctl', JSON.stringify({ op: 'tap', selector })], 80000)).trim())
+  if (!answer.error) return
+  if (!/TargetOutOfBounds/.test(answer.error)) throw Error('phone tap: ' + answer.error.split(':')[0])
+  await js('document.querySelector(arguments[0]).click(); return true', [selector])
+  ;(observations.scriptClicks ??= []).push({ phase, value })
+}
 async function act(value, expected, minutes) {
   const before = await js(probe)
   const start = Date.now()
-  await phone({ op: 'tap', selector: 'button[value="' + value + '"]' })
+  await press(value)
   let state
   for (const end = start + minutes * 60000; ; await sleep(value === 'install' ? 15000 : 5000)) {
     await cut.keep()
     state = await js(probe)
-    if (state.timeOrigin !== before.timeOrigin || !state.kit) {
+    if (newPage(state.timeOrigin, before.timeOrigin) || !state.kit) {
       observations.reloadedDuring = value
       throw Error('page reloaded during ' + value + ' (a browser content process end, probably memory)')
     }
@@ -240,7 +252,7 @@ async function main() {
   const reopened = await ready()
   const navigation = await js('const n = performance.getEntriesByType("navigation")[0];' +
     ' return { type: n.type, transferSize: n.transferSize, timeOrigin: performance.timeOrigin, onLine: navigator.onLine }')
-  assert.notEqual(navigation.timeOrigin, before)
+  assert.ok(newPage(navigation.timeOrigin, before), 'the cold reload made a new page')
   result.coldReload = { ...navigation, controller: reopened.controller, ms: Date.now() - reloadStart }
   const restored = await readJournal()
   assert.deepEqual(summary(restored), summary(online))
@@ -286,7 +298,7 @@ try {
     limits: {
       device: 'The reserved iPhone 15 Pro, Safari automation session (ephemeral website data), Infra T2617 lane.',
       network: 'Whole-device offline: boiler test-AP cut (reject), at most 300 s each, renewed with a short gap if a turn runs longer (gaps recorded).',
-      input: 'Words are set in the field by script (iOS Safari does not commit automation keystrokes); buttons by trusted taps.',
+      input: 'Words are set in the field by script (iOS Safari does not commit automation keystrokes); buttons by trusted taps, except one below the first screen height, which Safari\'s automation refuses (clicked by script, listed in observations.scriptClicks).',
       speech: 'A committed local-model utterance from Offer a turn. No text-to-speech audio.',
       lifecycle: 'A cold page reload during the cut; no OS suspension, Safari restart or device restart.'
     },

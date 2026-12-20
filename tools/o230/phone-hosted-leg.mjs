@@ -3,7 +3,7 @@
 // The real iPhone (Safari, steered through Infra's session.sh) and a desktop Chromium on this host
 // load the same page from one public HTTPS name, served by this process on a loopback port.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -11,8 +11,9 @@ import { createRequire } from 'node:module'
 import { arch, hostname, platform, release } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { parseArgs } from 'node:util'
+import { parseArgs, promisify } from 'node:util'
 import { chromium } from 'playwright'
+import { createPageAsync } from './phone-async.mjs'
 import { createPageServer } from './phone-hosted-server.mjs'
 
 const { values: options } = parseArgs({ options: {
@@ -37,7 +38,7 @@ const local = file => readFileSync(new URL(file, import.meta.url))
 const pins = {
   node: 'v22.24.0', playwright: '1.59.1', chromium: '147.0.7727.15',
   archive: 'da08665120e8db9f2620bd55a807d990a27d8f37b7640ad54ed90537fb9bdee8',
-  sources: Object.fromEntries(['client.mjs', 'phone-page.html', 'phone-hosted-server.mjs', 'phone-hosted-leg.mjs']
+  sources: Object.fromEntries(['client.mjs', 'phone-page.html', 'phone-hosted-server.mjs', 'phone-hosted-leg.mjs', 'phone-async.mjs']
     .map(file => [file, sha(local(file))]))
 }
 assert.equal(process.version, pins.node)
@@ -48,19 +49,24 @@ const root = mkdtempSync(join(resolve(options.scratch ?? dirname(out)), 'plc-pho
 const state = join(root, 'state')
 
 // Infra's tool; its JSON answer never carries the page's credentials (they stay in the pages).
-function tool(args, timeout = 120000) {
-  return execFileSync(options.session, args, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'] })
+// Asynchronous on purpose: the page server lives in this process, and a synchronous call would
+// hold the event loop while the phone waits for that very server (a deadlock until the timeout).
+const execFileAsync = promisify(execFile)
+async function tool(args, timeout = 120000) {
+  return (await execFileAsync(options.session, args, { encoding: 'utf8', timeout })).stdout
 }
-function phone(command) {
-  const answer = JSON.parse(tool(['ctl', JSON.stringify(command)], ((command.t ?? 40) + 40) * 1000).trim())
+async function phone(command) {
+  const answer = JSON.parse((await tool(['ctl', JSON.stringify(command)], ((command.t ?? 40) + 40) * 1000)).trim())
   if (answer.error) throw Error('phone ' + command.op + ': ' + answer.error.split(':')[0])
   return answer
 }
-const call = 'const done = arguments[arguments.length - 1];' +
-  'window.leg(arguments[0], arguments[1]).then(done, e => done({ failed: e.message }))'
-function onPhone(name, input = {}) {
-  const { value } = phone({ op: 'ajs', t: 60, script: call, args: [name, input] })
-  if (!value || value.failed) throw Error('phone step ' + name + ': ' + (value?.failed ?? 'no answer'))
+// Never execute_async_script on the phone: it answers a counter, not the result (phone-async.mjs).
+const pageAsync = createPageAsync(phone)
+async function onPhone(name, input = {}) {
+  let value
+  try { value = await pageAsync('return await window.leg(arguments[0], arguments[1])', [name, input], 90) }
+  catch (e) { throw Error('phone step ' + name + ': ' + e.message.replace(/^page: /, '')) }
+  if (!value) throw Error('phone step ' + name + ': no answer')
   return value
 }
 async function waitFor(test, ms, what) {
@@ -74,28 +80,28 @@ async function waitFor(test, ms, what) {
 const realPhone = {
   kind: 'iPhone Safari (Infra T2617 lane)',
   async open(url) {
-    tool(['start', '1'])
+    await tool(['start', '1'])
     this.started = true
     const dir = join(lane, 'evidence')
     this.dir = join(dir, readdirSync(dir).filter(d => d.startsWith('session-')).sort().pop())
-    phone({ op: 'get', url })
-    await waitFor(() => phone({ op: 'js', script: 'return window.legReady === true' }).value, 30000, 'the phone page')
+    await phone({ op: 'get', url })
+    await waitFor(async () => (await phone({ op: 'js', script: 'return window.legReady === true' })).value, 30000, 'the phone page')
   },
   step: async (name, input) => onPhone(name, input),
-  shot: async name => { phone({ op: 'shot', name }) },
-  cut: async () => { tool(['cut', options.cut, 'reject']) },
-  uncut: async () => { tool(['uncut']) },
-  reach: async () => phone({ op: 'ajs', t: 20, script: 'const done = arguments[0];' +
-    "fetch('/.well-known/o230-person-service', { cache: 'no-store' }).then(r => done(r.ok), () => done(false))" }).value,
+  shot: async name => { await phone({ op: 'shot', name }) },
+  cut: async () => { await tool(['cut', options.cut, 'reject']) },
+  uncut: async () => { await tool(['uncut']) },
+  reach: async () => pageAsync("return await fetch('/.well-known/o230-person-service', { cache: 'no-store' })" +
+    '.then(r => r.ok, () => false)', [], 20).catch(() => false),
   async close() {
     if (!this.started) return {}
     const log = readFileSync(join(this.dir, 'drive.jsonl'), 'utf8')
-    tool(['stop'])
+    await tool(['stop'])
     this.started = false
     const lockdown = log.split('\n').filter(Boolean).map(line => JSON.parse(line)).find(r => r.kind === 'lockdown')
     return { product: lockdown?.product, os: lockdown?.os, session: this.dir, driveLogSha256: sha(log) }
   },
-  abort() { if (this.started) tool(['stop']) }
+  abort() { if (this.started) execFileSync(options.session, ['stop'], { stdio: 'ignore', timeout: 120000 }) }
 }
 // Rehearsal: a second Chromium context, its requests blocked while "cut".
 function rehearsalPhone(browser) {
