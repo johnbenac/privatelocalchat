@@ -322,7 +322,7 @@
     {
       "files": {
         "LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
-        "THIRD-PARTY-NOTICES.md": "281a2d993c63be3434ba69054053780c00c5064076675d1c05d7341138ca94aa",
+        "THIRD-PARTY-NOTICES.md": "ce1a4fa17350fbd4588cf82df736d4cd334eebc3eec8d6612080da4d5f51a8e4",
         "adapters/mock.mjs": "d5caf41b2eddec011d01e4711f0f5bd38171279f02317c5205ddc5be27ed7b62",
         "adapters/webgpu.mjs": "1bef792ac631b65f7e28d2c151db7f6dea77b0e9d4b0f85141e995827da415c3",
         "adapters/webllm.mjs": "340173cb3b790e88ece2d17c8528ebe2908b993fa9f708dd6271d719b8b4d0d3",
@@ -370,6 +370,7 @@
         "ort-share.mjs": "e54721e29a32ce2ffe8e54d120aa77c8b59fca3a447b052f930ab42495639289",
         "prepare-device.mjs": "c5eb17d1eb4c31f4e548015fbc273cc54091db6bbb24577cd78989ee627904ab",
         "production-runtime.json": "7ffe6a49dedaafd181e5d067b6148f19adc8e727149285b1bfb554d405a1be41",
+        "provider-openai-compatible.mjs": "74153a833738782d5b02985116726362ba0527257aebc66d52af33b3ce442565",
         "registry-core.mjs": "381b671425a83227d7f3e409c07f7a9b316139eb6aa4df802bd5d9abcab1ebc4",
         "registry.mjs": "d0f7c2eae2e1a8fb16f0fb8090cbd879396c64a643d2030ed11b2490aad0457d",
         "runtime.mjs": "19c576424b1dc2092dd14574e60007f738741b3e3c7661d0a1e1b9a549719013",
@@ -413,13 +414,13 @@
       "name": "model-runtime",
       "owner": "plc",
       "package": {
-        "file": "model-runtime-1.17.1.tar.gz",
-        "sha256": "9790318d9f05299799b1564f9e445da2770fde83dbd18798ad330aeff81507ff",
+        "file": "model-runtime-1.18.0.tar.gz",
+        "sha256": "35d0e2415e26e778c9749e08825afa8b9be5af8a6ea6b0de55ac0c4e6205d5c6",
         "type": "generic"
       },
       "path": "runtime/providers",
-      "tree_sha256": "74e2b35444bd3ed317b68611e9296ef59a40568489299fc85adb3bff8a1caec4",
-      "version": "1.17.1"
+      "tree_sha256": "8f0233e95bef0f5d825eaa6f9f26eaaeff4aa3586a8378d7de255a523a47dfdc",
+      "version": "1.18.0"
     },
     {
       "files": {

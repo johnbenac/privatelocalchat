@@ -15,3 +15,10 @@ model source.
 
 The sizes and SHA-256 values of the vendored runtimes are pinned in `runtime/providers/production-runtime.json` and
 `runtime/providers/catalog-data.mjs`. An application that vendors this package keeps this file and `LICENSE` with it.
+
+## OpenAI-compatible provider adapter
+
+`runtime/providers/provider-openai-compatible.mjs` adapts Cosmogenitor's
+`site/src/core/provider-openai-compatible.mjs` at 894f04c336f62ee88a9cf763853a11a27dc81603
+under AGPL-3.0-only (see LICENSE). This version relocates the speech import and binds the host's
+provider contract and validators in a factory. The source comparison test checks the remaining code.
