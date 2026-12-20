@@ -90,3 +90,38 @@ The disposable shell does not run the historical Mini model.
 ```sh
 PLC_E2E_PROFILE_ROOT=/media/Vivarium/plc node --test tests/o230-capture.browser.mjs
 ```
+
+## Controller transfer
+
+Run the transfer CLI only under the private, controller-owned run directory
+after verifying the deployment, generation, session and grant. DevOps
+provides the immutable inputs under `in/desktop` and `in/phone`. The CLI
+checks record consistency. It cannot authenticate the controller.
+
+```sh
+node tools/o230/device-transfer.mjs --root "$RUN" --device desktop --seed --prepare
+node tools/o230/device-transfer.mjs --root "$RUN" --device desktop --seed < seed.json
+```
+
+The first invocation emits only the enrollment subset, next sequence,
+parents and frontier. Keep that output private. The second reads a one-record
+array captured from the enrolled browser. It writes the original entry and
+receipt, then publishes `out/seed/manifest.json` and prints 1. A partial
+output directory blocks retries. Preserve it for reconciliation.
+
+After host acknowledgement, obtain both disconnect observations from
+controller replay. Each must contain the same sole desktop seed with
+original receipt bytes. Check this across both devices before dispatch.
+Use the two commands again for each device without `--seed`, substituting
+`desktop` or `phone` and the corresponding new record only. Both offline
+entries descend from the same observed seed. The desktop advances to 2
+and the fresh phone starts at 1. An additional visible predecessor or
+unknown frontier requires a new review of this bounded exercise.
+
+DevOps verifies the raw bytes independently of the manifest before
+admission. The outputs under `out/desktop` and `out/phone` are local claims
+until the controller separately records retention and verifies replay.
+
+```sh
+DEVICE_TRANSFER_ROUNDS=20 node --test tests/o230-device-transfer.test.mjs
+```
