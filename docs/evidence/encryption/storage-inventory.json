@@ -649,6 +649,7 @@
       "chat/mind/mind-store.mjs",
       "chat/mind/relay-token.mjs",
       "chat/models/image-files.mjs",
+      "chat/models/model-file-export.mjs",
       "chat/models/services.mjs",
       "chat/presentation/keeper.mjs",
       "chat/provider/provider-settings.mjs",

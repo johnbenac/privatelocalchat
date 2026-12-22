@@ -81,6 +81,27 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
     siteLinks().has("help") ? h("p", { class: "hint-text" }, "Trouble? ", h("a", { href: siteLinks().href("help", "stalled-download"), target: "_blank", rel: "noopener", text: "Download stuck" }), " · ", h("a", { href: siteLinks().href("help", "load-failure"), target: "_blank", rel: "noopener", text: "Load failure" })) : null);
   langSection.append(row("Where replies run", "On this device, or an outside provider you choose.", seg), installed, langDetails, langStatus, langProgress, readiness, gpuBox, hint, reloadRow, details);
 
+  // Save model file: the installed file of a one-file model, checked and handed to the browser's download (chat/models/model-file-export.mjs). Only the outcome is shown; nothing is recorded.
+  const saveStatus = h("p", { class: "set-note", id: "modelFileStatus", role: "status" });
+  installed.after(saveStatus);
+  let savingFile = false;
+  const handOver = async (blob, name) => {
+    const url = URL.createObjectURL(blob), link = h("a", { href: url, download: name });
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000); // the browser may ask the person before it starts reading
+    await new Promise((resolve) => setTimeout(resolve, 500)); // some browsers drop a second download started at the same moment
+  };
+  async function saveFile(vm) {
+    if (savingFile) return;
+    savingFile = true; saveStatus.dataset.error = "false"; saveStatus.textContent = "Checking the file of " + vm.label + " before saving it…"; paintLanguage();
+    try {
+      const { names } = await lm().saveModelFile(vm.id, handOver);
+      saveStatus.textContent = "Checked and handed to your browser to save: " + names.join(" and ") + ". " + (names.length > 1 ? "If the browser asks about more than one file, allow it, and keep the two together. " : "")
+        + (lm().modelFile(vm.id)?.own ? "On another device, use Import private GGUF on this page." : "On another device, use Select local model files and then Install selected files on this page.");
+    } catch (e) { saveStatus.dataset.error = "true"; saveStatus.textContent = e.message; }
+    finally { savingFile = false; paintLanguage(); }
+  }
+
   async function useAndLoad(vm) { const L = lm(); L.setMode("local"); await L.selectTier(vm.id); await L.ensureReady().catch(() => {}); }
   function languageActions(vm, L) {
     const controls = [];
@@ -90,23 +111,25 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
       if (run) controls.push(btn(ACTION_LABEL[act], run, act === "unload" || act === "cancel" ? "" : "primary"));
     }
     if (!vm.inUse && vm.installed && canRun) controls.push(btn("Use", () => { L.setMode("local"); L.selectTier(vm.id); }));
+    if (vm.installed && L.modelFile?.(vm.id)) { const save = btn("Save model file", () => saveFile(vm)); save.disabled = savingFile; controls.push(save); }
     if (vm.bytesOnDevice > 0 && vm.state !== "downloading") controls.push(btn("Remove", async () => { if (!await ask("Remove " + vm.label + "?", "It is deleted from this device. Your chats are kept, and you can download it again later.", "Remove")) return; try { await L.removeTier(vm.id); await L.inspectAll(); } catch (e) { app.toast?.(e.message); } paintLanguage(); }, "danger"));
     return controls;
   }
-  let withheldChecked = false;
+  let withheldChecked = false, savedChecked = false;
   function paintLanguage() {
     const L = lm();
     segLocal.setAttribute("aria-pressed", String(L?.mode === "local")); segApi.setAttribute("aria-pressed", String(L?.mode === "api"));
     if (!L || !L.state) { installed.replaceChildren(h("div", { class: "set-row" }, h("div", { class: "set-text" }, h("div", { class: "set-desc", text: "Checking this device…" })))); return; }
     const rows = languageRows(L.state, { mode: L.mode, hide: L.qualityAvailable === false ? ["default"] : [], waiting: Boolean(L.view?.waitingForConnection) });
     if (!withheldChecked && L.inspectWithheld && !L.state.busy) { withheldChecked = true; L.inspectWithheld().catch(() => {}); }
+    if (!savedChecked && L.inspectUnchecked && !L.state.busy && document.body.classList.contains("settings-open")) { savedChecked = true; L.inspectUnchecked().catch(() => {}); }
     const gone = withheldChoiceNote(L.state);
     // a model this version no longer offers, still on this device: only to remove its files
     const left = withheldRows(L.state);
     const total = [...rows, ...left].reduce((n, r) => n + (r.bytesOnDevice || 0), 0);
     patchCard(installed, () => [
       gone ? h("div", { class: "set-note", role: "status", id: "withheldChoiceNote", text: gone }) : null,
-      ...rows.map((vm) => rowEl(vm, { controls: languageActions(vm, L) })),
+      ...rows.map((vm) => rowEl(vm, { controls: languageActions(vm, L), extraDesc: [vm.installed ? L.modelFile?.(vm.id)?.licenceLine : ""] })),
       ...left.map((vm) => rowEl(vm, { controls: [btn("Remove", async () => { if (!await ask("Remove " + vm.label + "?", "It is deleted from this device. Your chats are kept. This model is not available in this version, so it cannot be downloaded again here.", "Remove")) return; try { await L.removeTier(vm.id); await L.inspectAll(); } catch (e) { app.toast?.(e.message); } }, "danger")] })),
       h("div", { class: "set-row" }, h("div", { class: "set-text" }, h("div", { class: "set-label", text: "Total on this device" }), h("div", { class: "set-desc", text: total < 1e5 ? "Nothing downloaded" : sizeText(total) })), h("div", { class: "set-control" })),
     ]);
@@ -477,7 +500,7 @@ export function buildModelsPage({ app, h, row, btn, moved, chooseVoice, voiceHin
         if (!input.files.length) return;
         try {
           lm().selectSourceFiles(input.files);
-          status.textContent = `Selected ${lm().selectedSourceFiles()} local files. Choose a compatible language model, then install the selected files.`;
+          status.textContent = `Selected ${lm().selectedSourceFiles()} local files. Install the selected files next: the model they belong to is chosen for you.`;
         } catch (error) {
           status.textContent = error.message;
         } finally {

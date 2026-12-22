@@ -7,6 +7,8 @@ import {buildPublicSite,loadSiteConfig,checkSiteConfig,siteConfigScript} from '.
 import {checkSiteJson,normalizedSiteLinks} from '../chat/site/site-links.mjs';
 import {buildAppConfig} from '../runtime/providers/app-config.mjs';
 import {CATALOG_DATA} from '../runtime/providers/catalog-data.mjs';
+import {LICENCE_TEXTS} from '../runtime/providers/catalog-tiers.mjs';
+import {SHIPPED_LICENCES} from '../chat/models/model-file-export.mjs';
 import {resolveTarget} from './targets.mjs';
 import {HEADER_RULES, IDENTITY_RETURN_FILE, IDENTITY_RETURN_HEADERS, IDENTITY_RETURN_PATH, toPagesHeaders} from './headers.mjs';
 import {buildIdentityAssets} from './identity-assets.mjs';
@@ -73,6 +75,12 @@ if(developmentNative?.compilerControl)build.developmentRuntime={nativeBuildId:de
 const releasePath='releases/'+commit;
 await mkdir(path.join(out,releasePath),{recursive:true});
 for(const item of ['local-models.js','local-models.css','conversation-messages.mjs','chat','runtime']) await rename(path.join(out,item),path.join(out,releasePath,item));
+// The licence texts that travel with a model file the person saves (chat/models/model-file-export.mjs): the publishers' own texts, each checked against its pin in the catalogue.
+for(const [tier,file] of Object.entries(SHIPPED_LICENCES)){
+ const text=await readFile(path.join('ops','cloudflare','licenses',file));
+ if(createHash('sha256').update(text).digest('hex')!==LICENCE_TEXTS[tier].sha256)throw new Error('The licence text '+file+' does not match its pin');
+ const to=path.join(out,releasePath,'chat','models','licences',file);await mkdir(path.dirname(to),{recursive:true});await writeFile(to,text);
+}
 // The vendored authored-profiles package (vendor/authored-profiles, read-only, pinned in vendor.lock.json) holds tests, examples and fixtures too: only the ten files of its neutral import closure
 // are shipped, in every build (a copy made for others included: the closure names no other project and no web address). tests/presentation-build.test.mjs computes the closure from the imports and fails on a difference.
 // the neutral entry's closure, then (the last seven) the main entry's extra files: rich character packages are received through that entry (chat/characters/character-package.mjs)

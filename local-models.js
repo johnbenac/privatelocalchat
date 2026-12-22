@@ -20,6 +20,7 @@ import {sourcePosture} from './chat/models/source-posture.mjs';
 import {ensureSourceNotice} from './chat/models/source-notice.mjs';
 import {createPromptCachePolicy} from './chat/models/prompt-cache.mjs';
 import {chooseStartingTier,probeServedTiers} from './chat/models/starting-model.mjs';
+import {savableModel,saveModelFile,tierForSelection} from './chat/models/model-file-export.mjs';
 
 // If the person has an encrypted vault, nothing below may read a saved setting until it is unlocked (the page's own script waits for the same answer).
 await bootVault();
@@ -251,6 +252,7 @@ const diagnosticsReady=new Promise(resolve=>{diagnosticsStarted=resolve;});
 window.__plcDiagnosticsStarted=diagnosticsStarted;
 /* DEV_DIAGNOSTICS_END */
 let state, env, downloadRecovery, preparer, activeGeneration = false;
+let startSettled=null; // the starting-model checks, which must not find the host busy with another check
 let initDone;const initFinished=new Promise(resolve=>{initDone=resolve;});
 const promptCache = createPromptCachePolicy();
 const modeKey = 'plc.inferenceMode.v1';
@@ -433,7 +435,20 @@ function modelArtifact(state, tier) {
     files.map(file => [file.path, file.bytes, file.sha256])]);
 }
 
+// What "Save model file" would hand over for one model, or null when it is not offered (chat/models/model-file-export.mjs).
+function modelFileOf(tier) {
+  const info=host.getState().tiers[tier]?.info;
+  if(!info||!modelCatalog.order.includes(tier))return null; // a model from the source's own list keeps its files elsewhere
+  return savableModel({tier,info,files:modelCatalog.tierFiles(tier,modelCatalog.resolveSources().sources,host.getState().variant.chosen),own:isPrivateTier(tier)});
+}
+
 window.localModels={
+  modelFile:modelFileOf,
+  async saveModelFile(tier,handOver) {
+    const model=modelFileOf(tier);
+    if(!model)throw new Error('This model cannot be saved as a file.');
+    return saveModelFile(model,{handOver});
+  },
   importPrivateModel,
   inspectOwnerModel,
   installOwnerModel,
@@ -455,6 +470,13 @@ window.localModels={
     await initFinished;
     if (!selectedFiles) throw new Error('Select local model files first.');
     if (host.getState().busy || downloadRecovery.state.pending) throw new Error('Finish or cancel the current model transfer first.');
+    // the files say which model they are for: on a fresh device it could not be chosen in the list without starting its download
+    // (a WebLLM model's compiled library is served by the app itself, so the selection never holds it)
+    const {sources}=modelCatalog.resolveSources(), {selection:{tier:current},variant:{chosen}}=host.getState();
+    const candidates=modelCatalog.order.filter(tier=>!isPrivateTier(tier)).map(tier=>({tier,
+      files:modelCatalog.tierFiles(tier,sources,chosen).filter(file=>file.scope!=='webllm/wasm').map(file=>({...file,rel:modelCatalog.relFor(tier,file,chosen)}))}));
+    const tier=tierForSelection(selectedFiles.files,candidates,current);
+    if(tier&&tier!==current){computedStart=null;await host.selectTier(tier,{confirmed:true});}
     host.setSources([selectedFiles]);
     try {
       return await host.install();
@@ -534,6 +556,8 @@ window.localModels={
   async freeMemory(){if(activeGeneration)throw new Error('Wait for the reply to finish, or press Stop.');userFreed=true;await host.unload();await host.inspect();},
   /** Check the downloaded files of every model (storage screen, so each can be removed). Tiers are checked one after another. */
   async inspectAll(){await initFinished;for(const tier of [...Object.keys(host.getState().tiers),...Object.keys(host.getState().withheld||{})]){try{await host.inspect(tier);}catch{/* recorded in the state */}}return host.getState();},
+  /** Check the files of the models not looked at yet on this page: at start only the chosen one is certain to be, and a saved model must not read "Not downloaded" in Settings. */
+  async inspectUnchecked(){await initFinished;await startSettled;for(const [tier,{install}] of Object.entries(host.getState().tiers)){if(install.checkedAt)continue;for(let i=0;i<1200&&host.getState().busy;i++)await new Promise(r=>setTimeout(r,100));/* the chosen model may be loading by itself */try{await host.inspect(tier);}catch{/* recorded in the state */}}return host.getState();},
   /** Check the files of the models this version no longer offers (so Settings can show a copy still on the device, to remove it). Once per page; a busy manager is tried again by the next call. */
   async inspectWithheld(){await initFinished;for(const tier of Object.keys(host.getState().withheld||{})){try{await host.inspect(tier);}catch{/* recorded in the state */}}return host.getState();},
   /** Delete one model's downloaded files (the person confirmed in the page). Unloads it first when it is the loaded one. */
@@ -629,5 +653,5 @@ try {
   await host.init({autoLoad:false});
   maybeAutoLoad();
   // Off the boot path: the checks can wait on a slow or held request, and the app must not wait for them.
-  settleStartingModel().catch(e=>console.warn('Could not settle the starting model',e?.name)).then(()=>maybeAutoLoad());
+  startSettled=settleStartingModel().catch(e=>console.warn('Could not settle the starting model',e?.name)).then(()=>maybeAutoLoad());
 } catch(e){showError(e);} finally {downloadRecovery.resume();initDone();}

@@ -69,6 +69,8 @@ The optional image service has a separate credential. Saving it requires an unlo
 
 The chat history file, a protected backup and a settings file are made in the browser and handed to the browser's download. The app keeps no copy of them and does not know where they go. The only trace is the time of the last export, kept in the preferences, which drives the backup reminder. The chat history file and a backup include the chats in Trash, but not temporary chats. The chat history file is readable by anyone who has it. A protected backup is encrypted under a password the person chooses. A settings file holds the endpoint, the model and the theme, and an API key only as described above.
 
+"Save model file" in Settings > Models hands the browser a copy of an installed on-device model and, where the licence asks for it, the licence text. These are the model's published files, or the person's own GGUF file, and hold nothing written in the app. Nothing is sent, and the app keeps no record that a file was saved.
+
 The selected encounter report is a separate readable local file made from the open saved conversation. The person chooses the recipients and saves the prepared file. It carries attributed events their selected audience may receive, with counts for withheld records. It leaves the source conversation unchanged and adds no export timestamp. The file contains no routing credentials or attachment bytes and carries no permission to admit the report as firsthand experience.
 
 ### What clearing site data removes
@@ -164,7 +166,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | OPFS model and voice files | `device` | runtime/providers/, chat/voice/voice-engine.mjs |
 | throw-away IndexedDB probe databases | `plain` | chat/connection/connection-glue.mjs, chat/connection/private-mode.mjs |
 
-48 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
+49 source files read or write browser storage; the list is in `files.list` of docs/evidence/encryption/storage-inventory.json.
 <!-- data-handling:storage:end -->
 
 ## 2. What the app sends over the network
