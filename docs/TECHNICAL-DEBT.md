@@ -34,7 +34,7 @@ Last reviewed: 2026-11-01. Related, not duplicated here: `docs/IPHONE-INVESTIGAT
 ## Privacy, security and data
 
 19. **API tokens live unencrypted in `sessionStorage`** (`chatConfig`, `chatEndpointTokens`). Fine for the threat model stated on the Privacy page, but worth revisiting if app lock should cover them.
-20. **Old settings links carry a plaintext token in the query string.** They are still read for compatibility and the Privacy page says so. Consider a sunset date for the legacy reader.
+20. **Old settings links carry a plaintext token in the query string.** *Closed 2026-12-22 (T3411):* they are no longer read when opened, only when pasted (`docs/SHARING-AND-TRANSFER.md`, Links from older versions). Opening one still discloses it to the host once.
 21. **Privacy statements are checked by reading code, not by a test.** "No analytics, no cookies, only these hosts" can drift silently. *Fix:* add a test that scans `index.html`, `local-models.js`, `chat/`, `runtime/` and the public pages for third-party hosts and tracking APIs and compares them with an allowlist.
 22. **Help copy names UI labels** ("Advanced model controls", "Verify / repair", "Remove download", ...). Renaming a control breaks the instructions without any test failing (it already happened once with the backup buttons). *Fix:* add a test that each quoted label exists in `index.html`.
 

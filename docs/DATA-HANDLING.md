@@ -234,7 +234,7 @@ The app has no page counting, no analytics and no tracking script, and its pages
 - **The API key** travels only if the person ticks "Include API token". It is then encrypted with a password the person chooses (PBKDF2-SHA-256, 600,000 rounds, AES-256-GCM, with the endpoint, model and theme bound to it). The app accepts any password, including a short or blank one. The password is not in the link; the person has to pass it on separately.
 - **Who can read it.** The endpoint, the model and the theme are readable by anyone who has the link, the QR code or the file. The browser does not send the part of an address after `#` to the host. After reading a link, the app removes it from the address bar.
 - **Where it opens.** The link's address is the address of the copy that made it, so opening it loads that copy and applies the settings there. A received key is attached only to the destination it was made for.
-- **Older links.** Links made by earlier versions put the settings, and even the key, in the query string, in plain text. This version still reads such links but never makes them. A query string is sent to the host and may be logged there.
+- **Older links.** Links made by earlier versions put the settings, and even the key, in the query string, in plain text. This version never makes such links and no longer reads them when they are opened: the first script of the page takes the values out of the address before the app starts, keeps none of them, and the app says so and offers a box. A link pasted into that box, or into Settings, "Paste a link", is read on the device and not opened. Opening an older link still sends its query string to the host once, before the app can act, and the host may log it.
 - If the person uses the device's share sheet to send the link, where it goes is the person's choice.
 
 ### h. Sharing the app
@@ -246,13 +246,13 @@ The "Share" entries (in the Explore list, in a menu and in Settings) appear only
 - **No account.** There is no sign-in, no registration, and nothing is sent to an account service.
 - **No cookies from the app.** The app's own code never reads or writes a cookie. One library bundled with the on-device model runtime has a fallback that would write a cookie for its log level if local storage were unavailable; it runs in the model worker, which has no document, so it does nothing there. A host may set cookies of its own.
 - **No third-party scripts.** The page loads scripts and styles from its own host only, and the headers the build declares include `Cross-Origin-Embedder-Policy: require-corp`, which makes a browser refuse cross-origin files that do not agree to being embedded. A host named in the source is contacted only if the person chooses it as a provider or follows a link to it (next section).
-- **Links out.** The app has links to the provider websites, to the project's repository and to documentation. A link is followed only when the person clicks it, opens in a new tab, and the browser sends the other site no more than the origin of this copy (scheme, host and port; `Referrer-Policy: strict-origin-when-cross-origin`).
+- **Links out.** The app has links to the provider websites, to the project's repository and to documentation. A link is followed only when the person clicks it, opens in a new tab, and the browser sends the other site no more than the origin of this copy (scheme, host and port; `Referrer-Policy: strict-origin`, which holds for requests to this copy's own host too).
 - **Links in a model's replies.** A reply can contain links to any site; only `http`, `https` and `mailto` links are made clickable. One opens in a new tab with `noopener noreferrer nofollow`, so the other site gets no referrer from the browser. An image in a reply is not fetched: it is drawn as a text link, "Image: ...", that the person may open. The address of a link in a reply is the model's to choose, not the app's.
 - **No development tooling.** The development diagnostics (a receiver that uploads state events) are built only for the project's own development site. A build for downloading cannot carry them, and `app` and `runkit` builds are refused on the development branch.
 
 ### j. Copy link with the current title, system prompt and prompt
 
-The chat menu has "Copy link with current title/system/prompt". It writes a link to the system clipboard (or shows it in a box to copy). The link is the address of this copy followed by a query string that holds the title of the open chat, its system prompt and the text in the message box, if each is not empty (`?title=...&system=...&prompt=...`). The link is made on the device and nothing is sent when it is made. Opening it, wherever the person pastes it, sends that query string to the host that serves the copy, and a host may log it; unlike the settings link of section g, nothing in it is after a `#`, and none of it is encrypted. The app reads these values on opening a link and starts a new chat from them. The link does not carry an API key.
+The chat menu has "Copy link with current title/system/prompt". It writes a link to the system clipboard (or shows it in a box to copy). The link is the address of this copy followed by `#chat=` and the Base64URL text of a small JSON object that holds the title of the open chat, its system prompt and the text in the message box, if each is not empty. The link is made on the device and nothing is sent when it is made. Like the settings link of section g, everything it carries is after the `#`, which a browser does not send to the host. None of it is encrypted: anyone who has the link can read it. The app reads these values on opening a link, starts a new chat from them, and takes them out of the address bar. The link does not carry an API key. Links made by earlier versions held the same text in the query string (`?title=...&system=...&prompt=...`); they are treated like the older settings links of section g.
 
 ### k. What the browser and the clipboard do
 
@@ -510,7 +510,7 @@ What the operator's own web server, proxy or host logs when it serves a copy is 
 
 These are the decisions the code cannot make for whoever runs a copy. Each one belongs in the notice you write for the people who use your copy. This document gives facts about the code. It is not legal advice, and following it does not make a copy comply with any law.
 
-1. **What your web server, proxy and host log, and for how long.** The code gives them requests to log: every page load, the app's files, `/sw.js`, `/version.json` about every 5 minutes for each open copy (section 2a), update checks (section 2e), and the model downloads if your host is the model source. Say what you record (addresses, times, browser names), who can read it, and how long you keep it. A settings link made by an older version has its settings, and possibly a key, in the query string, which reaches your log (section 2g). So does a link made with "Copy link with current title/system/prompt", whose query string holds a chat title, a system prompt and unsent message text (section 2j).
+1. **What your web server, proxy and host log, and for how long.** The code gives them requests to log: every page load, the app's files, `/sw.js`, `/version.json` about every 5 minutes for each open copy (section 2a), update checks (section 2e), and the model downloads if your host is the model source. Say what you record (addresses, times, browser names), who can read it, and how long you keep it. A settings link made by an older version has its settings, and possibly a key, in the query string, which reaches your log when it is opened (section 2g). So does an older link made with "Copy link with current title/system/prompt", whose query string holds a chat title, a system prompt and unsent message text (section 2j). Links this version makes send neither.
 2. **Which model source you use, and who runs it.** The shipped default is the project's content delivery network. If you keep it, the first model download shows the notice, and that host sees that downloads are requested. If you set your own source (`config/app-config.json`, `docs/APP-CONFIG.md`), you are that host to your users: you decide what it logs, and you must serve the right bytes. The app checks model, voice and matching-model files against pinned hashes whatever the source. Supply the matching-model set separately when preparing a source with `fetch-models.mjs`.
 3. **Any analytics, counting or other script you add.** The app has none. If you add a count at your edge or a script in a page of yours, say so. The assistant says that your host "counts page loads without cookies" only when the `site` block of your `config/site.json` sets `countsPageLoads` to true. Set it only if that is true, and take it out when it stops being true.
 4. **Where your privacy notice lives and how it is linked.** A copy with no privacy page draws no link to one. Put your page at `pages/privacy/index.html` in the operator folder and name it under `pages` in `config/site.json` (`docs/RUN-IT.md`, `docs/SITE-LINKS.md`). Behind another web server, build the copy with your own site manifest instead. The same file names the help, about and updates pages.
@@ -615,9 +615,10 @@ The app's own statements about data are not in this document. They are listed in
 | The model list is requested at start-up when there is an endpoint and no stored list | `index.html` | `!provider.models.length && provider.config.endpoint` |
 | A model list that arrived is stored, so a failed request leaves none | `chat/provider/provider-settings.mjs` | `storeModels(ids)` |
 | Local servers are offered in the provider list | `chat/provider/endpoint-options.mjs` | `http://localhost:11434/v1` |
-| Copy link puts the title, system prompt and message text in the query string | `chat/core/thread-state.mjs` | `params.set('prompt', prompt)` |
+| Copy link puts the title, system prompt and message text after the `#` | `chat/core/thread-state.mjs` | `makeChatLink(baseHref` |
 | Copy link is a menu entry of a chat | `chat/list/conversation-list.mjs` | `Copy link with current title/system/prompt` |
-| Opening such a link starts a chat from the query values | `chat/transfer/transfer-glue.mjs` | `parseUrlParams` |
+| Opening such a link starts a chat from its values | `chat/transfer/transfer-glue.mjs` | `openChatFromUrl` |
+| Private values in an older link's query string are taken out of the address first | `index.html` | `window.plcOldLink = true` |
 | Links in a model's replies open in a new tab without a referrer | `chat/markdown.mjs` | `noopener noreferrer nofollow` |
 | Images in a model's replies are not fetched | `chat/markdown.mjs` | `never fetched` |
 | Dictation uses the browser's speech recognition | `chat/voice/speech.mjs` | `startDictation` |
@@ -656,15 +657,15 @@ The app's own statements about data are not in this document. They are listed in
 | Any transfer password is accepted | `chat/transfer/transfer-ui.mjs` | `short or blank password` |
 | A transfer link opens the copy that made it | `chat/transfer/settings-transfer.mjs` | `transferOrigin` |
 | A key is attached only to the destination it was made for | `chat/transfer/settings-transfer.mjs` | `tokenBelongsTo` |
-| Older query-string links are still read, never made | `chat/transfer/settings-transfer.mjs` | `readLegacyQuery` |
-| The link is taken out of the address bar after reading | `chat/transfer/transfer-glue.mjs` | `clearTransferFromAddress` |
+| Older query-string links are read only when pasted, never made | `chat/transfer/chat-link.mjs` | `readPastedLink` |
+| The link is taken out of the address bar after reading | `chat/transfer/transfer-glue.mjs` | `clearFragment` |
 | Share entries appear only with a site identity | `chat/shell/shell.mjs` | `siteLinks().site` |
 | The shared content is fixed | `chat/transfer/product-share.mjs` | `shareData` |
 | A copy with no site identity has nothing to share | `chat/transfer/transfer-ui.mjs` | `names no public address` |
 | The cookie fallback of a bundled library cannot run in the model worker | `runtime/providers/vendor/webllm/web-llm-0.2.86.js` | `Use session cookie as fallback` |
 | The model runtime runs in a worker | `runtime/providers/engine-registry.mjs` | `lazyAdapter` |
 | The build declares Cross-Origin-Embedder-Policy | `scripts/headers.mjs` | `Cross-Origin-Embedder-Policy` |
-| The build declares the referrer policy | `scripts/headers.mjs` | `strict-origin-when-cross-origin` |
+| The build declares the referrer policy | `scripts/headers.mjs` | `'strict-origin'` |
 | Development diagnostics are built only for the development site | `scripts/targets.mjs` | `devTooling` |
 | Development diagnostics are cut out of other builds | `scripts/build.mjs` | `DEV_DIAGNOSTICS_START` |
 | The vault is off unless ticked | `chat/lock/lock.mjs` | `encBox.checked = false` |

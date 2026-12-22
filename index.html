@@ -7,6 +7,22 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
   />
+  <script>
+    // First of all, before this page asks for anything else: a link from an older version may hold private text or an API token in the query string. Take it out of the address (it
+    // cannot be un-sent, but it is not repeated, shown or kept in history) and only note that it was there; the app then offers to read the link pasted (chat/transfer/transfer-glue.mjs).
+    (function () {
+      try {
+        if (location.pathname === '/connect/return' || !location.search) return;
+        var url = new URL(location.href), found = false;
+        ['title', 'chat', 'name', 'system', 'systemPrompt', 'system_prompt', 'prompt', 'message', 'msg', 'settings', 'endpoint', 'token', 'model', 'theme'].forEach(function (key) {
+          if (url.searchParams.has(key)) { found = true; url.searchParams.delete(key); }
+        });
+        if (!found) return;
+        window.plcOldLink = true;
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      } catch (e) { /* a browser without URL cannot run the app either */ }
+    })();
+  </script>
   <title>Private Local Chat | AI chat in your browser</title>
   <meta name="description" content="AI chat in your browser, on your device or on a provider you choose." />
   <!--site-head-->
@@ -298,6 +314,7 @@
           <div class="flow-entry-actions">
             <button type="button" id="transferSettingsBtn" class="secondary">Transfer settings</button>
             <button type="button" id="importConfigBtn" class="secondary">Import settings file</button>
+            <button type="button" id="pasteLinkOpenBtn" class="secondary">Paste a link</button>
           </div>
           <div id="pendingTokenRow" class="pending-token" hidden></div>
         </section>
@@ -476,7 +493,7 @@
      * that a user cannot send a message until a thread is selected and the
      * endpoint and model are configured. Additionally, this version
      * supports pre-populating the chat title, system prompt, and message
-     * fields via URL query parameters. See the parseUrlParams() function.
+     * fields from a chat link (chat/transfer/chat-link.mjs).
      */
 
     (async () => {
@@ -1296,7 +1313,7 @@
         openAbout, openProviderSettings, createThread, getThread, setCurrentThreadId: id => { currentThreadId = id; }, renderThreadList: () => renderThreadList(), selectThread,
         updateChatAvailability, threadTitleInput, systemPromptInput, messageInput
       });
-      const { applyConfigFromUrl, importConfig, parseUrlParams } = transfer;
+      const { applyConfigFromUrl, importConfig, openChatFromUrl, openOldLinkNotice } = transfer;
       function loadTransferUi() { return transfer.loadTransferUi(); }
       function transferUiDiscardPending() { return transfer.transferUiDiscardPending(); }
 
@@ -1315,8 +1332,9 @@
         provider.restore();
         await applyConfigFromUrl();
         await loadThreads();
-        // Check if URL contains chat data and create a thread accordingly
-        await parseUrlParams();
+        // a chat link (#chat=) makes a new chat; a link from an older version is only offered to be pasted
+        await openChatFromUrl();
+        await openOldLinkNotice();
         // a preset or character link only opens a review box (the address is not changed); adding is the person's click. A link naming both opens neither.
         if (characters.addressConflict()) characters.openFromAddress(); else { assistant.openPresetFromAddress(); characters.openFromAddress(); }
         assistant.openResourceFromAddress(); // a discovery page's link only opens a box that asks for the downloaded file; nothing is fetched or added
@@ -1404,6 +1422,7 @@
         });
       }
       document.getElementById('transferSettingsBtn')?.addEventListener('click', async () => (await loadTransferUi()).openTransferSettings());
+      document.getElementById('pasteLinkOpenBtn')?.addEventListener('click', async () => (await loadTransferUi()).openPasteLink());
       let experienceExchangeUi;
       document.getElementById('experienceExchangeBtn')?.addEventListener('click', async () => {
         if (!experienceExchangeUi) {

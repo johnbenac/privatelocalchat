@@ -1,12 +1,13 @@
 // Moving settings and chats in and out of this page: the lazy-loaded transfer dialogs (chat/transfer/transfer-ui.mjs), the app object they are given, a settings link or
-// file opened here (reviewed before anything changes), and the title / system / prompt carried in the address.
-// createTransferGlue(host) returns { loadTransferUi, transferUiDiscardPending, applyConfigFromUrl, importConfig, parseUrlParams }.
+// file opened here (reviewed before anything changes), a chat link (`#chat=`), and links from older versions, which are only read when pasted.
+// createTransferGlue(host) returns { loadTransferUi, transferUiDiscardPending, applyConfigFromUrl, importConfig, openChatFromUrl, openOldLinkNotice }.
 //
 // host: provider (chat/provider/provider-settings.mjs), M(), moduleBase(), el, openAppDialog, showToast, loadRoberta(), importConfigInput, importInput, tokenInput, downloadText,
 // exportHistory, updateBackupNudge, threads(), folders(), assistant, prefs, savePrefs, loadDocModules, loadCrypto, buildBackup, openAbout, openProviderSettings, createThread, getThread,
 // setCurrentThreadId, renderThreadList, selectThread, updateChatAvailability, threadTitleInput, systemPromptInput, messageInput
 import { encounterId } from "../encounters/records.mjs";
 import { appSession } from "../vault/vault-store.mjs";
+import { CHAT_FRAGMENT_KEY, readChatFragment, readPastedLink } from "./chat-link.mjs";
 export function createTransferGlue(host) {
   const { provider, el, openAppDialog, showToast, importConfigInput, importInput, tokenInput, downloadText, exportHistory, updateBackupNudge,
     assistant, prefs, savePrefs, loadDocModules, loadCrypto, buildBackup, openAbout, openProviderSettings, createThread, getThread, renderThreadList,
@@ -67,6 +68,8 @@ export function createTransferGlue(host) {
     focusTokenField() {
       openProviderSettings(tokenInput);
     },
+    checkPastedLink,
+    openPastedLink,
     chooseSettingsFile: () => importConfigInput.click(),
     chooseChatFile: () => importInput.click(),
     downloadText,
@@ -113,24 +116,24 @@ export function createTransferGlue(host) {
     qrColors: () => (resolveTheme(provider.config.theme) === 'dark' ? { dark: '#f8fafc', light: '#111827' } : { dark: '#000000', light: '#ffffff' }),
     openAboutModal: () => openAbout()
   };
-  /** Take what this page's address carried out of the address bar once it has been read and kept. */
-  function clearTransferFromAddress(ST) {
+  /** Take one part of this page's fragment out of the address bar once it has been read. */
+  function clearFragment(key) {
     try {
       const url = new URL(window.location.href);
       const fragment = new URLSearchParams(url.hash.replace(/^#/, ''));
-      if (fragment.has('settings')) { fragment.delete('settings'); const rest = fragment.toString(); url.hash = rest ? '#' + rest : ''; }
-      ST.LEGACY_PARAMS.forEach(key => url.searchParams.delete(key));
+      fragment.delete(key);
+      const rest = fragment.toString(); url.hash = rest ? '#' + rest : '';
       history.replaceState(null, document.title, url.pathname + url.search + url.hash);
     } catch (err) {
-      console.warn('Unable to clear shared settings from the address:', err);
+      console.warn('Unable to clear the link from the address:', err);
     }
   }
-  /** A settings link opened here: a version 2 fragment decides, older query links still work. Reviewed before anything changes. */
+  /** A settings link opened here (`#settings=`). Reviewed before anything changes. Settings in a query string are never read from the address: see openOldLinkNotice. */
   async function applyConfigFromUrl() {
     const ST = await settingsTransferModule();
-    const incoming = ST.readIncoming({ hash: window.location.hash, search: window.location.search });
+    const incoming = ST.readIncoming({ hash: window.location.hash, search: '' });
     if (!incoming) return;
-    clearTransferFromAddress(ST);
+    clearFragment('settings');
     (await loadTransferUi()).reviewIncoming(incoming, { origin: 'link' });
   }
   /** A settings file chosen here (version 2 or an earlier export), through the same review. */
@@ -148,44 +151,46 @@ export function createTransferGlue(host) {
     }
   }
 
-  /**
-   * Parse the current URL's query parameters and, if any chat data is
-   * provided, prepopulate a new chat thread. Supported parameters:
-   *
-   *   - title: the chat title
-   *   - system: the system prompt
-   *   - prompt: the initial message to prefill in the message input
-   *
-   * If at least one of these parameters is present, a new thread is
-   * created (without altering existing ones) and selected. The chat
-   * remains disabled until the user configures an endpoint and model.
-   */
-   async function parseUrlParams() {
-     const params = new URLSearchParams(window.location.search);
-     const titleParam = params.get('title') || params.get('chat') || params.get('name');
-     const systemParam = params.get('system') || params.get('systemPrompt') || params.get('system_prompt');
-     const promptParam = params.get('prompt') || params.get('message') || params.get('msg');
-     // Only act if at least one parameter is present and no threads yet created via params
-     if (titleParam || systemParam || promptParam) {
-       // Create a new thread with provided values
-       const threadDetails = {
-         title: titleParam ? decodeURIComponent(titleParam) : 'New chat',
-         systemPrompt: systemParam ? decodeURIComponent(systemParam) : ''
-       };
-       const id = createThread(threadDetails);   // synchronous: the id is returned at once and is what is selected
-       host.setCurrentThreadId(id);
-      const threadObj = getThread(id);
-      // Insert into UI
-      renderThreadList();
-      selectThread(id);
-      // Overwrite fields with decoded values
-      threadTitleInput.value = threadObj?.title ?? threadDetails.title;
-      systemPromptInput.value = threadObj?.systemPrompt ?? threadDetails.systemPrompt;
-      if (promptParam) {
-        messageInput.value = decodeURIComponent(promptParam);
-      }
-      updateChatAvailability();
-    }
+  /** A new chat from a link's title, instructions and message. No existing chat is altered and nothing is sent: the message waits in the box. */
+  function openLinkedChat({ title, system, prompt }) {
+    const id = createThread({ title: title || 'New chat', systemPrompt: system });   // synchronous: the id is returned at once and is what is selected
+    host.setCurrentThreadId(id);
+    const thread = getThread(id);
+    renderThreadList();
+    selectThread(id);
+    threadTitleInput.value = thread?.title ?? title;
+    systemPromptInput.value = thread?.systemPrompt ?? system;
+    if (prompt) messageInput.value = prompt;
+    updateChatAvailability();
   }
-  return { loadTransferUi, transferUiDiscardPending, applyConfigFromUrl, importConfig, parseUrlParams };
+
+  /** A chat link opened here (`#chat=`, chat/transfer/chat-link.mjs): a new chat is made from it. */
+  async function openChatFromUrl() {
+    const incoming = readChatFragment(window.location.hash);
+    if (!incoming) return;
+    clearFragment(CHAT_FRAGMENT_KEY);
+    if (incoming.ok) openLinkedChat(incoming.chat);
+    else showToast(incoming.message + ' Nothing was changed.', 6000);
+  }
+
+  /** Why a pasted link cannot be used, in words for the person, or null when it can. */
+  function checkPastedLink(text) {
+    const { chat, settings } = readPastedLink(text);
+    if (!chat && !settings) return 'This is not a link this app can read. Paste the whole link.';
+    return chat && !chat.ok ? chat.message : null;
+  }
+  /** A link pasted into the box and checked, read on the device: a chat opens as a new chat, settings go through their review. */
+  async function openPastedLink(text) {
+    const { chat, settings } = readPastedLink(text);
+    if (chat?.ok) { window.plcShell?.closeSettings(); openLinkedChat(chat.chat); }
+    if (settings) (await loadTransferUi()).reviewIncoming(settings, { origin: 'link' });
+  }
+
+  /** The first script of index.html took an older link's private text out of the address and only noted that it was there. Say so, and offer the box to paste it. */
+  async function openOldLinkNotice() {
+    if (!window.plcOldLink) return;
+    window.plcOldLink = false;
+    if (!document.querySelector('.app-dialog')) (await loadTransferUi()).openPasteLink({ opened: true });
+  }
+  return { loadTransferUi, transferUiDiscardPending, applyConfigFromUrl, importConfig, openChatFromUrl, openOldLinkNotice };
 }

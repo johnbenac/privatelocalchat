@@ -12,6 +12,8 @@ const FILE = /\.(mjs|js|html)$/;
 const PATTERN = /\.pushState\s*\(|\.replaceState\s*\(|location\.(assign|replace)\s*\(|location\.(href|pathname|search)\s*=[^=]/g;
 const ALLOWED = new Map([["chat/transfer/transfer-glue.mjs", 1]]);
 const CALLBACK_CHANGES = [
+  // an older link's private query is removed once, on arrival, by the first script of the page: before the host's counter is loaded, so it is not a second page view
+  "history.replaceState(null, '', url.pathname + url.search + url.hash);",
   "history.replaceState(null, '', callback.pathname);",
   "if (!identityReturnAbandoned) history.replaceState(null, '', '/');"
 ];
@@ -30,7 +32,7 @@ test("the app does not change its own address as people use it", () => {
     let source = fs.readFileSync(file, "utf8");
     if (file === 'index.html') {
       for (const change of CALLBACK_CHANGES) {
-        assert.equal(source.split(change).length, 2, 'exactly one configured callback address change');
+        assert.equal(source.split(change).length, 2, 'exactly one of each allowed arrival address change');
         source = source.replace(change, '');
       }
     }

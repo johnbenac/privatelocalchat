@@ -6,6 +6,7 @@
 //
 // host: s (threads, currentThreadId, generationBusy, gen as get / set), M(), drafts(), and the page capabilities named in the destructure below
 import { appLocal } from "../vault/vault-store.mjs";
+import { makeChatLink } from "../transfer/chat-link.mjs";
 import { outcomeOf, sentence, warningSentence } from "../encounters/save-outcome.mjs";
 
 export function createThreadState(host) {
@@ -14,15 +15,8 @@ export function createThreadState(host) {
   const { } = host;
   function buildPreloadUrl() {
     const baseHref = window.location.href.split('#')[0].split('?')[0];
-    const params = new URLSearchParams();
-    const title = (threadTitleInput?.value || '').trim();
-    const system = (systemPromptInput?.value || '').trim();
-    const prompt = (messageInput?.value || '').trim();
-    if (title) params.set('title', title);
-    if (system) params.set('system', system);
-    if (prompt) params.set('prompt', prompt);
-    const query = params.toString();
-    return query ? `${baseHref}?${query}` : baseHref;
+    // everything goes after the "#", which a browser never sends to the host (chat/transfer/chat-link.mjs)
+    return makeChatLink(baseHref, { title: threadTitleInput?.value, system: systemPromptInput?.value, prompt: messageInput?.value });
   }
 
   async function loadThreads() {

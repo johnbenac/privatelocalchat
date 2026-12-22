@@ -190,10 +190,43 @@ try{
 
  // ---- earlier links and files, through the same review; a version 2 fragment outranks old query fields
  const legacy=Buffer.from(JSON.stringify({endpoint:A,token:'sk-synthetic-legacy',model:'legacy-model',theme:'light'})).toString('base64url');
- await fresh(h.origin+'/?settings='+legacy);await page.waitForSelector('#importSettingsBtn');
+ // opened: the query is taken out of the address before anything else is asked for, nothing is imported, and no later request or referrer repeats it
+ const seen=[];const record=r=>seen.push({url:r.url(),nav:r.isNavigationRequest(),headers:r.allHeaders().catch(()=>({}))});
+ const clean=async(query,secrets)=>{
+  const tokensBefore=JSON.stringify(await tokens()),configBefore=await page.evaluate(()=>sessionStorage.getItem('chatConfig'));
+  const chats=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('chatThreads')||'[]').length);const chatsBefore=await chats();
+  seen.length=0;context.on('request',record);
+  await fresh(h.origin+'/?'+query);await page.waitForSelector('#pasteLinkInput');await page.waitForTimeout(500);
+  context.off('request',record);
+  const rest=seen.filter(r=>!r.nav);assert(rest.length>10,'the page\'s own requests were recorded: '+rest.length);
+  for(const r of rest){const line=r.url+' '+((await r.headers).referer||'');for(const s of secrets)assert(!line.includes(s)&&!line.includes(encodeURIComponent(s)),'a later request repeats the old link: '+line);}
+  const address=await page.evaluate(()=>location.href+' '+document.referrer+' '+performance.getEntriesByType('resource').map(e=>e.name).join(' '));
+  for(const s of secrets)assert(!address.includes(s),'the address keeps '+s);
+  assert(/\?n=\d+$/.test(await page.evaluate(()=>location.href)),'an unrelated parameter stays');
+  assert(JSON.stringify(await tokens())===tokensBefore&&await page.evaluate(()=>sessionStorage.getItem('chatConfig'))===configBefore&&await chats()===chatsBefore,'nothing was imported');
+  assert(/older version/.test(await page.locator('.app-dialog').innerText()),'the person is told');
+ };
+ const paste=async text=>{await page.fill('#pasteLinkInput',text);await page.click('#pasteLinkBtn');};
+ await clean('settings='+legacy,[legacy]);
+ await paste('not a link');await page.waitForFunction(()=>/not a link this app can read/.test(document.querySelector('.app-dialog').innerText));
+ await paste(h.origin+'/?settings='+legacy);await page.waitForSelector('#importSettingsBtn');
  assert(/Import these settings/.test(await page.locator('.app-dialog').innerText())&&/legacy-model/.test(await page.locator('.app-dialog').innerText()),'an earlier link opens the review');
  await page.click('#importSettingsBtn');await page.waitForFunction(()=>!document.querySelector('.app-dialog'));
- assert((await tokens())[A]==='sk-synthetic-legacy'&&!(await page.evaluate(()=>location.search)).includes('settings'),'applied and cleaned from the address');
+ assert((await tokens())[A]==='sk-synthetic-legacy'&&!(await page.evaluate(()=>location.search)).includes('settings'),'applied after pasting');
+ await clean('endpoint=http%3A%2F%2Fplain.invalid%2Fv1&token=sk-synthetic-plain',['plain.invalid','sk-synthetic-plain']);await closeDialog();
+ const oldChat='title=Old+title&system=Old+zebra+system&prompt=Old+zebra+prompt';
+ await clean(oldChat,['zebra','Old+title']);await closeDialog();
+ // Settings: the same box without opening the link
+ await openSettings('data');await page.click('#pasteLinkOpenBtn');await page.waitForSelector('#pasteLinkInput');await paste('https://elsewhere.invalid/?'+oldChat);
+ await page.waitForFunction(()=>document.querySelector('#messageInput').value==='Old zebra prompt');
+ assert(await page.evaluate(()=>document.querySelector('#systemPromptInput').value==='Old zebra system'&&document.querySelector('#threadTitleInput').value==='Old title'),'a pasted old chat link makes the chat');
+ assert(!(await page.locator('#settingsPage').isVisible()),'Settings closes so the new chat is in view');
+ // the link made now: after the #, read back, and gone from the address
+ const made=await page.evaluate(async()=>{const m=await import(`/releases/${window.APP_BUILD.commit}/chat/transfer/chat-link.mjs`);return m.makeChatLink(location.origin+'/',{title:'New title',system:'Sys é',prompt:'100% & # ?'});});
+ assert(!new URL(made).search&&new URL(made).hash.startsWith('#chat='),'nothing before the #');
+ await fresh(made);await page.waitForFunction(()=>document.querySelector('#messageInput').value==='100% & # ?');
+ assert(await page.evaluate(()=>document.querySelector('#systemPromptInput').value==='Sys é'&&!location.hash),'read and cleared');
+ ok('older links are not imported or repeated; chat links stay after the #');
  await fresh(h.origin+'/?endpoint=http%3A%2F%2Flegacy.invalid%2Fv1&model=legacy-loser#settings='+bare.encoded);await page.waitForSelector('#importSettingsBtn');
  assert(!/legacy-loser/.test(await page.locator('.app-dialog').innerText()),'the fragment decides');await closeDialog();
  writeFileSync(join(dir,'old-config.json'),JSON.stringify({config:{endpoint:A,token:'sk-synthetic-file',model:'file-model',theme:'dark'},models:['file-model','fake-model']}));

@@ -74,7 +74,7 @@ node scripts/headers.mjs pages   # the _headers file itself
 | --- | --- |
 | `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, on every response | make the page cross-origin isolated, which the on-device model threads need. Without them the app cannot run a model on this device |
 | `Cache-Control: no-cache` on `/sw.js`, `/build-info.js` and `/version.json` | they are how a copy learns that a newer build exists. If a cache answers for them, the copy never updates |
-| `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` | the browser takes files for what they are, and sends no more than the site's address with outgoing requests |
+| `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin` | the browser takes files for what they are, and sends no more than the site's address with outgoing requests |
 | content types for `/LICENSE` and `/THIRD-PARTY-NOTICES.md`, a one-hour cache for `/sitemap.xml` and `/updates/rss.xml` | the licence documents open in the browser; the sitemap and feed are cheap to cache |
 
 Serve `.wasm` as `application/wasm` and `.mjs` as `application/javascript`, and send a `404` for paths that do not exist.

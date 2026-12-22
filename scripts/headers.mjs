@@ -6,6 +6,7 @@
 //
 // Why they matter:
 // - Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy make the page cross-origin isolated, which the on-device model threads need.
+// - Referrer-Policy strict-origin: no request, even to this host, repeats the address of the page it came from (an older link can hold private text in it).
 // - sw.js, build-info.js and version.json must never be answered from a cache: they are how a copy finds out that a newer build exists.
 import {fileURLToPath} from 'node:url';
 
@@ -21,7 +22,7 @@ export const HEADER_RULES = Object.freeze([
     ['Cross-Origin-Opener-Policy', 'same-origin'],
     ['Cross-Origin-Embedder-Policy', 'require-corp'],
     ['X-Content-Type-Options', 'nosniff'],
-    ['Referrer-Policy', 'strict-origin-when-cross-origin']
+    ['Referrer-Policy', 'strict-origin']
   ]},
   {path: '/sw.js', headers: [['Cache-Control', 'no-cache']]},
   {path: '/build-info.js', headers: [['Cache-Control', 'no-cache']]},

@@ -223,7 +223,7 @@ export function createConversationList(host) {
     menuItem(menu, '@folder', 'Move to project…', async () => { await moveToFolder(threadId); });
     if (!thread.mind) menuItem(menu, '@copy', 'Duplicate', () => duplicateThread(threadId));   // a copy would speak to the same host as the same participant
     menuItem(menu, '@download', 'Export (.md)', () => exportThreadMarkdown(threadId));
-    menuItem(menu, '@link', 'Copy link with current title/system/prompt', async () => { const url = buildPreloadUrl(); try { await navigator.clipboard.writeText(url); showToast('Link copied to clipboard'); } catch (err) { copyTextDialog('Copy this link', url); } });
+    menuItem(menu, '@link', 'Copy link with current title/system/prompt', async () => { let url; try { url = buildPreloadUrl(); } catch (err) { showToast(err.message, 6000); return; } try { await navigator.clipboard.writeText(url); showToast('Link copied to clipboard'); } catch (err) { copyTextDialog('Copy this link', url); } });
     menuItem(menu, '@trash', 'Delete', () => trashThread(threadId), 'delete');
     placeMenu(menu, anchor);
   }

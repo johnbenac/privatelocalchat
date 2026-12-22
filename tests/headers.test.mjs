@@ -7,7 +7,7 @@ import path from 'node:path';
 import {HEADER_RULES,toPagesHeaders,parsePagesHeaders,headersFor,ruleMatches,toNginx,toCaddy} from '../scripts/headers.mjs';
 
 // the file the build wrote before the rules had a module of their own, byte for byte
-const BEFORE='/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n\n/sw.js\n  Cache-Control: no-cache\n\n/build-info.js\n  Cache-Control: no-cache\n\n/version.json\n  Cache-Control: no-cache\n\n/sitemap.xml\n  Cache-Control: public, max-age=3600\n\n/updates/rss.xml\n  Cache-Control: public, max-age=3600\n\n/LICENSE\n  Content-Type: text/plain; charset=utf-8\n  Cache-Control: public, max-age=3600\n\n/THIRD-PARTY-NOTICES.md\n  Content-Type: text/markdown; charset=utf-8\n  Cache-Control: public, max-age=3600\n';
+const BEFORE='/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin\n\n/sw.js\n  Cache-Control: no-cache\n\n/build-info.js\n  Cache-Control: no-cache\n\n/version.json\n  Cache-Control: no-cache\n\n/sitemap.xml\n  Cache-Control: public, max-age=3600\n\n/updates/rss.xml\n  Cache-Control: public, max-age=3600\n\n/LICENSE\n  Content-Type: text/plain; charset=utf-8\n  Cache-Control: public, max-age=3600\n\n/THIRD-PARTY-NOTICES.md\n  Content-Type: text/markdown; charset=utf-8\n  Cache-Control: public, max-age=3600\n';
 
 test('the rules make exactly the _headers file the build always wrote', () => {
   assert.equal(toPagesHeaders(),BEFORE);

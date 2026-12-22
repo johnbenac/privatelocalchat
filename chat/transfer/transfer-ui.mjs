@@ -267,6 +267,35 @@ export function createTransferUi({ app, el, openAppDialog, showToast, icon, doc 
     handle.onClose = () => app.credentialsResolved({ endpoint: settings.endpoint });
   }
 
+  // ---- a link pasted by the person ----------------------------------------------------------------------------------------
+  /** `opened`: an older link was just opened here, so say what happened to it. Otherwise the person came from Settings. */
+  function openPasteLink({ opened = false } = {}) {
+    const body = el("div", "flow-paste");
+    body.appendChild(opened
+      ? scope("warning", "This link was made by an older version of the app. It carried its contents in a part of the address that is sent to the server hosting this app when the link is opened, so that server may already have received them. They have been removed from the address bar and nothing was imported.")
+      : scope("transfer", "Paste a chat link or settings link, old or new. It is read on this device and is not opened, so nothing in it is sent anywhere."));
+    if (opened) body.appendChild(el("p", "hint-text", "If the link contained an API token, consider replacing that token with your provider. To use what the link carried, paste it here."));
+    const wrap = el("div", "form-group"); const label = el("label", null, "Link"); label.htmlFor = "pasteLinkInput";
+    const input = el("textarea"); input.id = "pasteLinkInput"; input.rows = 3; input.autocomplete = "off"; input.spellcheck = false; input.setAttribute("autocapitalize", "off");
+    wrap.append(label, input);
+    const message = status(); message.setAttribute("role", "alert");
+    const cancel = button(opened ? "Continue without it" : "Cancel", { id: "pasteLinkCancelBtn" }), use = button("Use this link", { primary: true, id: "pasteLinkBtn" });
+    const row = el("div", "dialog-actions"); row.append(cancel, use);
+    body.append(wrap, message, row);
+    cancel.addEventListener("click", () => handle.close());
+    use.addEventListener("click", async () => {
+      const text = input.value;
+      const problem = app.checkPastedLink(text);
+      if (problem) { message.textContent = problem; input.focus(); return; }
+      handle.close();
+      await app.openPastedLink(text);
+    });
+    const handle = openAppDialog({ title: opened ? "Link from an older version" : "Paste a link", content: body });
+    handle.onClose = () => { input.value = ""; };
+    input.focus();
+    return handle;
+  }
+
   // ---- settings arriving ------------------------------------------------------------------------------------------------
   /** `result` comes from readIncoming / readConfigFile. Shows what would change, and applies it only when asked. */
   function reviewIncoming(result, { origin = "link" } = {}) {
@@ -464,5 +493,5 @@ export function createTransferUi({ app, el, openAppDialog, showToast, icon, doc 
     return handle;
   }
 
-  return { openShare, openHelp, openTransferSettings, openTransferChats, reviewIncoming, openUnlock, mountPendingRow, renderPending, discardPending, tokenSetFor, hasPending: () => Boolean(readPending()), PRODUCT };
+  return { openShare, openHelp, openTransferSettings, openPasteLink, openTransferChats, reviewIncoming, openUnlock, mountPendingRow, renderPending, discardPending, tokenSetFor, hasPending: () => Boolean(readPending()), PRODUCT };
 }

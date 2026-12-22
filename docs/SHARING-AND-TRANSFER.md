@@ -30,7 +30,21 @@ The payload is built from three constants (`PRODUCT` in `product-share.mjs`): `h
 
 ### Receiving
 
-A `#settings=` fragment is authoritative: version 2 fragments are read by the version 2 reader and a malformed one is reported, never silently replaced by old query fields. Without it, earlier `?settings=` / `?endpoint=` links and earlier configuration files (`{config, models}` or bare) still import. All of them open the same review ("Import these settings"): fields, token status, what changes and what is kept. Importing never clears a working token for the same endpoint when the incoming token is absent or locked; clearing is its own checkbox. A locked token opens "Unlock API token" with Unlock API token / Continue without API token; a failure says "Couldn't unlock the API token. Your other settings are ready." with Try again and Enter an API token manually. The encrypted package is kept in `sessionStorage` (`plc.pendingToken.v1`) until it is unlocked, replaced by a token entered for that destination, discarded, or the session ends, and Settings shows "Unlock transferred API token" with its destination and Discard pending token. The consumed fragment and legacy parameters are removed from the address bar with `history.replaceState`. Model-list requests start only after the review and the token question are settled.
+A `#settings=` fragment is authoritative: version 2 fragments are read by the version 2 reader and a malformed one is reported, never silently replaced by old query fields. Earlier configuration files (`{config, models}` or bare) still import. Earlier `?settings=` / `?endpoint=` links are not read when opened (see "Links from older versions"), only when pasted. All of them open the same review ("Import these settings"): fields, token status, what changes and what is kept. Importing never clears a working token for the same endpoint when the incoming token is absent or locked; clearing is its own checkbox. A locked token opens "Unlock API token" with Unlock API token / Continue without API token; a failure says "Couldn't unlock the API token. Your other settings are ready." with Try again and Enter an API token manually. The encrypted package is kept in `sessionStorage` (`plc.pendingToken.v1`) until it is unlocked, replaced by a token entered for that destination, discarded, or the session ends, and Settings shows "Unlock transferred API token" with its destination and Discard pending token. The consumed fragment is removed from the address bar with `history.replaceState`. Model-list requests start only after the review and the token question are settled.
+
+## Chat links
+
+The chat menu's "Copy link with current title/system/prompt" makes `#chat=` + unpadded Base64URL of `{ "format": "plc-chat-link/1", "title", "system", "prompt" }` (`chat/transfer/chat-link.mjs`, empty fields left out, at most 64 KiB of JSON). It is readable by anyone who has it and is never sent to the host. Opening it makes a new chat with the message waiting in the box; nothing is sent. A damaged link, or one in a format this build does not know, is refused whole with a short message.
+
+## Links from older versions
+
+Links made before these formats held provider settings (even a plain API token) or a chat's title, instructions and message in the query string. The host receives a query string before any script runs, so the app cannot prevent that disclosure; it prevents every later one:
+
+1. The first script of `index.html` removes the known parameters from the address, keeps none of their values and sets `window.plcOldLink`.
+2. `Referrer-Policy: strict-origin` (`scripts/headers.mjs`) keeps the address out of the requests for the page's own files, including those a browser starts before that script runs.
+3. The app says what happened, imports nothing, and offers a box to paste the link. Settings > Import, export and transfer > **Paste a link** opens the same box without opening the link at all, which discloses nothing. A pasted link is read on the device by `readPastedLink`; settings go through the ordinary review.
+
+Test: `node scripts/e2e.mjs sharing` (it records every request and referrer the server sees) and `tests/chat-link.test.mjs`.
 
 ## Chats and backups
 

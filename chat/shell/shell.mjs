@@ -126,7 +126,7 @@ const voiceBusy = (snap) => snap.voices.find((v) => v.state === "installing" || 
 export function createShell(app) {
   host = app;
   const registry = createRegistry();
-  const shell = { registry, openSettings: () => {}, openSearch: () => {}, openRoberta: () => {}, closeRoberta: () => {}, ownsFocusTarget: () => false };
+  const shell = { registry, openSettings: () => {}, closeSettings: () => {}, openSearch: () => {}, openRoberta: () => {}, closeRoberta: () => {}, ownsFocusTarget: () => false };
   const root = $("app"), panel = $("sidebar"), main = $("chatArea");
   if (!root || !panel || !main) return shell;
   document.body.classList.add("shell");
@@ -387,7 +387,7 @@ export function createShell(app) {
 
   // ---- settings page ----
   const settings = buildSettings({ app, shell, registry, moved: { providerSettings, backupFiles, footer } });
-  shell.openSettings = settings.open; shell.ownsFocusTarget = (el) => settings.contains(el);
+  shell.openSettings = settings.open; shell.closeSettings = () => { if (!document.getElementById("settingsPage").hidden) settings.close(); }; shell.ownsFocusTarget = (el) => settings.contains(el);
   badge.addEventListener("click", (e) => { e.stopImmediatePropagation(); settings.open("models", own("replyModeSeg")); }, true);
 
   // ---- search overlay ----
