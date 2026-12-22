@@ -127,7 +127,15 @@ try{
   });
 
   await variant('parallel source edits and tab loss preserve a complete list', {SITE_JSON_PATH:''}, 18567, async (page, requests, harness) => {
-    const boot = target => target.waitForFunction(() => window.__plcBooted && window.localModels?.editModelSources);
+    // Once, on a busy machine, the second tab had not started after 30 seconds; 136 repeats did not show it again. If it is late, say what it was waiting for and whether it was only slow.
+    const started = (target, timeout) => target.waitForFunction(() => window.__plcBooted && window.localModels?.editModelSources, null, { timeout }).then(() => true, () => false);
+    const boot = async target => {
+      if (await started(target, 30000)) return;
+      const state = await Promise.race([target.evaluate(async () => JSON.stringify({ booted: window.__plcBooted, shell: Boolean(window.plcShell), models: Boolean(window.localModels), page: document.readyState, locks: await navigator.locks.query() })), new Promise(resolve => setTimeout(() => resolve('the page does not answer'), 5000))]);
+      const late = await started(target, 30000);
+      console.log('a tab was not ready after 30 seconds (' + (late ? 'it was only slow' : 'it never started') + '): ' + state);
+      assert(late, 'the tab starts within a minute: ' + state);
+    };
     const edit = (target, action) => target.evaluate(action => window.localModels.editModelSources(action), action);
     const add = id => ({kind:'add', source:{id, label:id, base:`https://models.example.org/${id}/`}});
     const list = () => page.evaluate(() => window.localModels.modelSources().map(({id}) => id));
