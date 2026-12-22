@@ -45,6 +45,7 @@ test('importing validates first and merges without overwriting',()=>{
  const m=mergeThreads(existing,incoming);
  assert.equal(m.threads.length,4);assert.equal(m.duplicates,1);assert.equal(m.copies,1);assert.equal(m.added,2);
  assert.ok(m.threads.some(t=>t.title==='b (imported)'));assert.equal(existing.length,2);
+ const twice=mergeThreads(m.threads,incoming);assert.equal(twice.added,0);assert.equal(twice.threads.length,4,'the same file again adds nothing');
  const r=mergeThreads(existing,incoming,{replace:true});assert.equal(r.threads.length,3);assert.match(describeImport(r),/2 current conversations will be removed/);
 });
 test('a branch cuts the chat at a message and gets new identity',()=>{

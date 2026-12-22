@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {readFileSync,readdirSync} from 'node:fs';
 import {listFixtures,readFixture,PROJECTION,CHARACTERS_KEY,characterProblems,IDENTITY_LINKS_KEY,identityLinkProblems,encounterProblems} from './data/lib.mjs';
 import {KEY_CLASSES} from '../chat/vault/key-classes.mjs';
 
@@ -71,9 +72,17 @@ test('encounter snapshot checks detect missing readback and a plaintext copy', (
   assert.match(encounterProblems({plain,vault:{...vault,expected:{encounters:[]}}}).join(' '), /changed/);
 });
 
+// Keys of a prototype the page does not import: no build can write them yet, so there is nothing to capture. The entry goes, and a snapshot is due, as soon as the page or a module of it names the file.
+const NOT_WRITTEN_YET = { 'plc.hostedCopy.v1': 'hosted-copy.mjs' };
+test('a key without a snapshot belongs to a file that nothing in the app imports', () => {
+  const root = new URL('../', import.meta.url), list = readdirSync(new URL('chat/', root), { recursive: true }).filter(f => /\.m?js$/.test(f)).map(f => 'chat/' + f);
+  for (const [key, file] of Object.entries(NOT_WRITTEN_YET)) for (const f of ['index.html', 'local-models.js', ...list])
+    assert.doesNotMatch(readFileSync(new URL(f, root), 'utf8'), new RegExp(`(?:import|from)[^\\n]*${file.replace('.', '\\.')}['"]`), `${f} imports ${file}: capture a snapshot that holds ${key} and remove its entry here`);
+});
+
 test('every format the code supports was written by some snapshot, so each can be loaded', () => {
   for(const [key,info] of Object.entries(KEY_CLASSES)){
-    if(!['user','setting'].includes(info.class))continue;
+    if(!['user','setting'].includes(info.class)||key in NOT_WRITTEN_YET)continue;
     const written=new Set(fixtures.map(f=>f.meta.formats[key]).filter(Boolean));
     if(key===CHARACTERS_KEY)assert.ok(fixtures.some(f=>characterProblems(f).length===0),CHARACTERS_KEY+' is listed in snapshot metadata only: no snapshot holds actual saved characters written by a build that writes it (capture one with scripts/data-snapshot.mjs; metadata alone does not count)');
     else if(key===IDENTITY_LINKS_KEY)assert.ok(fixtures.some(f=>f.meta.formats[key]===info.format&&identityLinkProblems(f).length===0),key+' needs a content-bearing plain and vault fixture captured with --identity-fixture; metadata alone does not count');

@@ -1,7 +1,8 @@
 // Chat history in and out: download it as JSON, import this app's export or a ChatGPT / Claude export (with a preview before anything changes), check a saved backup, delete all of it.
-// createHistoryIo(host) returns { exportHistory, importHistory, checkBackup, clearChatHistory }.
+// createHistoryIo(host) returns { exportHistory, importHistory, checkBackup, clearChatHistory, openContents, addContents }.
 //
-// Reading is apart from applying: parseFile and openContents read a file and change nothing. importHistory previews and applies what they return; checkBackup only shows it.
+// Reading is apart from applying: parseFile and openContents read a file and change nothing. importHistory previews and applies what they return; checkBackup only shows it;
+// addContents adds it without a screen (chat/recovery/hosted-copy.mjs).
 //
 // host: el, M() (pure chat modules), moduleBase(), threads(), setThreads(list), currentThreadId(), clearCurrentThread(), prefs, savePrefs, saveThreads, getThread, ensureThreadExists,
 // selectThread, renderThreadList, updateChatAvailability, loadCrypto, askPassphrase, restoreExtras, openAppDialog, confirmDialog, showToast, THREAD_KEY, ACTIVE_THREAD_KEY,
@@ -240,6 +241,33 @@ export function createHistoryIo(host) {
     ] });
   }
 
+  /** Add chats to the ones here, or replace them, and save. When the save is refused the list is put back as it was in this tab's memory (storage is not written). */
+  async function mergeIn(incoming, { replace = false } = {}) {
+    const before = host.threads(), existingIds = new Set(before.map(t => t.id));
+    const result = host.M().model.mergeThreads(before.filter(t => !t.temporary), incoming, { replace });
+    // imported messages are legacy: they carry no attribution of their own, and nothing in the file (names, roles, ids) grants any (chat/encounters/)
+    const importedIds = result.threads.filter(t => replace || !existingIds.has(t.id)).map(t => t.id);
+    host.encounters?.markImported(importedIds);
+    host.setThreads(result.threads);
+    const outcome = await persistThreads(replace ? [...existingIds, ...importedIds] : importedIds, 'The import was not saved');
+    if (!outcome.saved) {
+      host.setThreads(before);
+      host.encounters?.unmarkImported(importedIds);
+      renderThreadList();
+    }
+    return { ...result, saved: outcome.saved };
+  }
+
+  /** Add what openContents returned for a plc-backup/1, without a screen. Never replaces. -> { saved, added, problems }: every item in the file that is not here afterwards is in `problems`. */
+  async function addContents({ threads: incoming, extras, problems }) {
+    if (heldReadOnly([THREAD_KEY]).length) return { saved: false, added: 0, problems };
+    const { saved, added } = await mergeIn(incoming);
+    if (!saved) return { saved, added: 0, problems };
+    const lost = extras ? (await restoreExtras(extras, { skip: heldExtras() })).problems : [];
+    renderThreadList();
+    return { saved, added, problems: [...problems, ...lost] };
+  }
+
   function showImportPreview({ threads: incoming, note, extras, problems }) {
     const wrap = el('div');
     const extrasRow = el('label', 'list-row'); const extrasBox = el('input'); extrasBox.type = 'checkbox'; extrasBox.checked = true; extrasBox.id = 'importExtras';
@@ -269,20 +297,8 @@ export function createHistoryIo(host) {
       { label: 'Import', primary: true, run: async () => {
         const replace = replaceRadio.checked;
         if (replace && backup.checked) exportHistory();
-        const before = host.threads(), existingIds = new Set(before.map(t => t.id));
-        const result = host.M().model.mergeThreads(before.filter(t => !t.temporary), incoming, { replace });
-        // imported messages are legacy: they carry no attribution of their own, and nothing in the file (names, roles, ids) grants any (chat/encounters/)
-        const importedIds = result.threads.filter(t => replace || !existingIds.has(t.id)).map(t => t.id);
-        host.encounters?.markImported(importedIds);
-        host.setThreads(result.threads);
-        const outcome = await persistThreads(replace ? [...existingIds, ...importedIds] : importedIds, 'The import was not saved');
-        if (!outcome.saved) {
-          // refused or in conflict: the list is put back as it was in this tab's memory (storage is not written), the hints made for it are dropped, nothing else of the backup is restored
-          host.setThreads(before);
-          host.encounters?.unmarkImported(importedIds);
-          renderThreadList();
-          return;
-        }
+        const result = await mergeIn(incoming, { replace });
+        if (!result.saved) return; // told by the save itself; nothing else of the backup is restored
         if (hasExtras && extrasBox.checked) {
           restoreExtras(extras, { skip: heldExtras() }).then(({ added: n, problems: lost }) => {
             if (n) showToast('Restored ' + n + ' more item' + (n === 1 ? '' : 's') + ' from the backup.');
@@ -342,5 +358,5 @@ export function createHistoryIo(host) {
     updateChatAvailability();
     showToast('Chat history cleared.');
   }
-  return { exportHistory, importHistory, checkBackup, clearChatHistory };
+  return { exportHistory, importHistory, checkBackup, clearChatHistory, openContents, addContents };
 }

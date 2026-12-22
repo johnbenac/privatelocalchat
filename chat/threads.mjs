@@ -193,7 +193,11 @@ export function mergeThreads(existing, incoming, { replace = false } = {}) {
   for (const t of incoming) {
     const same = seen.has(fingerprint(t));
     if (same) { duplicates++; continue; }
-    if (byId.has(t.id)) { const copy = { ...markRequestsCopied(t), id: newId(), title: `${t.title} (imported)` }; result.push(copy); seen.add(fingerprint(copy)); copies++; added++; continue; }
+    if (byId.has(t.id)) {
+      const copy = { ...markRequestsCopied(t), id: newId(), title: `${t.title} (imported)` };
+      if (seen.has(fingerprint(copy))) { duplicates++; continue; } // the same file was added before: its copy is here already
+      result.push(copy); seen.add(fingerprint(copy)); copies++; added++; continue;
+    }
     result.push(t); byId.set(t.id, t); seen.add(fingerprint(t)); added++;
   }
   return { threads: result, added, duplicates, copies, removed: 0 };

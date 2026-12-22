@@ -15,10 +15,10 @@ export function createBackups(host) {
   const loadCrypto = async () => (cryptoMod ||= await import(host.moduleBase() + 'chat/crypto.mjs'));
   const passField = (label, id) => { const w = el('div'); const l = el('label', null, label); l.htmlFor = id; const i = el('input'); i.type = 'password'; i.id = id; i.autocomplete = 'new-password'; w.append(l, i); return [w, i]; };
 
-  async function buildBackup(includeDocs, { rich = false, threadId = null } = {}) {
+  async function buildBackup(includeDocs, { rich = false, threadId = null, threads: chats = host.threads() } = {}) {
     const backup = {
       format: 'plc-backup/1', exportedAt: Date.now(), app: { version: window.APP_BUILD?.version, commit: window.APP_BUILD?.commit },
-      threads: host.threads().filter(t => !t.temporary), folders: host.folders(), memory: assistant.memory, presets: assistant.customPresets,
+      threads: chats.filter(t => !t.temporary), folders: host.folders(), memory: assistant.memory, presets: assistant.customPresets,
       prefs: { instructions: prefs.instructions || '', enterSends: prefs.enterSends, voiceURI: prefs.voiceURI, speechRate: prefs.speechRate }
     };
     const looks = assistant.looksForBackup(); // kept character looks of the person's own presets; left out when there are none, so a backup without any is as it was
