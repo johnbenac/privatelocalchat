@@ -8,6 +8,7 @@
 import { newId } from '../threads.mjs';
 import { createConversationCore } from './conversation-core.mjs';
 import { createConversationInvoker } from './conversation-invoker.mjs';
+import { countData, createRequestRecorder, declaredByItems } from './request-recorder.mjs';
 import { assistantId, audienceWithin, digestOf, personId } from '../encounters/records.mjs';
 
 export function createSender(host) {
@@ -55,6 +56,14 @@ export function createSender(host) {
   let saveTimer = null;
   const scheduleSave = () => { if (saveTimer) return; saveTimer = window.setTimeout(async () => { saveTimer = null; try { await saveThreads(); } catch { /* save failure is reported via onResult */ } }, 800); };
   const flushSave = async () => { if (saveTimer) { window.clearTimeout(saveTimer); saveTimer = null; } try { await saveThreads(); } catch { /* save failure is reported via onResult */ } };
+
+  // "What was sent" (request-recorder.mjs): each request of an answer is recorded on its prompt. A resend is saved at once, a response with the next save.
+  const recordRequests = (thread, before, execution) => {
+    const prompt = thread.messages.slice(0, before).findLast(m => m.role === 'user');
+    if (!prompt || !execution.endpoint || !execution.model) return null;
+    return createRequestRecorder(prompt, { endpoint: execution.endpoint, base: window.location?.href, model: execution.model, key: execution.token,
+      changed: again => { if (again) flushSave(); else scheduleSave(); } });
+  };
 
   function setGenerating(on) {
     g.busy = on;
@@ -106,9 +115,20 @@ export function createSender(host) {
     generationStatus.hidden = false;
     generationStatus.textContent = needsPrep ? 'Getting on-device chat ready…' : local ? messagesView.generatingLabel() : 'Waiting for ' + execution.providerName + '…';
     setGenerating(true);
+    // A request to a provider is composed before the start is saved, so that save already says what is about to go out. One for a receiving individual is composed
+    // again after it, because the choices of what that receiver may see are read right before sending.
+    const sent = local ? null : recordRequests(thread, thread.messages.indexOf(msg), execution);
+    let composed = null;
+    if (sent) {
+      try {
+        composed = { context: await buildInferenceMessages(thread, thread.messages.indexOf(msg), mode, { receiver, sharedReply: true, onData: sent.count }) };
+        sent.open();
+      } catch (error) { composed = { error }; }
+    }
     // Dispatch only after the selected host repository confirms the start.
     const started = await reply.saveStart(() => persist(threadId, startWords[mode]));
     if (!started.saved) {
+      sent?.close();
       messagesView.prep = null; g.gen = null; g.controller = null;
       generationStatus.textContent = 'Not started. Nothing was sent to the model and nothing was changed.';
       setGenerating(false);
@@ -141,12 +161,14 @@ export function createSender(host) {
         generationStatus.textContent = messagesView.generatingLabel();
         if (threadId === host.currentThreadId()) messagesView.renderMessages(thread, { keepScroll: false });
       }
-      const context = structuredClone(await buildInferenceMessages(thread, index, mode, { receiver, sharedReply: true }));
+      if (composed?.error) throw composed.error;
+      const context = structuredClone(composed && receiver == null ? composed.context
+        : await buildInferenceMessages(thread, index, mode, { receiver, sharedReply: true, onData: sent?.count }));
       let result, retryOf;
       for (let attempt = 0; ; attempt++) {
         const attemptId = globalThis.crypto?.randomUUID?.() ?? newId();
         try {
-          result = await sendToApi(context, controller.signal, onText, execution, null, { attemptId, retryOf });
+          result = await sendToApi(context, controller.signal, onText, execution, null, { attemptId, retryOf, observe: sent?.post });
           break;
         }
         catch (err) {
@@ -199,6 +221,7 @@ export function createSender(host) {
         } else { msg.status = baseText ? S.STOPPED : S.FAILED; }
       }
     } finally {
+      sent?.close();
       if (messagesView.prep?.messageId === msg.id) messagesView.prep = null;
       if (contextSources.length) msg.sources = contextSources; else if (mode !== 'continue') delete msg.sources;
       host.M().model.syncActiveVersion(msg);
@@ -222,7 +245,7 @@ export function createSender(host) {
   // options.receiver: the participant id of a receiving individual OTHER than the conversation's default assistant (or the person). Then, and only then, the request is composed for that receiver
   // (chat/context/composer.mjs: filtered before anything is retrieved, summarised or projected) and the global collectors (memory, preferences, folder text, documents) are NOT asked.
   // No receiver, or the default assistant: exactly the request this function has always built.
-  async function buildInferenceMessages(thread, index, mode, { receiver = null, sharedReply = false, captureInputs, scheduledScope } = {}) {
+  async function buildInferenceMessages(thread, index, mode, { receiver = null, sharedReply = false, captureInputs, scheduledScope, onData } = {}) {
     const continuationPrompt = mode === 'continue' ? CONTINUE_PROMPT : undefined;
     const view = { ...thread, messages: thread.messages.slice(0, mode === 'continue' ? index + 1 : index) };
     // the answer being continued is already written: it is context, not a reply in progress
@@ -241,18 +264,23 @@ export function createSender(host) {
       }
       captureInputs?.(composed.items, composed.sourcesCurrent);
       contextSources = composed.options.sources;
-      return conversation.compose(composed.view, composed.options, { continuationPrompt });
+      const messages = conversation.compose(composed.view, composed.options, { continuationPrompt });
+      onData?.(countData({ messages, view: composed.view, options: composed.options, declared: declaredByItems(composed.items ?? []) }));
+      return messages;
     }
     const options = await contextOptions(thread, view);
     contextSources = options.sources;
-    return conversation.compose(view, options, { continuationPrompt });
+    const messages = conversation.compose(view, options, { continuationPrompt });
+    onData?.(countData({ messages, view, options, declared: options.counts }));
+    return messages;
   }
   async function contextOptions(thread, view) {
-    const out = { preamble: [], attachmentText: {}, sources: [] };
+    const out = { preamble: [], attachmentText: {}, sources: [], counts: {} };
     for (const part of await events.collect('context:collect', thread, view)) {
       if (part?.preamble) out.preamble.push(...part.preamble);
       if (part?.attachmentText) Object.assign(out.attachmentText, part.attachmentText);
       if (part?.sources) out.sources.push(...part.sources);
+      for (const [kind, n] of Object.entries(part?.counts ?? {})) out.counts[kind] = (out.counts[kind] ?? 0) + n;
     }
     return out;
   }
@@ -371,7 +399,7 @@ export function createSender(host) {
     g.gen = { threadId, controller };
     g.controller = controller;
     setGenerating(true);
-    let dispatched = false, saving = false, memoryLease;
+    let dispatched = false, saving = false, memoryLease, sent = null;
     try {
       if (execution.kind === 'local') {
         if (window.localModels !== execution.models) return { status: 'failed', code: 'local-model-changed' };
@@ -384,12 +412,19 @@ export function createSender(host) {
         return { status: 'failed', code: 'prompt-changed' };
       }
       const settled = new Set(scheduledScope.events);
+      let data;
       let inputs = [], sourcesCurrent = () => true;
       const context = structuredClone(await buildInferenceMessages(thread, position + 1, 'new', {
-        receiver, sharedReply: true, scheduledScope, captureInputs: (items, currentSources) => { inputs = items; if (currentSources) sourcesCurrent = currentSources; }
+        receiver, sharedReply: true, scheduledScope, onData: counts => { data = counts; }, captureInputs: (items, currentSources) => { inputs = items; if (currentSources) sourcesCurrent = currentSources; }
       }));
       if (!inputs.some(item => item.provenance?.messageId === prompt.id)) {
         return { status: 'failed', code: 'prompt-not-permitted' };
+      }
+      // recorded and saved before the last checks below, so nothing waits between those checks and the request
+      if (execution.kind === 'api' && (sent = recordRequests(thread, position + 1, execution))) {
+        sent.count(data); sent.open();
+        const noted = await persist(threadId, 'The reply was not started');
+        if (!noted.saved) { sent.close(); sent = null; return { status: 'failed', code: 'not-saved' }; }
       }
       const usedReports = inputs.some(item => item.provenance?.packageRoot);
       const usedCharacter = inputs.some(item => item.provenance?.authored?.packageRoot);
@@ -428,7 +463,7 @@ export function createSender(host) {
         controller.signal.throwIfAborted();
         if (!sourcesCurrent()) throw Object.assign(new Error('Sharing choices or a saved source changed.'), { code: 'context-changed' });
         dispatched = true;
-      }, { attemptId: id });
+      }, { attemptId: id, observe: sent?.post });
       controller.signal.throwIfAborted();
       if (typeof result.text !== 'string' || !result.text.trim() || !['stop', 'length'].includes(result.finishReason)) {
         return { status: 'failed', code: 'no-final-reply' };
@@ -458,6 +493,12 @@ export function createSender(host) {
       }
       return { status: 'failed', code: error.code || 'reply-failed' };
     } finally {
+      if (sent) {
+        sent.close();
+        if (saveTimer) { window.clearTimeout(saveTimer); saveTimer = null; }
+        try { await persist(threadId, 'What was sent was not recorded'); } catch { /* the next save tries again */ }
+        if (threadId === host.currentThreadId()) messagesView.showSent(thread.messages.find(m => m.id === prompt.id) ?? prompt);
+      }
       memoryLease?.release();
       signal.removeEventListener('abort', cancel);
       g.gen = null;

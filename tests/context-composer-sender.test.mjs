@@ -163,7 +163,7 @@ test('a temporary chat: composing for a receiver writes nothing anywhere, and it
 test('the sender wiring is the documented one: named requests use the composer and private feed replies use a separate writer', () => {
   const sender = readFileSync(new URL('../chat/core/sender.mjs', import.meta.url), 'utf8');
   assert.match(sender, /async function runReply\(threadId, \{[^}]*receiver = null[^}]*feedId = null/);
-  assert.ok(sender.includes('buildInferenceMessages(thread, index, mode, { receiver, sharedReply: true })'));
+  assert.ok(sender.includes('buildInferenceMessages(thread, index, mode, { receiver, sharedReply: true, onData: sent?.count })'));
   const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(page.includes('const receiverContext = createReceiverContext({ encounters: encounters.facade'));   // T901: the page builds it once, with the saved policy and the documents (tests/receiver-policy-sender.test.mjs)
   assert.ok(/sender = createSender\(\{[\s\S]*?\n\s+receiverContext, scopedReceiverReply, selectedReceiver: privateReports\.selected\s*\n\s*\}\);/.test(page));

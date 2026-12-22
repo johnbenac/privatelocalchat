@@ -47,14 +47,15 @@ export function createAssistant(host) {
 
   // standing preferences and memory travel with every question
   events.on('context:collect', async thread => {
-    const preamble = [];
-    if (prefs.instructions?.trim()) preamble.push('The user’s standing preferences for how you respond (follow them unless the conversation says otherwise):\n' + prefs.instructions.trim());
+    const preamble = [], counts = {};
+    if (prefs.instructions?.trim()) { counts.instructions = 1; preamble.push('The user’s standing preferences for how you respond (follow them unless the conversation says otherwise):\n' + prefs.instructions.trim()); }
     if (memory.enabled && memory.items.length && !thread.temporary) {
       const lines = []; let used = 0;
       for (const item of [...memory.items].reverse()) { if (used + item.text.length > 2000 || lines.length >= 40) break; lines.push('- ' + item.text); used += item.text.length; }
       preamble.push('Things the user asked you to remember (use them when relevant; do not bring them up otherwise):\n' + lines.reverse().join('\n'));
+      counts.memory = lines.length;
     }
-    return { preamble };
+    return { preamble, counts };
   });
 
   // chat-level preset picker

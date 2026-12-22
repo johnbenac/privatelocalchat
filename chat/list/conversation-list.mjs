@@ -136,7 +136,7 @@ export function createConversationList(host) {
     } }] });
   }
 
-  events.on('context:collect', async thread => ({ preamble: [selectedFolderInstructions(thread)] }));
+  events.on('context:collect', async thread => { const text = selectedFolderInstructions(thread); return { preamble: [text], counts: { instructions: text?.trim() ? 1 : 0 } }; });
   messageDecorators.push((thread, msg, index, ctx, actions) => {
     if (!ctx.streaming && index < thread.messages.length) actions.appendChild(actionButton('branch-here', '@branch Start a branch here', 'Start a branch here'));
   });

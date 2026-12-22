@@ -15,7 +15,7 @@ export function textInvocationRequest({ attemptId, retryOf, model, revision = 'u
 
 export function createConversationInvoker({ prepareProviderMessages = messages => messages,
   fetchRequest, baseUrl, verifyLocalExecution }) {
-  return async function invoke(messages, { signal, onText = () => {}, execution, markDispatched = null,
+  return async function invoke(messages, { signal, onText = () => {}, execution, markDispatched = null, observe = null,
     attemptId = globalThis.crypto?.randomUUID?.() ?? newId(), retryOf } = {}) {
     const scheduled = markDispatched !== null;
     if (execution.kind === 'local') {
@@ -40,13 +40,19 @@ export function createConversationInvoker({ prepareProviderMessages = messages =
     // The provider's API format (Chat Completions, Responses or Anthropic Messages) decides the address, the key header, the body and how the answer is read: chat/provider/api-formats.mjs
     const invocation = textInvocationRequest({ attemptId, retryOf, model,
       messages: await prepareProviderMessages(messages) });
-    const post = stream => {
+    const parts = invocation.inputs.messages.flatMap(message => Array.isArray(message.content) ? message.content : []);
+    const pictures = parts.filter(part => part?.type === 'image_url').length;
+    const post = async stream => {
       let request;
       try { request = buildApiRequest({ format, endpoint, model: invocation.model.id, messages: invocation.inputs.messages, token, authStyle, stream, base: baseUrl() }); }
       catch (err) { throw new Error('Invalid endpoint: ' + err.message); }
       signal?.throwIfAborted();
       markDispatched?.();
-      return fetchRequest(request.url, { ...request.init, signal });
+      // observe only watches (request-recorder.mjs): unlike markDispatched it does not change how a refused request is handled
+      const answered = observe?.({ url: request.url, pictures });
+      const response = await fetchRequest(request.url, { ...request.init, signal });
+      answered?.(response.status);
+      return response;
     };
     let response = await post(true);
     if (!scheduled && !response.ok && (response.status === 400 || response.status === 422)) response = await post(false); // a provider that rejects streaming

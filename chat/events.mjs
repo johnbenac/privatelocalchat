@@ -6,7 +6,7 @@
 //   send:before       emit            ()                    a message is being sent, before the composer is read and cleared (dictation stops here)
 //   send:intercept    intercept       (text, thread)        answer a message without the model; a listener returns true when it handled it (slash commands)
 //   prompt:ready      emitAwait       (message)             a user message before it is kept or edited: tools rewrite it, the voice call marks it
-//   context:collect   collect         (thread, view)        add to what the model is told: each returns { preamble?, attachmentText?, sources? }
+//   context:collect   collect         (thread, view)        add to what the model is told: each returns { preamble?, attachmentText?, sources?, counts? }
 //   reply:start       emit            (thread, message)     a reply began
 //   reply:text        emit            (thread, fullText)    the reply so far (the voice call speaks it while it is written)
 //   reply:end         emit            (thread, message)     the reply finished, stopped or failed

@@ -59,7 +59,7 @@ export function createImageProvider({ store = app, fetch = (...args) => globalTh
     catch { throw new Error("Could not confirm the image provider change. Check your vault."); }
     finally { writing = false; }
   }
-  async function draw({ endpoint, model, prompt }, { signal } = {}) {
+  async function draw({ endpoint, model, prompt }, { signal, observe } = {}) {
     const session = store.vaultSession, started = generation;
     const selected = read();
     function check() {
@@ -81,7 +81,9 @@ export function createImageProvider({ store = app, fetch = (...args) => globalTh
       async fetch(address, options) {
         check();
         if (address !== destination || options.redirect !== "error") throw changed();
+        const answered = observe?.({ url: address });
         const response = await fetch(address, options);
+        answered?.(response.status);
         if (response.redirected || (response.url && response.url !== destination)) throw changed();
         return response;
       }

@@ -53,6 +53,28 @@ try{
  assert(/reached/i.test(await page.locator('#generationStatus').innerText()),'a length stop is reported (responses)');
  ok('length stop in every format');
 
+ // "What was sent" under a prompt: closed at first, the facts of the request when opened, no text, key or path; still there after a reload; an answer that never came is unknown
+ await configure({endpoint:base,token:'sk-chat-key',format:'chat'});
+ await ask('zebra <b>one</b>');
+ const sent=page.locator('.message.user .sent-details');
+ assert(await sent.count()===1&&!await sent.evaluate(d=>d.open),'the disclosure is there and closed');
+ await sent.locator('summary').click();
+ await sent.locator('dd').first().waitFor();
+ let shown=await sent.innerText();
+ for(const part of [`http://127.0.0.1:${h.api.port}`,'fake-model','1 message','The receiver answered with status 200.'])assert(shown.includes(part),'it shows '+part+': '+shown);
+ for(const part of ['zebra','sk-chat-key','/v1'])assert(!shown.includes(part),'it does not show '+part);
+ r=await lastChat(/chat\/completions$/);
+ assert(!/"requests"|"origin"|acknowledged/.test(JSON.stringify(r.body)),'no record in the request');
+ await page.route('**/chat/completions',route=>route.abort());
+ await ask('zebra two');
+ await page.unroute('**/chat/completions');
+ await page.reload();await page.waitForSelector('.message.user .sent-details');
+ await sent.locator('summary').click();
+ await sent.locator('dd').first().waitFor();
+ shown=await sent.innerText();
+ assert(/Unknown\. No answer reached this app/.test(shown),'no answer is unknown after a reload: '+shown);
+ ok('what was sent');
+
  // the format select is there, offers all three, and keeps the choice
  await page.evaluate(()=>window.plcApp?.openSettings?.());
  const options=await page.evaluate(()=>[...document.querySelectorAll('#apiFormatSelect option')].map(o=>o.value));

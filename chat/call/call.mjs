@@ -374,7 +374,7 @@ export function createCall(host) {
     if (msg.status === 'stopped' || msg.status === 'cancelled') voiceSession.replyEnded({ stopped: true });
     else voiceSession.replyEnded({ text: msg.content || '', ok: msg.status !== 'failed' });
   });
-  events.on('context:collect', async () => (voiceSession?.active && voiceMod ? { preamble: [voiceMod.VOICE_STYLE] } : {}));
+  events.on('context:collect', async () => (voiceSession?.active && voiceMod ? { preamble: [voiceMod.VOICE_STYLE], counts: { instructions: 1 } } : {}));
   document.addEventListener('visibilitychange', () => { if (document.hidden) voiceSession?.pause('background'); });
   window.addEventListener('pagehide', () => { if (voiceSession?.active) voiceSession.stop(); host.callSounds()?.close(); });
   document.getElementById('stopGeneration').addEventListener('click', () => { if (voiceSession?.active) voiceSession.interrupt(); });

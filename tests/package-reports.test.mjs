@@ -101,6 +101,7 @@ test('revoking a package handle during asynchronous document hydration prevents 
   const sender = createSender({
     g: {}, getThread: () => thread, moduleBase: () => new URL('../', import.meta.url).href,
     updateChatAvailability: noop, updateSendButtonDisabled: noop,
+    persistThreads: async () => ({ saved: true }), currentThreadId: () => null,
     scheduledEvents: () => [], scheduledParticipant: () => ({ individualId: 'individual:rin' }),
     receiveScheduledReply: saved,
     receiverContext: async ({ view }) => ({

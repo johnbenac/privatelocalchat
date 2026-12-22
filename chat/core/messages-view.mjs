@@ -2,12 +2,13 @@
 // screen, the "getting on-device chat ready" card, help links for a failure, and repainting the bubble that is being written. It does not decide what a
 // message says or how it is sent: the chat core does, and calls in here to show it.
 // createMessagesView(host) returns { jumpLatestBtn, followLatest (get / set), prep (get / set), welcomeSetup (get), nearBottom, scrollToLatest, helpLink, helpAnchorFor, statusNote,
-// buildPrepCard, fillBody, createMessageEl, compactActions, renderEmptyState, startWelcomeSetup, renderMessages, nodeFor, paintBubble, schedulePaint, generatingLabel }.
+// buildPrepCard, fillBody, createMessageEl, compactActions, renderEmptyState, startWelcomeSetup, renderMessages, nodeFor, paintBubble, schedulePaint, generatingLabel, showSent }.
 //
 // host: el, M() (pure modules), messagesEl, STATUS(), gen() (the running answer or null), currentThread(), currentThreadId(), updateContextMeter(thread), renderSummaryDivider,
 // actionButton, messageDecorators, events, openProviderSettings, openAbout, showToast, clockText, copyText, plus whatever a message needs (see the destructure below)
 import { siteLinks } from '../site/site-links.mjs';
 import { iconNode } from '../icons.mjs';
+import { requestLines, REQUEST_NOTE } from './request-recorder.mjs';
 /** The sentence on the card that waits for the on-device model. `saved`: true when the whole model is on this device, false when it is not, undefined while that is not known yet. */
 export function prepareSentence({ intro, saved, size, processor = false, cancellable = false }) {
   const model = saved === true ? ' The model is already saved on this device and only has to be loaded.'
@@ -146,6 +147,28 @@ export function createMessagesView(host) {
     for (const msg of thread.messages) { const node = nodeFor(msg.id); if (node) applyAttribution(node, thread, msg); }
   }
 
+  // "What was sent": closed until it is opened, and filled then, so it shows the newest outcome. Text only (textContent): a record can come from an imported file.
+  function sentDetails(msg) {
+    const box = el('details', 'message-meta sent-details'), body = el('div');
+    box.append(el('summary', null, 'What was sent'), body);
+    box.addEventListener('toggle', () => {
+      if (!box.open) return;
+      body.replaceChildren(...(msg.requests ?? []).map(record => {
+        const list = el('dl');
+        for (const [label, value] of requestLines(record)) list.append(el('dt', null, label), el('dd', null, value));
+        return list;
+      }), el('p', null, REQUEST_NOTE));
+    });
+    return box;
+  }
+
+  /** A record was added to a message already on screen, where nothing else redraws it (Take turns): add the line and leave the rest of the bubble alone. */
+  function showSent(msg) {
+    const node = nodeFor(msg.id);
+    if (!node || !msg.requests?.length || node.querySelector(':scope > .sent-details')) return;
+    node.insertBefore(sentDetails(msg), node.querySelector(':scope > .message-actions'));
+  }
+
   function createMessageEl(thread, msg, index, lastIndex) {
     const S = STATUS();
     const isLast = index === lastIndex;
@@ -177,6 +200,7 @@ export function createMessagesView(host) {
       if (helpA) { meta.appendChild(document.createTextNode(' ')); meta.appendChild(helpA); }
       div.appendChild(meta);
     }
+    if (msg.requests?.length) div.appendChild(sentDetails(msg));
     if (msg.excluded) div.appendChild(el('div', 'message-meta', 'Left out of what the model sees. It stays in the saved conversation.'));
     const ctx = { isLast, streaming, busy: Boolean(host.gen()) };
     const actions = el('div', 'message-actions');
@@ -311,5 +335,5 @@ export function createMessagesView(host) {
     if (document.hidden) run(); else requestAnimationFrame(run);
   }
 
-  return { jumpLatestBtn, get followLatest() { return followLatest; }, set followLatest(v) { followLatest = v; }, get prep() { return prep; }, set prep(v) { prep = v; }, get welcomeSetup() { return welcomeSetup; }, nearBottom, scrollToLatest, helpLink, helpAnchorFor, statusNote, buildPrepCard, fillBody, createMessageEl, compactActions, renderEmptyState, startWelcomeSetup, renderMessages, nodeFor, paintBubble, schedulePaint, generatingLabel, fmtBytes, fmtEta, ROBOT_NAME, refreshAttribution };
+  return { jumpLatestBtn, get followLatest() { return followLatest; }, set followLatest(v) { followLatest = v; }, get prep() { return prep; }, set prep(v) { prep = v; }, get welcomeSetup() { return welcomeSetup; }, nearBottom, scrollToLatest, helpLink, helpAnchorFor, statusNote, buildPrepCard, fillBody, createMessageEl, compactActions, renderEmptyState, startWelcomeSetup, renderMessages, nodeFor, paintBubble, schedulePaint, generatingLabel, fmtBytes, fmtEta, ROBOT_NAME, refreshAttribution, showSent };
 }

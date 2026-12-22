@@ -56,6 +56,12 @@ html, body { height: 100%; }
 .table-wrap th { background: rgba(127, 127, 127, 0.15); }
 .message-meta { margin-top: 6px; font-size: 0.78rem; color: var(--color-muted-text); }
 .message-meta.failed { color: var(--color-danger); }
+.sent-details summary { cursor: pointer; width: fit-content; }
+.sent-details dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 6px 0; }
+.sent-details dt { font-weight: 600; }
+.sent-details dd { margin: 0; overflow-wrap: anywhere; }
+.sent-details dl + dl { border-top: 1px solid var(--color-border); padding-top: 6px; }
+@media (pointer: coarse) { .sent-details summary { min-height: 44px; align-content: center; } }
 .message-meta .badge { display: inline-block; padding: 1px 8px; border: 1px solid currentColor; border-radius: 999px; }
 .message-sources { margin: 6px 0 0; padding: 0; list-style: none; font-size: 0.78rem; display: flex; flex-wrap: wrap; gap: 4px; }
 .message-sources button { border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-text); border-radius: 999px; padding: 2px 8px; cursor: pointer; font-size: 0.78rem; }

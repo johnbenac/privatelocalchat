@@ -26,6 +26,7 @@ test('a prepared profile that moves during API document hydration never reaches 
     g, getThread: () => thread,
     moduleBase: () => new URL('../', import.meta.url).href,
     updateChatAvailability: noop, updateSendButtonDisabled: noop,
+    persistThreads: async () => ({ saved: true }), currentThreadId: () => null,
     scheduledEvents: () => [], scheduledParticipant: () => ({ individualId: 'individual:bex' }),
     receiveScheduledReply: receive,
     receiverContext: async ({ view }) => ({

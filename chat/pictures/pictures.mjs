@@ -10,6 +10,7 @@ import {
   PICTURE_LIMITS, pictureDocument, pictureSentence, pictureAlt, honestyLine, LOOK_NOTE, pictureDetails, roomForPicture, checkDrawRequest, randomSeed, makePictureRecord, SAFARI_LINE, UNFINISHED_TITLE, UNFINISHED_TEXT
 } from "./pictures-model.mjs";
 import { imageProvider } from "../provider/image-provider.mjs";
+import { createRequestRecorder } from "../core/request-recorder.mjs";
 import { deriveTitle, hasDefaultTitle } from "../threads.mjs";
 import { isStorageLimit, STORAGE_LIMIT_LINE } from "../models/models-view.mjs";
 
@@ -199,6 +200,9 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
     const started = performance.now();
     const say = (line) => { if (!active) return; active.line = line; const node = doc.querySelector(`[data-drawing="${answer.id}"] .draw-progress`); if (node) node.textContent = line; };
     let docId = null;
+    // what goes to the service is recorded on the prompt, before the save below (chat/core/request-recorder.mjs)
+    const sent = service ? createRequestRecorder(userMessage, { kind: "picture", endpoint: service.endpoint, model: service.model, data: { messages: 1 } }) : null;
+    sent?.open();
     try {
       // the answer is saved before the drawing starts, so a page that is closed or stopped by the browser mid-drawing (Safari ends a tab that uses too much memory)
       // leaves a drawing that a later start marks interrupted, not a prompt with no answer
@@ -208,7 +212,8 @@ export function createPictures({ app, messageDecorators, renderMessages, getThre
         const { endpoint, model: name } = service;
         madeOn = new URL(endpoint).origin;
         model = { name };
-        out = await imageProvider.draw({ endpoint, model: name, prompt: request.prompt }, { signal: controller.signal });
+        try { out = await imageProvider.draw({ endpoint, model: name, prompt: request.prompt }, { signal: controller.signal, observe: sent.post }); }
+        finally { sent.close(); }
       } else {
         const ctl = await imageModel();
         const room = await makingRoom();
