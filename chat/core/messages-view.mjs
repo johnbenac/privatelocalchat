@@ -8,6 +8,15 @@
 // actionButton, messageDecorators, events, openProviderSettings, openAbout, showToast, clockText, copyText, plus whatever a message needs (see the destructure below)
 import { siteLinks } from '../site/site-links.mjs';
 import { iconNode } from '../icons.mjs';
+/** The sentence on the card that waits for the on-device model. `saved`: true when the whole model is on this device, false when it is not, undefined while that is not known yet. */
+export function prepareSentence({ intro, saved, size, processor = false, cancellable = false }) {
+  const model = saved === true ? ' The model is already saved on this device and only has to be loaded.'
+    : saved === false ? ' This runs on your device, so the model downloads once (about ' + size + ') and then works without a connection.'
+      : ' This runs on your device.';
+  return intro + model + (processor ? ' No usable graphics card was found, so it runs on your processor: it works, but replies come more slowly.' : '')
+    + (cancellable ? ' You can cancel the message at any time' + (saved === false ? '; the download keeps going.' : '.') : '');
+}
+
 export function createMessagesView(host) {
   const { el, messagesEl, STATUS, showToast, clockText, renderSources, actionButton, messageDecorators, openProviderSettings, openAbout, currentThread, renderSummaryDivider } = host;
   const { } = host;
@@ -61,16 +70,17 @@ export function createMessagesView(host) {
     const bar = el('div', 'prep-bar'); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Model download progress'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100');
     const fill = el('div', 'prep-fill'); bar.appendChild(fill);
     const detail = el('p', 'prep-detail');
-    const size = info.downloadBytes ? fmtBytes(info.downloadBytes) : 'a few GB';
-    const calm = el('p', 'prep-calm', intro + ' This runs on your device, so the model downloads once (about ' + size + ') and then works without a connection.' + (lm?.backend === 'cpu' ? ' No usable graphics card was found, so it runs on your processor: it works, but replies come more slowly.' : '') + (onCancelMessage ? ' You can cancel the message at any time; the download keeps going.' : ''));
+    const calm = el('p', 'prep-calm');
     const actions = el('div', 'prep-actions');
     const help = el('p', 'prep-help'); help.hidden = true;
     card.append(head, ...(question ? [waiting] : []), phase, bar, detail, calm, actions, help);
     let lastPhase = '';
     const api = { el: card, update(p) {
-      const key = p.phase + (p.phase === 'offline' ? '' : '');
+      const now = lm?.prepareInfo?.() || info, saved = lm?.state?.tiers?.[now.tier]?.install?.ok; // true: all here; false: something to download; undefined: not checked yet
+      const key = p.phase + ' ' + saved;
       if (key !== lastPhase) {
         lastPhase = key;
+        calm.textContent = prepareSentence({ intro, saved, size: now.downloadBytes ? fmtBytes(now.downloadBytes) : 'a few GB', processor: lm?.backend === 'cpu', cancellable: Boolean(onCancelMessage) });
         const nm = 'the chat model' + (p.modelName ? ' ' + p.modelName : '');
         phase.textContent = { starting: 'Starting\u2026', download: 'Downloading ' + nm, check: 'Checking the download\u2026', load: 'Loading ' + nm + ' into memory\u2026', offline: 'Waiting for a connection. Your progress is saved and the download will continue.', retrying: 'The download was interrupted. Trying again\u2026', stalled: 'The download stalled. Restarting it now; nothing already downloaded is lost.', 'another-tab': 'Another tab is downloading ' + nm + '. This one continues when it finishes.', ready: 'Ready.' }[p.phase] || 'Working\u2026';
         bar.classList.toggle('indeterminate', p.phase !== 'download');
@@ -78,9 +88,9 @@ export function createMessagesView(host) {
         const helpA = anchor ? helpLink(anchor, 'Download stuck? Get help') : null; help.hidden = !helpA; help.textContent = ''; if (helpA) help.appendChild(helpA);
         actions.textContent = '';
         if (onCancelMessage) { const c = el('button', 'secondary', 'Cancel message'); c.type = 'button'; c.addEventListener('click', onCancelMessage); actions.appendChild(c); }
-        if (onCancelDownload && ['starting', 'download', 'retrying', 'check', 'offline', 'stalled'].includes(p.phase)) { const c = el('button', 'link-btn', 'Cancel download'); c.type = 'button'; c.addEventListener('click', onCancelDownload); actions.appendChild(c); }
+        if (onCancelDownload && saved !== true && ['starting', 'download', 'retrying', 'check', 'offline', 'stalled'].includes(p.phase)) { const c = el('button', 'link-btn', 'Cancel download'); c.type = 'button'; c.addEventListener('click', onCancelDownload); actions.appendChild(c); }
         const smaller = lm?.prepareInfo?.();
-        if (smaller?.tier === 'default' && ['starting', 'download', 'retrying', 'check', 'stalled'].includes(p.phase)) {
+        if (smaller?.tier === 'default' && saved !== true && ['starting', 'download', 'retrying', 'check', 'stalled'].includes(p.phase)) {
           const b = el('button', 'link-btn', 'Use the smaller model instead (faster to download)'); b.type = 'button';
           b.addEventListener('click', () => { b.textContent = 'Switching\u2026'; lm.switchTier('light').catch(err => showToast(err.message, 6000)); });
           actions.appendChild(b);
