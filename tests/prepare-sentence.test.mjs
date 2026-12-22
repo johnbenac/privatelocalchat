@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareSentence } from '../chat/core/messages-view.mjs';
+import { prepareSentence, shownModelName } from '../chat/core/messages-view.mjs';
 
 const say = more => prepareSentence({ intro: 'Your message is saved.', size: '1.2 GB', cancellable: true, ...more });
 
@@ -13,4 +13,10 @@ test('a model that is missing names the download and its size', () => {
 test('before the saved files are checked nothing is claimed about a download', () => {
   assert.doesNotMatch(say({ saved: undefined }), /download|saved on this device/);
   assert.match(say({ saved: undefined, processor: true }), /runs on your processor/);
+});
+test('an own model file is shown by its name, never by its internal id', () => {
+  assert.equal(shownModelName('resource:model/user-gguf-195b', 'my-model.gguf'), 'my-model.gguf');
+  assert.equal(shownModelName('resource:model/user-gguf-195b'), 'your own model');
+  assert.equal(shownModelName('qwen3.5-2b', 'Qwen3.5-2B (light)'), 'qwen3.5-2b');
+  assert.equal(shownModelName(undefined), '');
 });

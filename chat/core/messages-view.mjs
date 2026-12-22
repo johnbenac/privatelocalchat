@@ -17,6 +17,11 @@ export function prepareSentence({ intro, saved, size, processor = false, cancell
     + (cancellable ? ' You can cancel the message at any time' + (saved === false ? '; the download keeps going.' : '.') : '');
 }
 
+/** The model's name for people: an own model file has an internal id ("resource:model/...") and is shown by the name it was given. */
+export function shownModelName(modelName, label) {
+  return typeof modelName === 'string' && modelName.startsWith('resource:') ? label || 'your own model' : modelName || '';
+}
+
 export function createMessagesView(host) {
   const { el, messagesEl, STATUS, showToast, clockText, renderSources, actionButton, messageDecorators, openProviderSettings, openAbout, currentThread, renderSummaryDivider } = host;
   const { } = host;
@@ -76,12 +81,12 @@ export function createMessagesView(host) {
     card.append(head, ...(question ? [waiting] : []), phase, bar, detail, calm, actions, help);
     let lastPhase = '';
     const api = { el: card, update(p) {
-      const now = lm?.prepareInfo?.() || info, saved = lm?.state?.tiers?.[now.tier]?.install?.ok; // true: all here; false: something to download; undefined: not checked yet
+      const now = lm?.prepareInfo?.() || info, saved = lm?.state?.tiers?.[now.tier]?.install?.ok, name = shownModelName(p.modelName, lm?.state?.tiers?.[p.tier ?? now.tier]?.info?.label); // true: all here; false: something to download; undefined: not checked yet
       const key = p.phase + ' ' + saved;
       if (key !== lastPhase) {
         lastPhase = key;
         calm.textContent = prepareSentence({ intro, saved, size: now.downloadBytes ? fmtBytes(now.downloadBytes) : 'a few GB', processor: lm?.backend === 'cpu', cancellable: Boolean(onCancelMessage) });
-        const nm = 'the chat model' + (p.modelName ? ' ' + p.modelName : '');
+        const nm = 'the chat model' + (name ? ' ' + name : '');
         phase.textContent = { starting: 'Starting\u2026', download: 'Downloading ' + nm, check: 'Checking the download\u2026', load: 'Loading ' + nm + ' into memory\u2026', offline: 'Waiting for a connection. Your progress is saved and the download will continue.', retrying: 'The download was interrupted. Trying again\u2026', stalled: 'The download stalled. Restarting it now; nothing already downloaded is lost.', 'another-tab': 'Another tab is downloading ' + nm + '. This one continues when it finishes.', ready: 'Ready.' }[p.phase] || 'Working\u2026';
         bar.classList.toggle('indeterminate', p.phase !== 'download');
         const anchor = p.phase === 'stalled' || p.phase === 'retrying' ? 'stalled-download' : p.phase === 'offline' ? 'offline-readiness' : null;
@@ -100,7 +105,7 @@ export function createMessagesView(host) {
         const pct = Math.round((p.fraction || 0) * 100);
         fill.style.width = pct + '%'; bar.setAttribute('aria-valuenow', String(pct));
         detail.textContent = pct + '%  \u00B7  ' + fmtBytes(p.bytesDone || 0) + ' of ' + fmtBytes(p.totalBytes || 0) + (fmtEta(p.etaSeconds) ? '  \u00B7  ' + fmtEta(p.etaSeconds) : '');
-      } else { fill.style.width = ''; bar.removeAttribute('aria-valuenow'); detail.textContent = p.modelName && p.phase !== 'offline' ? p.modelName : ''; }
+      } else { fill.style.width = ''; bar.removeAttribute('aria-valuenow'); detail.textContent = p.phase !== 'offline' ? name : ''; }
     } };
     api.update(prep?.progress || { phase: 'starting' });
     return api;

@@ -118,6 +118,7 @@ async function route(browser, kind) {
     result.offlineReply = await ask(page, 'Say when the yard closes once more.');
     result.cardAfterReload = await page.evaluate(() => [...window.cardSaid]);
     must(!result.cardAfterReload.some(said => said.includes('downloads once')), 'a saved model is not described as a download after a reload: ' + result.cardAfterReload.join(' | '));
+    must(!result.cardAfterReload.some(said => said.includes('resource:')), 'an own model file is shown by its name: ' + result.cardAfterReload.join(' | '));
     await shot('4-offline');
 
     state.phase = 'export';
