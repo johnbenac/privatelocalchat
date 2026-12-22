@@ -145,9 +145,11 @@ try{
         .filter(lock => lock.name === 'plc.personalModelSources.v1').length === 2);
       await page.evaluate(() => { window.releaseSourceWrite(); delete window.releaseSourceWrite; });
       await pending;
-      assert(JSON.stringify((await list()).sort()) === JSON.stringify([a,b]), 'both parallel edits committed exactly once');
+      // the other tab's save reaches this tab a moment after its lock is released (Chromium), so wait for it, then check nothing else is there
+      const settles = ids => page.waitForFunction(ids => JSON.stringify(window.localModels.modelSources().map(({id}) => id).sort()) === ids, JSON.stringify(ids), {timeout:5000}).then(() => true, () => false);
+      assert(await settles([a,b]), 'both parallel edits committed exactly once');
       await Promise.all([edit(page, {kind:'remove',id:a}), edit(peer, {kind:'remove',id:b})]);
-      assert((await list()).length === 0, 'parallel removals both committed');
+      assert(await settles([]), 'parallel removals both committed');
     }
     await peer.close();
     for (let i = 0; i < 20; i++) {
