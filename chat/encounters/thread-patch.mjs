@@ -7,10 +7,20 @@
 //   * a field or message this tab did not change is never touched, so everything another tab saved meanwhile survives;
 //   * a field/message this tab changed is applied only if storage still holds the value this tab started from (compare-and-set); otherwise the thread is reported as a conflict and not written;
 //   * a message added by this tab is inserted after the message it followed (or at the end); adding an id that is already stored with other content is a conflict;
+//   * the records of what was sent (`requests` of a message, chat/core/request-record.mjs) are joined by id and are never a reason for a conflict;
 //   * `updatedAt` only moves forward.
+import { mergeRequests } from '../core/request-record.mjs';
+
 export const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const SKIP = new Set(['messages', 'updatedAt']);
+const rest = ({ requests, ...message }) => message;
+function withRequests(message, stored, op) {
+  const requests = mergeRequests(stored.requests, op.from.requests, op.to.requests);
+  const out = clone(message);
+  if (requests.length) out.requests = requests; else delete out.requests;
+  return out;
+}
 
 export function diffThread(base, tab) {
   if (!base) return { created: true, thread: clone(tab) };
@@ -56,13 +66,16 @@ export function applyDiff(stored, diff) {
   for (const op of diff.messages) {
     const at = msgs.findIndex((m) => m.id === (op.message ? op.message.id : op.id));
     if (op.op === 'add') {
-      if (at >= 0) { if (same(msgs[at], op.message)) continue; return conflict(`message ${op.message.id} already exists with other content`); }
+      if (at >= 0) { if (same(rest(msgs[at]), rest(op.message))) { msgs[at] = withRequests(msgs[at], msgs[at], { from: {}, to: op.message }); continue; } return conflict(`message ${op.message.id} already exists with other content`); }
       const anchor = op.after == null ? -1 : msgs.findIndex((m) => m.id === op.after);
       msgs.splice(anchor >= 0 ? anchor + 1 : msgs.length, 0, clone(op.message));
     } else if (op.op === 'set') {
       if (at < 0) return conflict(`message ${op.id} was removed elsewhere`);
-      if (!same(msgs[at], op.from)) { if (same(msgs[at], op.to)) continue; return conflict(`message ${op.id} was changed elsewhere`); }
-      msgs[at] = clone(op.to);
+      const stored = msgs[at], now = rest(stored), from = rest(op.from), to = rest(op.to);
+      // only the records changed here: the stored message keeps whatever else another tab gave it
+      const kept = same(from, to) || same(now, to);
+      if (!kept && !same(now, from)) return conflict(`message ${op.id} was changed elsewhere`);
+      msgs[at] = withRequests(kept ? stored : op.to, stored, op);
     } else if (op.op === 'del') {
       if (at < 0) continue;
       if (!same(msgs[at], op.from)) return conflict(`message ${op.id} was changed elsewhere`);

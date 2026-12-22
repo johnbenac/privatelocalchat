@@ -4,6 +4,7 @@
 // written until every row has a decision the person named; a replace needs a second,
 // explicit confirmation; a store a newer version wrote is never written.
 import { normalizeThread } from '../threads.mjs';
+import { withoutRequests } from '../core/request-record.mjs';
 
 const decodeUtf8 = bytes => {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
@@ -109,8 +110,9 @@ export function createThreadExchangeReview({ adapter, local, writers, newId, hel
           const choice = decisions[index];
           if (choice === 'skip') { counts.skipped++; return; }
           if (row.kind === 'history') {
-            const incoming = normalizeThread(row.thread);
-            if (!incoming) throw refuse('invalid-thread', 'A chat in this transfer is not readable. Nothing was changed.');
+            const read = normalizeThread(row.thread);
+            if (!read) throw refuse('invalid-thread', 'A chat in this transfer is not readable. Nothing was changed.');
+            const incoming = withoutRequests(read);   // what the sender's browser sent to a provider is not this person's history
             if (choice === 'copy') writes.push(() => writers.threads.add({ ...incoming, id: newId(), title: `${incoming.title} (copy)` }));
             else if (choice === 'replace') writes.push(() => writers.threads.replace(incoming));
             else writes.push(() => writers.threads.add(incoming));

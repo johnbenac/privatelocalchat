@@ -9,6 +9,7 @@ import { bundleTextFromSource } from '../characters/character-package.mjs';
 import { buildHistoryFile } from '../transfer/file-formats.mjs';
 import { createBrowserPrivateTransfer } from './private-transfer-browser.mjs';
 import { createThreadExchangeReview } from './thread-exchange-review.mjs';
+import { withoutRequests } from '../core/request-record.mjs';
 // the pinned workflow validator (vendor.lock.json): a received workflow is checked before it is shown or offered as a file
 import { readWorkflowResource } from '../../vendor/authored-profiles/workflow-resource/index.mjs';
 
@@ -42,7 +43,7 @@ export function createThreadExchangeUi({ el, openAppDialog, host, confirm, fetch
 
   let heldCharacters = [];
   const localState = () => ({
-    threads: host.threads(), memory: host.assistant.memory?.items ?? [], presets: host.assistant.customPresets ?? [],
+    threads: host.threads().map(withoutRequests), memory: host.assistant.memory?.items ?? [], presets: host.assistant.customPresets ?? [],
     characters: heldCharacters.map(c => ({ id: c.id, sha256: c.sha256 })),
   });
   const writers = (queue = []) => ({
@@ -183,7 +184,7 @@ export function createThreadExchangeUi({ el, openAppDialog, host, confirm, fetch
       const choice = { threadIds: picked('chat'), memory: picked('memory'), presets: picked('preset'),
         resources: picked('character').map(c => ({ kind: 'character', id: c.id, text: c.text })) };
       if (!choice.threadIds.length && !choice.memory.length && !choice.presets.length && !choice.resources.length) { status.textContent = 'Tick at least one item first.'; return null; }
-      const live = host.threads().filter(t => !t.temporary);
+      const live = host.threads().filter(t => !t.temporary).map(withoutRequests);
       choice.history = buildHistoryFile(live, { app: window.APP_BUILD });
       choice.backup = { format: 'plc-backup/1', memory: { items: items.map(m => ({ text: m.text })) }, presets: presets.map(p => ({ name: p.name, prompt: p.prompt })) };
       choice.app = window.APP_BUILD ?? null;

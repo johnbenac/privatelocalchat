@@ -1,5 +1,6 @@
 import { normalizeThread } from '../threads.mjs';
 import { normalizePictures } from '../pictures/pictures-model.mjs';
+import { normalizeRequests, markRequestsCopied } from '../core/request-record.mjs';
 
 // Rich files carry transcript data. Live bindings are kept in the source
 // app and do not become usable when someone opens a portable file.
@@ -39,6 +40,10 @@ export function portableThread(thread) {
       const pictures = normalizePictures(message.pictures);
       if (pictures.length) kept.pictures = pictures;
     }
+    if (Array.isArray(message.requests)) {
+      const requests = normalizeRequests(message.requests);
+      if (requests.length) kept.requests = requests;
+    }
     if (Array.isArray(message.sources)) {
       kept.sources = message.sources.filter(ref => ref && typeof ref.docId === 'string')
         .map(ref => pick(ref, SOURCE_FIELDS));
@@ -59,7 +64,7 @@ export function planPortableThreads(current, incoming, { copy = false, makeId } 
   const ids = new Map();
   const unchanged = [];
   for (const source of incoming) {
-    const thread = portableThread(source);
+    let thread = portableThread(source);
     if (sourceIds.has(thread.id)) throw new Error('Duplicate portable conversation identity.');
     sourceIds.add(thread.id);
     const sourceId = thread.id;
@@ -68,7 +73,7 @@ export function planPortableThreads(current, incoming, { copy = false, makeId } 
       if (typeof id !== 'string' || !id || id === sourceId || sourceIds.has(id)) {
         throw new Error('Could not allocate a new conversation identity.');
       }
-      thread.id = id;
+      thread = { ...markRequestsCopied(thread), id };
     }
     ids.set(sourceId, thread.id);
     const previous = occupied.get(thread.id);

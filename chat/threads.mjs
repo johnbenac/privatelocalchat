@@ -2,7 +2,8 @@
 //
 // thread  { id, title, systemPrompt, messages[], createdAt, updatedAt, pinned?, archived?, deletedAt?, folderId?, temporary?,
 //           summary? { text, upTo } }
-// message { id, role, content, at, status?, error?, notice?, excluded?, versions?, versionIndex?, attachments?, sources?, voiceNote?, voice?, pictures? }
+// message { id, role, content, at, status?, error?, notice?, excluded?, versions?, versionIndex?, attachments?, sources?, voiceNote?, voice?, pictures?, requests? }
+//   requests: what was sent to a connected provider for this prompt, counts only (chat/core/request-record.mjs)
 //   pictures: records of pictures drawn on this device (chat/pictures/pictures-model.mjs); the bytes are documents, `content` says in words what was drawn
 //   voiceNote: an assistant reply shown as a playable voice note (the words stay underneath); voice: { seconds } on a message you recorded
 //   by voice (only the transcript is kept, never audio)
@@ -10,6 +11,7 @@
 //   versions: every answer produced for the same prompt; `content` always mirrors the version being shown.
 
 import { normalizePictures } from "./pictures/pictures-model.mjs";
+import { normalizeRequests, markRequestsCopied } from "./core/request-record.mjs";
 
 export const STATUS = Object.freeze({ COMPLETE: "complete", PREPARING: "preparing", STREAMING: "streaming", STOPPED: "stopped", FAILED: "failed", LENGTH: "length", INTERRUPTED: "interrupted" });
 export const CONTINUABLE = new Set([STATUS.STOPPED, STATUS.LENGTH, STATUS.INTERRUPTED, STATUS.FAILED]);
@@ -22,7 +24,7 @@ const ROLES = new Set(["system", "user", "assistant"]);
 // Fields this build does not know are kept, not dropped, so a chat that passed through a newer version (or a file made by one) comes out whole when it is saved or exported again.
 // Only plain data is kept, and a limited amount of it; the fields this build handles itself are never copied from here.
 const THREAD_FIELDS = new Set(["id", "title", "systemPrompt", "messages", "createdAt", "updatedAt", "pinned", "archived", "temporary", "deletedAt", "folderId", "summary", "presetId", "canvas"]);
-const MESSAGE_FIELDS = new Set(["id", "role", "content", "at", "notice", "excluded", "status", "error", "errorKind", "versions", "versionIndex", "model", "sources", "tools", "voiceNote", "voice", "local", "attachments", "pictures"]);
+const MESSAGE_FIELDS = new Set(["id", "role", "content", "at", "notice", "excluded", "status", "error", "errorKind", "versions", "versionIndex", "model", "sources", "tools", "voiceNote", "voice", "local", "attachments", "pictures", "requests"]);
 const MAX_EXTRA_KEYS = 40, MAX_EXTRA_BYTES = 20000;
 function keepUnknown(raw, known, out) {
   let kept = 0, bytes = 0;
@@ -61,6 +63,7 @@ export function normalizeMessage(raw, at = Date.now()) {
   if (raw.role === "assistant" && raw.local === true) m.local = true; // answered on this device by a built-in tool, not by the model
   if (Array.isArray(raw.attachments) && raw.attachments.length) m.attachments = raw.attachments.filter((a) => a && typeof a === "object" && typeof a.name === "string").slice(0, 50).map((a) => ({ ...a, name: a.name.slice(0, 200) }));
   if (Array.isArray(raw.pictures) && raw.pictures.length) { const pictures = normalizePictures(raw.pictures); if (pictures.length) m.pictures = pictures; }
+  if (Array.isArray(raw.requests)) { const requests = normalizeRequests(raw.requests); if (requests.length) m.requests = requests; }
   return keepUnknown(raw, MESSAGE_FIELDS, m);
 }
 
@@ -190,7 +193,7 @@ export function mergeThreads(existing, incoming, { replace = false } = {}) {
   for (const t of incoming) {
     const same = seen.has(fingerprint(t));
     if (same) { duplicates++; continue; }
-    if (byId.has(t.id)) { const copy = { ...t, id: newId(), title: `${t.title} (imported)` }; result.push(copy); seen.add(fingerprint(copy)); copies++; added++; continue; }
+    if (byId.has(t.id)) { const copy = { ...markRequestsCopied(t), id: newId(), title: `${t.title} (imported)` }; result.push(copy); seen.add(fingerprint(copy)); copies++; added++; continue; }
     result.push(t); byId.set(t.id, t); seen.add(fingerprint(t)); added++;
   }
   return { threads: result, added, duplicates, copies, removed: 0 };
@@ -207,7 +210,7 @@ export const describeImport = (preview) => {
 
 /** Duplicate a chat, optionally cutting it after a message (a branch). */
 export function branchThread(thread, upToIndex = thread.messages.length - 1, now = Date.now()) {
-  const copy = normalizeThread(JSON.parse(JSON.stringify(thread)), now);
+  const copy = markRequestsCopied(normalizeThread(JSON.parse(JSON.stringify(thread)), now));
   copy.id = newId(); copy.messages = copy.messages.slice(0, upToIndex + 1).map((m) => ({ ...m, id: newId() }));
   copy.title = upToIndex < thread.messages.length - 1 ? `${thread.title} (branch)` : `${thread.title} (copy)`;
   copy.createdAt = copy.updatedAt = now; delete copy.pinned; delete copy.archived; delete copy.deletedAt; delete copy.temporary;
