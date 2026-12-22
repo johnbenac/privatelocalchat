@@ -157,7 +157,11 @@ try{
       await pending;
       // the other tab's save reaches this tab a moment after its lock is released (Chromium), so wait for it, then check nothing else is there
       const settles = ids => page.waitForFunction(ids => JSON.stringify(window.localModels.modelSources().map(({id}) => id).sort()) === ids, JSON.stringify(ids), {timeout:5000}).then(() => true, () => false);
-      assert(await settles([a,b]), 'both parallel edits committed exactly once');
+      if (!await settles([a,b])) { // late or lost? Say what each tab has now and after ten more seconds
+        const seen = async () => JSON.stringify(await Promise.all([page, peer].map(tab => tab.evaluate(() => ({ list: window.localModels.modelSources().map(({id}) => id), saved: (JSON.parse(localStorage.getItem('plc.personalModelSources.v1')) || []).map(({id}) => id) })))));
+        const early = await seen(); await page.waitForTimeout(10000);
+        assert(false, 'both parallel edits committed exactly once, round ' + i + ': after 5 s ' + early + ', after 15 s ' + await seen());
+      }
       await Promise.all([edit(page, {kind:'remove',id:a}), edit(peer, {kind:'remove',id:b})]);
       assert(await settles([]), 'parallel removals both committed');
     }
