@@ -40,7 +40,9 @@ const until=async(cond,ms=45000)=>{const end=Date.now()+ms;while(Date.now()<end)
 const installed=page=>page.evaluate(()=>Boolean(window.localModels.state?.tiers?.nano?.install?.ok));
 const phase=page=>page.evaluate(()=>window.localModels.downloadRecovery.phase);
 const LINE='This copy is updated by whoever hosts it.';
-const sourceRow=async page=>{await page.evaluate(()=>window.plcShell.openSettings('models'));await page.waitForSelector('#modelSourceSection',{timeout:15000});return page.locator('#modelSourceSection').innerText();};
+// the shell is there only once the app has started, which a slow machine can take a while over (also after a reload or an unlock)
+const openSettings=async(page,section)=>{await page.waitForFunction(()=>window.__plcBooted===true&&Boolean(window.plcShell),null,{timeout:60000});await page.evaluate(section=>window.plcShell.openSettings(section),section);};
+const sourceRow=async page=>{await openSettings(page,'models');await page.waitForSelector('#modelSourceSection',{timeout:15000});return page.locator('#modelSourceSection').innerText();};
 
 try{
   await variant('the shipped source on our site: the project\'s CDN is asked, with no notice',{},18561,async(page,requests)=>{
@@ -176,7 +178,7 @@ try{
 
   await variant('encrypted vault persists source edits across an unlock', {SITE_JSON_PATH:''}, 18570, async (page, requests) => {
     const pass = 'scratch-source-vault';
-    await page.evaluate(() => window.plcShell.openSettings('security'));
+    await openSettings(page, 'security');
     await page.click('.set-row:has-text("App lock") button');
     await page.check('#lockEncrypt');
     await page.fill('#lockNew1', pass);

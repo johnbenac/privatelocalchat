@@ -115,6 +115,10 @@ try{
   // The first chat is saved through a queued commit (with its conversation record), not synchronously: take the baseline only once that first-start save has landed, so the check below
   // sees what a REFUSED FILE changes and not the app finishing its own start.
   await page.waitForFunction(()=>localStorage.getItem('chatThreads')!==null&&localStorage.getItem('plc.encounters.v1')!==null,null,{timeout:15000});
+  // that record can be saved a second time a moment later, so wait until what is stored has stayed the same for two seconds
+  const quiet=async()=>{const end=Date.now()+30000;let last=await userStorage(),since=Date.now();
+    while(Date.now()-since<2000){assert(Date.now()<end,'the app finishes its own first save within 30 seconds');await page.waitForTimeout(200);const now=await userStorage();if(now!==last){last=now;since=Date.now();}}};
+  await quiet();
   const before={threads:await rawLocal('chatThreads'),all:await userStorage()};
   await chooseHistory('chat-history.json',newer.history);
   let text=await dialogText();
