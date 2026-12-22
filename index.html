@@ -158,6 +158,8 @@
         if (window.__plcBooted || window.__plcVaultLocked || (bar && bar.dataset.failed)) return; // an encrypted vault waiting for its passphrase is not a failed start
         show('Private Local Chat did not start properly. ' + (build.commit ? '(build ' + String(build.commit).slice(0, 7) + ') ' : '') + (detail ? String(detail).slice(0, 160) : ''), 'Update the app', updateNow);
         if (bar) bar.dataset.failed = '1';
+        // a slow connection can take longer than the wait below and still start: then the message is not true any more, so take it away
+        var late = setInterval(function () { if (!window.__plcBooted && !window.__plcVaultLocked) return; clearInterval(late); if (bar && bar.parentNode) bar.parentNode.removeChild(bar); bar = null; }, 250);
       }
       window.addEventListener('error', function (e) { failed(e && e.message); });
       window.addEventListener('unhandledrejection', function (e) { failed(e && e.reason && e.reason.message); });

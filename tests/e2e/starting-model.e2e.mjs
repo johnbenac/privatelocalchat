@@ -66,6 +66,11 @@ try{
     assert(s.tier==='light'&&s.chosenBy==='default'&&s.saved===null,'unchanged: '+JSON.stringify(s));
     const st=await page.evaluate(()=>window.localModels.state.tiers.light.install.ok);
     assert(st!==true,'still not downloaded');
+    // before anything is downloaded the page says what a message fetches and from which host (chat/shell/download-note.mjs)
+    const note=(await page.locator('#downloadNote').innerText()).trim();
+    assert(/^Sending a message first downloads the model Qwen3\.5-2B \(light\), [\d.]+ [GM]B, from \S+, once\./.test(note),'the download is disclosed first: '+note);
+    await page.evaluate(()=>window.localModels.setMode('api'));
+    await page.waitForFunction(()=>document.querySelector('#downloadNote').hidden,null,{timeout:10000});
   });
   await variant('requests held for 8 s: the app boots at once, no failure banner, and the late answer is applied',{serve:true,hold:8000},18593,async(page,asked,h)=>{
     console.log('bootMs',h.bootMs);assert(h.bootMs<4000,'booted within the guard: '+h.bootMs);

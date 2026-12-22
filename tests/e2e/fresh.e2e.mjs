@@ -33,6 +33,10 @@ try{
  assert(/did not start properly/.test(await page.textContent('#startupBanner')),'says the app did not start');
  assert(await page.locator('#startupBanner button').count()===1,'with a way to fix it');
  ok('failed start is reported');
+ // a slow start that finishes after the warning: the warning is no longer true and goes away by itself
+ await page.evaluate(()=>{window.__plcBooted=true;});
+ await page.waitForFunction(()=>!document.querySelector('#startupBanner'),null,{timeout:5000});
+ ok('the warning clears when the app starts late');
  console.log('ALL PASS');
 }catch(e){console.error(e.message);console.error(h.errors);process.exitCode=1;}
 finally{await h.close();}

@@ -8,7 +8,7 @@
   "SOURCE_DATE_EPOCH": "0",
   "SITE_DIR": ""
  },
- "fileCount": 424,
+ "fileCount": 425,
  "files": {
   "404.html": {
    "bytes": 101,
@@ -99,8 +99,8 @@
    "sha256": "0de05304e1a9c7280393b2c71942f691de16221aae843269ae9055090eda3543"
   },
   "index.html": {
-   "bytes": 111959,
-   "sha256": "20b792901a787c0c9c2e4bbaa431e3988937f4a18dbb95b6a3ded99352acf7b1"
+   "bytes": 112304,
+   "sha256": "187500bc5a381a3546b0935d55a8904b06663438fde4405b27bbe90f030407c6"
   },
   "manifest.webmanifest": {
    "bytes": 635,
@@ -750,6 +750,10 @@
    "bytes": 2305,
    "sha256": "6d5c65b2dba8470237b01effefdf184cac226ae0c68e0b09dd259c1fde67bf81"
   },
+  "releases/0000000000000000000000000000000000000000/chat/shell/download-note.mjs": {
+   "bytes": 2684,
+   "sha256": "fe0cc4b3bdb57fccd40655cb0277b66c10baaeb6f15192d81a02e3b04ed08379"
+  },
   "releases/0000000000000000000000000000000000000000/chat/shell/hybrid-search.mjs": {
    "bytes": 5674,
    "sha256": "295f2ce7eb3a093b96b31709e579b34af6738cc906f01435beecc1cdb5373530"
@@ -779,8 +783,8 @@
    "sha256": "54174b1b0e1848cb5c6c3316ea269b33f76dbe9a9ff529a019a4396da6905094"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell/shell.mjs": {
-   "bytes": 55417,
-   "sha256": "bb52400b9cfb1f7a3b59efbe6c1c44e22311dacca01a094cd86727f637bcaccb"
+   "bytes": 55642,
+   "sha256": "97d685289412a002f75f1181124242a06d7f981ff6c8daef49e88dd830cb1142"
   },
   "releases/0000000000000000000000000000000000000000/chat/site/site-links.mjs": {
    "bytes": 5846,
@@ -1123,8 +1127,8 @@
    "sha256": "696981794e182d921352984a32617b0ff08994995e8e1fcde3fe9f35646daba9"
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
-   "bytes": 62243,
-   "sha256": "88221e600a42191dd2d346e79d45891443eea31ad983f45c7c783a1d6aea258c"
+   "bytes": 62393,
+   "sha256": "1a604051321fd63b9dc148397ef3767fc665deee57e9330d8f73d1ea88427f6f"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4969,
@@ -1699,8 +1703,8 @@
    "sha256": "802e46c9e6bf5a295ed08ff9debdd12d3d5c3b6f16d898ffac0ed6a7b40b06f4"
   },
   "sw.js": {
-   "bytes": 40528,
-   "sha256": "b71b21f434108c75d658463f62c6ff44192c40ab7a2dfb62b6fc046b46e87efa"
+   "bytes": 40610,
+   "sha256": "cde39ad44c2da4216a4d45fd1375e3c71b5b79b50babcbb2fba205af45a6f217"
   },
   "version.json": {
    "bytes": 170,

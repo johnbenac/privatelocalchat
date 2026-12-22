@@ -9,6 +9,7 @@ import { createRegistry } from "./registry.mjs";
 import { buildIdentityConnectionsPage } from "./identity-connections-page.mjs";
 import { buildModelsPage } from "./models-page.mjs";
 import { mountConnectionNote } from "./connection-note.mjs";
+import { mountDownloadNote } from "./download-note.mjs";
 import { rowParts, renderRowText } from "./model-row.mjs";
 import { languageRows as langVMs, voiceRows as voiceVMs, stateLine as vmLine } from "../models/models-view.mjs";
 import { hybridSearch, passagesFor, defaultFilters } from "./hybrid-search.mjs";
@@ -252,6 +253,8 @@ export function createShell(app) {
   bar.insertBefore(voicePill, tools);
   // ---- connection note: a plain sentence above the composer, only when offline (or for a moment after coming back) ----
   if (app.offline) mountConnectionNote({ h, bar, offline: app.offline, openSettings: () => shell.openSettings("models") });
+  // ---- download note: what a message would download and from which host, before it does ----
+  if (app.offline) mountDownloadNote({ h, bar, offline: app.offline });
   let voiceCtl = null;
   function syncVoice(snap) {
     const busy = voiceBusy(snap), sel = snap.voices.find((v) => v.selected);

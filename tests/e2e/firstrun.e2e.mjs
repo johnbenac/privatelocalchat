@@ -32,7 +32,7 @@ const run=async(label,viewport,touch)=>{
  const h=await launch({build:label==='desktop',viewport,touch,port:18700+Math.floor(Math.random()*90)});
  const {page}=h;
  try{
-  await page.waitForFunction(()=>!document.querySelector('#messageInput').disabled);
+  await page.waitForFunction(()=>window.__plcBooted&&window.plcShell&&window.localModels&&!document.querySelector('#messageInput').disabled);
   await page.evaluate(fakeModel);await page.evaluate(()=>window.__installFake());
   const status=()=>page.locator('#generationStatus').innerText();
 

@@ -34,6 +34,7 @@ A source decides where bytes come from, never what they are. Every model file an
 - **Settings, Models, Model source** shows the operator source label and host, and lets the person choose a source for their language-model downloads.
 - **Settings, Models, Model source, Updates** (read-only): "This copy is updated by whoever hosts it." It is shown whenever the site manifest has no `site` identity, that is, on every copy that is not our own site, including one whose operator chose their own model source (a wider condition than the notice below, which also needs the shipped source). It is never shown on our own site. It adds no stored key, link or request.
 - **The model-source notice**: the first time a download is about to start, on a copy that uses the shipped source and has no site identity in its manifest (that is, a copy that is not our own site), the app says the models come from the project's content delivery network, names the host, and says where to set another source. Download goes on; Cancel stops it. It is shown once (`plc.modelSourceNotice.v1`). It is not shown on our own site, nor when the operator chose the source.
+- **The download note** (`chat/shell/download-note.mjs`, T3412): on every copy, while the chosen on-device model is not on the device, one plain sentence above the message box says which model a message would download, its size and the host it comes from (the first personal source when there is one, else the operator's). It only informs: nothing to press or accept. It is absent offline, while downloading, once the model is saved, and with a connected provider.
 
 ## Existing downloads
 
@@ -49,6 +50,7 @@ The page head (canonical, Open Graph and social-card addresses, structured data)
 - `tests/model-urls.test.mjs`: with the shipped configuration the app requests exactly the 305 addresses in the baseline (303 downloads from the model source and the 2 app-served WebLLM libraries; the 6 files of the withheld lfm tier are no longer requested), each with its pin; every address is under the configured root; an operator source changes only the root.
 - `tests/site-identity.test.mjs`: the `site` block, the assistant's sentences, the share panel, and the page head with and without it.
 - `tests/e2e/model-sources.e2e.mjs`: four builds in a real browser: our site, a copy that is not our site (notice first, once; declining downloads nothing), an operator's source (only it is asked; wrong bytes are refused).
+- `tests/e2e/accountless-agent.e2e.mjs` (opt-in, `PLC_ORIGIN`): on a deployed copy with a real model, a person with no account makes an agent, gets a local reply from a download or from their own file, repeats it offline, exports and restores.
 - `tests/e2e/site-identity.e2e.mjs`: the three Share entry points and the share dialog with and without a site identity.
 
 ## Personal language-model sources
