@@ -10,6 +10,13 @@ if(!['chromium','firefox','webkit'].includes(ENGINE)||!browserType)throw new Err
 import {startFakeApi} from './fake-api.mjs';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {devSite} from '../helpers/dev-site.mjs';
+// On GitHub, a suite that fails also says why as an annotation: the run page shows it to anyone, while the log needs a sign-in. Suites use synthetic data only.
+if(process.env.GITHUB_ACTIONS){
+ let reason='';const print=console.error;
+ console.error=(...parts)=>{reason=parts.map(p=>p?.stack||String(p)).join(' ').slice(0,1500);print(...parts);};
+ process.on('uncaughtExceptionMonitor',error=>{reason=String(error?.stack||error).slice(0,1500);});
+ process.on('exit',code=>{if(code)process.stdout.write('\n::error::'+(reason||'the suite failed without a message').replaceAll('%','%25').replaceAll('\r','%0D').replaceAll('\n','%0A')+'\n');});
+}
 const PORT_OFFSET=Number(process.env.E2E_PORT_OFFSET||0); // lets several suites run side by side on one machine
 // profileDir: keep the browser's data in that folder (a persistent profile, for a test that closes and reopens the browser, or shares one browser's storage and locks between pages);
 // the machine's rule is a dedicated folder on /media/Vivarium, chosen by the caller (tests/e2e/profile-root.mjs reads PLC_E2E_PROFILE_ROOT).

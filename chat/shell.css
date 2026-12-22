@@ -110,6 +110,8 @@ body.shell #stopGeneration { width: 36px; height: 36px; min-height: 36px !import
 body.shell .accuracy-note { text-align: center; font-size: 0.75rem; color: var(--color-muted-text); margin: 6px 0 0; }
 body.shell .system-prompt-container:not([open]) { display: none; }
 body.shell .system-prompt-container { max-width: 52rem; width: 100%; margin: 0 auto; padding: 0 16px; }
+/* a phone held sideways: the open instructions scroll inside themselves, so the conversation keeps its room */
+@media (max-height: 520px) { body.shell .system-prompt-container[open] { max-height: 30vh; overflow-y: auto; flex-shrink: 0; } }
 
 /* ---- welcome (empty chat): composer sits in the middle ---- */
 body.shell .chat-area.is-empty { justify-content: flex-start; }
