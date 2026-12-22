@@ -466,10 +466,11 @@ export function createTransferUi({ app, el, openAppDialog, showToast, icon, doc 
     backupCard.append(backupTitle, notice(NOTICE_BACKUP), backupSummary, richRow, scopeRow, docsRow, p1.wrap, p2.wrap, backupMsg, backupBtn);
 
     const importRow = el("div", "flow-card flow-import-row");
-    importRow.append(el("h3", null, "Receiving chats"), el("p", "hint-text", "Import a chat file or a protected backup you exported earlier, or a ChatGPT or Claude export. You review it and choose Merge or Replace first."));
+    importRow.append(el("h3", null, "Receiving chats"), el("p", "hint-text", "Import a chat file or a protected backup you exported earlier, or a ChatGPT or Claude export. You review it and choose Merge or Replace first. Checking a saved backup only shows what is in the file."));
     const importBtn = button("Import chats or backup", { id: "importChatsBtn" });
+    const checkBtn = button("Check a saved backup", { id: "checkBackupBtn" });
     const settingsBtn = button("Transfer settings", { id: "chatsToSettingsBtn" });
-    importRow.append(importBtn, settingsBtn);
+    importRow.append(importBtn, checkBtn, settingsBtn);
 
     body.append(exportCard);
     const reportCard = selectedReportCard();
@@ -487,6 +488,7 @@ export function createTransferUi({ app, el, openAppDialog, showToast, icon, doc 
       finally { busy(backupBtn, false); }
     });
     importBtn.addEventListener("click", () => { handle.close(); app.chooseChatFile(); });
+    checkBtn.addEventListener("click", () => { handle.close(); app.chooseBackupToCheck(); });
     settingsBtn.addEventListener("click", () => { handle.close(); openTransferSettings(); });
     handle.onClose = () => { p1.input.value = ""; p2.input.value = ""; };
     exportBtn.focus();

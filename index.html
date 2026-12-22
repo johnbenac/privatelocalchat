@@ -979,7 +979,7 @@
         reviewRichPackage: (text, listing) => characters.reviewListed(text, listing), // a listed rich package goes to the rich character review (declared later in this script; used only when a person chooses a file)
         enterSends, callSoundsOn: () => callSoundsOn(), loadSpeech: () => loadSpeech(), speechAvailable: () => speechAvailable, voiceButton: () => voiceUi.voiceButton()
       });
-      const { addMemory, openPreferences } = assistant;
+      const { openPreferences } = assistant;
 
       // ---- rich characters (chat/characters/characters-ui.mjs): review a package file or link, keep it deliberately, the saved library; every change goes through its one store ----
       // the durable write scope (chat/characters/write-scope.mjs): the vault's write mode while the vault is on, a checked compare-and-swap on appLocal while it is off; without it the store refuses every save
@@ -1091,7 +1091,7 @@
 
       // ---- protected backups (chat/transfer/backups.mjs) ----
       const backups = createBackups({
-        el, moduleBase, encounters, characterStore: characters.portableStore, threads: () => threads, folders: () => convoList.folders(), saveFolders, assistant, addMemory, prefs, prefsStore, generateThreadId, loadDocModules, promptDialog, showToast
+        el, moduleBase, encounters, characterStore: characters.portableStore, threads: () => threads, folders: () => convoList.folders(), saveFolders, assistant, prefs, prefsStore, loadDocModules, promptDialog, showToast
       });
       const { loadCrypto, passField, buildBackup, askPassphrase, restoreExtras } = backups;
 
@@ -1304,13 +1304,13 @@
         encounters, characterStore: characters.portableStore, el, M: () => M, moduleBase, threads: () => threads, setThreads: list => { threads = list; }, currentThreadId: () => currentThreadId, clearCurrentThread: () => { currentThreadId = null; },
         prefs, savePrefs, saveThreads, persistThreads, getThread, ensureThreadExists, selectThread, renderThreadList: () => renderThreadList(), updateChatAvailability, loadCrypto: () => loadCrypto(),
         askPassphrase: (...a) => askPassphrase(...a), restoreExtras: (...a) => restoreExtras(...a), openAppDialog, confirmDialog, showToast, THREAD_KEY, ACTIVE_THREAD_KEY, importInput,
-        threadTitleInput, systemPromptInput, messageInput, messagesEl, forgetDocs: ids => docsUi.forgetDocs(ids)
+        threadTitleInput, systemPromptInput, messageInput, messagesEl, forgetDocs: ids => docsUi.forgetDocs(ids), loadDocModules
       });
-      const { exportHistory, importHistory, clearChatHistory } = historyIo;
+      const { exportHistory, importHistory, checkBackup, clearChatHistory } = historyIo;
 
       // ---- sharing and transfer (chat/transfer/transfer-glue.mjs; the dialogs are in transfer-ui.mjs) ----
       const transfer = createTransferGlue({
-        provider, M: () => M, moduleBase, el, openAppDialog, showToast, loadRoberta: () => loadRoberta(), importConfigInput, importInput, tokenInput, downloadText, exportHistory,
+        provider, M: () => M, moduleBase, el, openAppDialog, showToast, loadRoberta: () => loadRoberta(), importConfigInput, importInput, tokenInput, downloadText, exportHistory, checkBackup,
         updateBackupNudge, currentThread, encounters, threads: () => threads, folders: () => convoList.folders(), assistant, prefs, savePrefs, loadDocModules, loadCrypto: () => loadCrypto(), buildBackup: (...a) => buildBackup(...a),
         openAbout, openProviderSettings, createThread, getThread, setCurrentThreadId: id => { currentThreadId = id; }, renderThreadList: () => renderThreadList(), selectThread,
         updateChatAvailability, threadTitleInput, systemPromptInput, messageInput

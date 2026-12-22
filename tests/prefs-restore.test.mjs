@@ -206,17 +206,18 @@ function backupsHost({ initial, live = { enterSends: null }, locks = fakeLocks()
 test('restoreExtras: the exported enterSends=false comes back, counts as restored and the page redraws the Enter hint; skip leaves it alone', async () => {
   const { b, storage, redraws, live } = backupsHost({});
   const exported = { prefs: { instructions: '', enterSends: false, voiceURI: undefined, speechRate: undefined } }; // what buildBackup writes for a person who only changed Enter
-  assert.equal(await b.restoreExtras(JSON.parse(JSON.stringify(exported))), 1);
+  assert.deepEqual(await b.restoreExtras(JSON.parse(JSON.stringify(exported))), { added: 1, problems: [] });
   assert.equal(stored(storage).enterSends, false); assert.equal(live.enterSends, false); assert.deepEqual(redraws, [['enterSends']]);
-  const held = backupsHost({}); assert.equal(await held.b.restoreExtras({ prefs: all }, { skip: new Set(['prefs']) }), 0);
+  const held = backupsHost({}); const left = await held.b.restoreExtras({ prefs: all }, { skip: new Set(['prefs']) });
+  assert.equal(left.added, 0); assert.equal(left.problems.length, 4, 'each preference left out is named');
   assert.equal(held.storage.getItem(KEY), null, 'a read-only (skipped) preferences store is not written'); assert.deepEqual(held.redraws, []);
 });
 
 test('restoreExtras: an older backup (instructions only), a refusal with no lock and an unreadable store', async () => {
-  const old = backupsHost({}); assert.equal(await old.b.restoreExtras({ prefs: { instructions: 'x' } }), 1); assert.equal(old.live.instructions, 'x');
+  const old = backupsHost({}); assert.equal((await old.b.restoreExtras({ prefs: { instructions: 'x' } })).added, 1); assert.equal(old.live.instructions, 'x');
   const nolock = backupsHost({ initial: { instructions: 'other tab' }, locks: null }); const text = nolock.storage.getItem(KEY);
-  assert.equal(await nolock.b.restoreExtras({ prefs: { enterSends: false } }), 0);
-  assert.equal(nolock.storage.getItem(KEY), text); assert.deepEqual(nolock.live, { enterSends: null }); assert.equal(nolock.toasts.length, 1); assert.match(nolock.toasts[0], /not restored/);
-  const broken = backupsHost({}); broken.storage.setItem(KEY, '{"half":'); assert.equal(await broken.b.restoreExtras({ prefs: all }), 0);
-  assert.equal(broken.toasts.length, 1); assert.equal(broken.storage.getItem(KEY), '{"half":');
+  const refused = await nolock.b.restoreExtras({ prefs: { enterSends: false } }); assert.equal(refused.added, 0);
+  assert.equal(nolock.storage.getItem(KEY), text); assert.deepEqual(nolock.live, { enterSends: null }); assert.equal(refused.problems.length, 1); assert.equal(refused.problems[0].name, 'Enter sends the message'); assert.match(refused.problems[0].reason, /not saved/);
+  const broken = backupsHost({}); broken.storage.setItem(KEY, '{"half":'); const unread = await broken.b.restoreExtras({ prefs: all }); assert.equal(unread.added, 0);
+  assert.equal(unread.problems.length, 4); assert.equal(broken.storage.getItem(KEY), '{"half":');
 });

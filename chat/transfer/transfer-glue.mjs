@@ -3,7 +3,7 @@
 // createTransferGlue(host) returns { loadTransferUi, transferUiDiscardPending, applyConfigFromUrl, importConfig, openChatFromUrl, openOldLinkNotice }.
 //
 // host: provider (chat/provider/provider-settings.mjs), M(), moduleBase(), el, openAppDialog, showToast, loadRoberta(), importConfigInput, importInput, tokenInput, downloadText,
-// exportHistory, updateBackupNudge, threads(), folders(), assistant, prefs, savePrefs, loadDocModules, loadCrypto, buildBackup, openAbout, openProviderSettings, createThread, getThread,
+// exportHistory, checkBackup(file), updateBackupNudge, threads(), folders(), assistant, prefs, savePrefs, loadDocModules, loadCrypto, buildBackup, openAbout, openProviderSettings, createThread, getThread,
 // setCurrentThreadId, renderThreadList, selectThread, updateChatAvailability, threadTitleInput, systemPromptInput, messageInput
 import { encounterId } from "../encounters/records.mjs";
 import { appSession } from "../vault/vault-store.mjs";
@@ -72,6 +72,13 @@ export function createTransferGlue(host) {
     openPastedLink,
     chooseSettingsFile: () => importConfigInput.click(),
     chooseChatFile: () => importInput.click(),
+    /** A file to look into. Its own input, so it can never reach the import (chat/history/history-io.mjs checkBackup). */
+    chooseBackupToCheck() {
+      const input = el('input'); input.type = 'file'; input.accept = importInput.accept; input.hidden = true;
+      input.addEventListener('change', () => { const file = input.files[0]; input.remove(); if (file) host.checkBackup(file); });
+      input.addEventListener('cancel', () => input.remove());
+      document.body.appendChild(input); input.click();
+    },
     downloadText,
     exportHistory: () => { exportHistory(); updateBackupNudge(); },
     selectedReport() {

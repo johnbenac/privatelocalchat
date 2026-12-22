@@ -91,28 +91,30 @@ export function createAssistant(host) {
   });
   // restoring a backup's presets: the same rules as before (a preset whose name is already one of yours is skipped, each added one gets a new id), but made under the preset lock
   // against what is stored now. Returns { ok, added }; when presets cannot be changed (unreadable saved presets, no Web Locks, read-only tab) nothing is written and the person is told.
-  async function restorePresets(items) {
+  // `clashes` names the presets that are not here afterwards because another one has their name and other instructions. { tell: false } leaves telling the person to the caller (`message`).
+  async function restorePresets(items, { tell = true } = {}) {
     if (!(items || []).some(p => p?.name && p.prompt)) return { ok: true, added: 0 };
     const done = await presetStore.mutate(list => {
       const merged = mergeBackupPresets(list, items, () => 'preset-' + generateThreadId());
       // which backup preset became which new preset, so its kept look can follow it (restoreLooks); a preset whose name the person already has is skipped and gets nothing
-      return merged.added ? { list: merged.list, result: { added: merged.added, idMap: idMapForRestore(list, merged.list, items) } } : { result: { added: 0, idMap: new Map() } };
+      const clashes = items.filter(p => p?.name && p.prompt && !merged.list.some(x => x.name === p.name && x.prompt === p.prompt)).map(p => p.name);
+      return merged.added ? { list: merged.list, result: { added: merged.added, clashes, idMap: idMapForRestore(list, merged.list, items) } } : { result: { added: 0, clashes, idMap: new Map() } };
     }, { action: 'restore' });
-    if (!done.ok) { presetFailure(done); return { ok: false, added: 0, idMap: new Map() }; }
+    if (!done.ok) { if (tell) presetFailure(done); return { ok: false, added: 0, message: done.message, idMap: new Map() }; }
     adoptPresets(done.list); renderPresetOptions(currentThread());
-    return { ok: true, added: done.result.added, idMap: done.result.idMap };
+    return { ok: true, added: done.result.added, clashes: done.result.clashes, idMap: done.result.idMap };
   }
   /** The kept looks of the person's own presets, for a full backup: { preset id: record } (only looks that can be used). */
   const looksForBackupNow = () => looksForBackup(customPresets, id => keeper.peek(id));
-  /** Put a backup's looks back on the presets that restore just added (idMap: old id -> new id). Each record is checked again when it is kept. Returns how many were kept. */
+  /** Put a backup's looks back on the presets that restore just added (idMap: old id -> new id). Each record is checked again when it is kept. Returns { kept, failed: [{ name, reason }] }. */
   async function restoreLooks(looks, idMap) {
-    let kept = 0;
+    let kept = 0; const failed = [];
     for (const [presetId, record] of looksToRestore(looks, idMap)) {
       const r = await keeper.keep(presetId, record);
       if (r.ok && r.result?.status === 'saved') kept++;
-      else if (r.ok && r.result?.status === 'full') { showToast('Some character looks from the backup were not kept: ' + MAX_KEPT + ' looks are already kept.'); break; }
+      else failed.push({ name: customPresets.find(p => p.id === presetId)?.name, reason: r.ok && r.result?.status === 'full' ? MAX_KEPT + ' looks are already kept' : r.message });
     }
-    return kept;
+    return { kept, failed };
   }
   document.getElementById('importPresetBtn')?.addEventListener('click', () => presetImport.chooseFile());
   // a Cosmogenitor character package is only PREVIEWED: nothing is added or saved (chat/presentation/preview.mjs). The shared validator is loaded when a package is opened.
@@ -156,11 +158,18 @@ export function createAssistant(host) {
   const retool = async msg => { if (msg.role !== 'user') return; const t = await loadTools(); const found = t.detectTools(msg.content); if (found.length) msg.tools = found; else delete msg.tools; };
 
   // memory
-  function addMemory(text) {
+  function takeMemory(text) { // into this tab's list, not saved yet; false when there is nothing new in it
     const clean = text.replace(/\s+/g, ' ').trim().slice(0, 400);
     if (!clean) return false;
     if (memory.items.some(i => i.text.toLowerCase() === clean.toLowerCase())) return false;
-    memory.items.push({ id: generateThreadId(), text: clean, at: Date.now() }); saveMemory(); return true;
+    memory.items.push({ id: generateThreadId(), text: clean, at: Date.now() }); return true;
+  }
+  function addMemory(text) { if (!takeMemory(text)) return false; saveMemory(); return true; }
+  /** A backup's remembered items, saved in one step. Returns { added, failed: [texts] }: when they cannot be saved none is kept here either. */
+  function restoreMemory(texts) {
+    const before = memory.items.length, fresh = texts.filter(takeMemory);
+    if (!fresh.length || saveMemory() !== false) return { added: fresh.length, failed: [] };
+    memory.items.splice(before); return { added: 0, failed: fresh };
   }
   messageDecorators.push((thread, msg, index, ctx, actions) => {
     if (msg.notice || msg.role === 'system' || ctx.streaming || thread.temporary || msg.local) return;
@@ -279,5 +288,5 @@ export function createAssistant(host) {
     return true;
   });
   events.on('prompt:ready', retool);
-  return { get memory() { return memory; }, get customPresets() { return customPresets; }, addMemory, restorePresets, looksForBackup: looksForBackupNow, restoreLooks, openResourceFromAddress: () => resourceOpen.openFromAddress(), openPreferences, openPresetFromAddress:() => presetImport.openFromAddress() };
+  return { get memory() { return memory; }, get customPresets() { return customPresets; }, addMemory, restoreMemory, restorePresets, looksForBackup: looksForBackupNow, restoreLooks, openResourceFromAddress: () => resourceOpen.openFromAddress(), openPreferences, openPresetFromAddress:() => presetImport.openFromAddress() };
 }

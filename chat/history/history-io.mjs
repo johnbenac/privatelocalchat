@@ -1,15 +1,18 @@
-// Chat history in and out: download it as JSON, import this app's export or a ChatGPT / Claude export (with a preview before anything changes), delete all of it.
-// createHistoryIo(host) returns { exportHistory, importHistory, clearChatHistory }.
+// Chat history in and out: download it as JSON, import this app's export or a ChatGPT / Claude export (with a preview before anything changes), check a saved backup, delete all of it.
+// createHistoryIo(host) returns { exportHistory, importHistory, checkBackup, clearChatHistory }.
+//
+// Reading is apart from applying: parseFile and openContents read a file and change nothing. importHistory previews and applies what they return; checkBackup only shows it.
 //
 // host: el, M() (pure chat modules), moduleBase(), threads(), setThreads(list), currentThreadId(), clearCurrentThread(), prefs, savePrefs, saveThreads, getThread, ensureThreadExists,
 // selectThread, renderThreadList, updateChatAvailability, loadCrypto, askPassphrase, restoreExtras, openAppDialog, confirmDialog, showToast, THREAD_KEY, ACTIVE_THREAD_KEY,
-// importInput, threadTitleInput, systemPromptInput, messageInput, messagesEl
+// importInput, threadTitleInput, systemPromptInput, messageInput, messagesEl, loadDocModules
 import { app as appStorage, appLocal } from "../vault/vault-store.mjs";
 import { refuseIfNewer, buildHistoryFile } from "../transfer/file-formats.mjs";
 import { outcomeOf, sentence } from "../encounters/save-outcome.mjs";
 import { RICH_BACKUP_FORMAT, readRichBackup } from "../transfer/portable-backup.mjs";
 import { FEED_REGISTRY_KEY, permitsPortableThreadRestore } from "../encounters/feed-registry.mjs";
 import { validatePortableEncounters } from "../encounters/portable-encounters.mjs";
+import { chatProblems, missingDocuments, problem, problemLine, readDocuments, readExtras } from "../transfer/backup-contents.mjs";
 export function createHistoryIo(host) {
   const { el, prefs, savePrefs, saveThreads, persistThreads, getThread, ensureThreadExists, selectThread, renderThreadList, updateChatAvailability, loadCrypto,
     askPassphrase, restoreExtras, openAppDialog, confirmDialog, showToast, THREAD_KEY, ACTIVE_THREAD_KEY, importInput, threadTitleInput,
@@ -45,6 +48,102 @@ export function createHistoryIo(host) {
     return file.text();
   }
 
+  /** The parsed file. A file from a newer format is refused whole, before anything else is judged. */
+  async function parseFile(file) {
+    const text = await readImportFile(file);
+    let data;
+    try { data = JSON.parse(text); } catch { throw new Error('The file is not valid JSON.'); }
+    refuseIfNewer(data);
+    return data;
+  }
+
+  /**
+   * What a parsed file holds, after asking for its password when it has one. Changes nothing. null when the person gave no password.
+   *   { rich: true, file, threads, characters, records, prepared, refusal, problems, exportedAt }   plc-backup/2; `refusal` says why its characters, and so the whole file, cannot be restored
+   *   { rich: false, threads, note, extras, foreign, problems, exportedAt }                         every other file
+   * `problems` are the chats and characters that cannot be read, by name.
+   */
+  async function openContents(data) {
+    const sealed = (await loadCrypto()).isEncryptedBackup(data);
+    let exportedAt = data?.exportedAt ?? data?.meta?.exportedAt;
+    if (sealed) { data = await askPassphrase(data); if (!data) return null; refuseIfNewer(data); exportedAt = data.exportedAt ?? exportedAt; }
+    if (data?.format === RICH_BACKUP_FORMAT) {
+      if (!sealed) throw new Error('A rich backup must be opened from its protected backup file.');
+      const { threads, characters, encounters } = readRichBackup(data);
+      const records = validatePortableEncounters(encounters, threads);
+      const prepared = characters.length ? await host.characterStore.prepareRestore(characters) : null;
+      const problems = [];
+      if (prepared && !prepared.ok) for (const character of characters) { // which of them it is
+        const alone = await host.characterStore.prepareRestore([character]);
+        if (!alone.ok) problems.push(problem('characters', character.preview?.name || character.individualId, alone.message));
+      }
+      return { rich: true, file: data, threads, characters, records, prepared, refusal: prepared && !prepared.ok ? prepared.message : '', problems, exportedAt };
+    }
+    const extras = data && data.format === 'plc-backup/1' ? data : null;
+    const foreignModule = await import(host.moduleBase() + 'chat/transfer/foreign-import.mjs');
+    const foreign = foreignModule.convertForeign(data);
+    if (foreign) return { rich: false, threads: foreign.threads, note: foreignModule.describeForeign(foreign), extras, foreign: true, problems: [], exportedAt };
+    const checked = host.M().model.validateHistory(data);
+    if (!checked.ok) throw new Error(checked.error);
+    const note = checked.skipped ? checked.skipped + ' unusable entr' + (checked.skipped === 1 ? 'y was' : 'ies were') + ' left out.' : '';
+    return { rich: false, threads: checked.threads, note, extras, foreign: false, problems: chatProblems(checked.damaged), exportedAt };
+  }
+
+  const lines = list => { const ul = el('ul', 'flow-changes'); list.forEach(text => ul.append(el('li', null, text))); return ul; };
+  /** After a restore: what was in the backup and is not here now, by name. Nothing is said when everything arrived. */
+  function tellNotRestored(problems) {
+    if (!problems.length) return;
+    const content = el('div'); content.id = 'notRestored';
+    content.append(el('p', null, problems.length === 1 ? 'This item is in the backup but was not restored:' : 'These items are in the backup but were not restored:'), lines(problems.map(problemLine)));
+    openAppDialog({ title: 'Not everything was restored', content, actions: [{ label: 'OK', primary: true }] });
+  }
+
+  const missingCharacters = ({ records, characters }) => {
+    const included = new Set(characters.map(character => character.individualId));
+    return Object.values(records.participants).filter((participant, i, all) => participant.individualId?.startsWith('individual:') && !included.has(participant.individualId)
+      && all.findIndex(other => other.individualId === participant.individualId) === i);
+  };
+
+  /** "Check a saved backup": opens a file and says what is in it. Reads only: nothing is stored and nothing is imported. */
+  async function checkBackup(file) {
+    try {
+      const found = await openContents(await parseFile(file));
+      if (!found) return;
+      const source = found.rich ? found.file : found.extras, content = el('div'); content.id = 'backupCheck';
+      const extras = readExtras(source);
+      const documents = source?.docs === undefined ? null : readDocuments(source.docs, (await host.loadDocModules()).docs);
+      const counts = el('ul', 'flow-included');
+      const row = (label, value) => { const li = el('li'); li.append(el('strong', null, label + ': '), String(value)); counts.append(li); };
+      const count = (key, list) => (source?.[key] === undefined ? 'not in this file' : list.length);
+      const saved = new Date(found.exportedAt ?? NaN);
+      if (!Number.isNaN(saved.getTime())) row('Saved', saved.toLocaleString());
+      row('Chats', found.threads.length);
+      row('Documents', documents ? documents.records.length : 'not in this file');
+      row('Characters', found.rich ? found.characters.length - found.problems.length : 'not in this file');
+      row('Presets', count('presets', extras.presets));
+      row('Remembered items', count('memory', extras.memory));
+      row('Projects', count('folders', extras.folders));
+      content.append(el('p', null, 'The file opened. This is what can be read in it:'), counts);
+      if (found.foreign && found.note) content.append(el('p', null, found.note));
+      const damaged = [...found.problems, ...extras.problems, ...(documents?.problems || [])].map(problemLine);
+      const missing = missingDocuments(found.threads, source?.docs).map(name => 'File used in a chat: ' + name);
+      if (found.rich) {
+        for (const participant of missingCharacters(found)) missing.push('Character used in a chat: ' + (participant.name || participant.individualId));
+        for (const { individualId, omission } of found.prepared?.omissions || []) {
+          missing.push('File of the character ' + (found.characters.find(character => character.individualId === individualId)?.preview?.name || individualId) + ': ' + (omission.id || omission.reason || 'unavailable'));
+        }
+      }
+      if (damaged.length) content.append(el('h3', null, 'Damaged'), lines(damaged));
+      if (missing.length) content.append(el('h3', null, 'Not in this file'), lines(missing));
+      if (found.refusal) content.append(el('p', null, 'This backup cannot be restored as it is: ' + found.refusal));
+      else if (!damaged.length && !missing.length) content.append(el('p', null, 'Nothing in it is damaged or missing.'));
+      content.append(el('p', 'hint-text', 'This was only a check. Nothing was imported or changed.'));
+      openAppDialog({ title: 'What is in this backup', content, actions: [{ label: 'Done', primary: true }] });
+    } catch (err) {
+      openAppDialog({ title: 'This file cannot be restored', content: el('p', null, err.message + ' This was only a check.'), actions: [{ label: 'OK', primary: true }] });
+    }
+  }
+
   /**
    * Import chat history. The file is read and checked first, nothing changes until the person confirms a preview.
    * Accepts this app's exports, and ChatGPT or Claude data exports (the .zip or its conversations.json).
@@ -53,31 +152,13 @@ export function createHistoryIo(host) {
     const file = event.target.files[0];
     if (!file) return;
     try {
-      const text = await readImportFile(file);
-      let data;
-      try { data = JSON.parse(text); } catch { throw new Error('The file is not valid JSON.'); }
-      refuseIfNewer(data);   // a file from a newer format is refused whole, before anything else is judged
+      const data = await parseFile(file);
       if (heldReadOnly([THREAD_KEY]).length) throw new Error('The chats in this browser were saved by a newer version of the app, so this version cannot add to them.');
-      let extras = null;
-      const protectedFile = (await loadCrypto()).isEncryptedBackup(data);
-      if (protectedFile) { data = await askPassphrase(data); if (!data) return; refuseIfNewer(data); }
-      if (data?.format === RICH_BACKUP_FORMAT) {
-        if (!protectedFile) throw new Error('A rich backup must be opened from its protected backup file.');
-        await previewRichBackup(data);
-        return;
-      }
-      if (data && data.format === 'plc-backup/1') extras = data;
-      const foreignModule = await import(host.moduleBase() + 'chat/transfer/foreign-import.mjs');
-      const foreign = foreignModule.convertForeign(data);
-      let incoming, note = '';
-      if (foreign) { incoming = foreign.threads; note = foreignModule.describeForeign(foreign); }
-      else {
-        const checked = host.M().model.validateHistory(data);
-        if (!checked.ok) throw new Error(checked.error);
-        incoming = checked.threads;
-        if (checked.skipped) note = checked.skipped + ' unusable entr' + (checked.skipped === 1 ? 'y was' : 'ies were') + ' left out.';
-      }
-      showImportPreview(incoming, note, extras);
+      const found = await openContents(data);
+      if (!found) return;
+      if (!found.rich) showImportPreview(found);
+      else if (found.refusal) throw new Error(found.refusal + (found.problems.length ? ' ' + found.problems.map(p => p.kind + ' “' + p.name + '”.').join(' ') : ''));
+      else previewRichBackup(found);
     } catch (err) {
       openAppDialog({ title: 'Import failed', content: el('p', null, err.message + ' Nothing was changed.'), actions: [{ label: 'OK', primary: true }] });
     } finally {
@@ -85,33 +166,15 @@ export function createHistoryIo(host) {
     }
   }
 
-  async function previewRichBackup(file) {
-    const { threads, characters, encounters } = readRichBackup(file);
-    const records = validatePortableEncounters(encounters, threads);
-    const prepared = characters.length ? await host.characterStore.prepareRestore(characters) : null;
-    if (prepared && !prepared.ok) throw new Error(prepared.message);
-
-    const included = new Set(characters.map(character => character.individualId));
-    const missing = [...new Set(Object.values(records.participants)
-      .map(participant => participant.individualId)
-      .filter(id => id?.startsWith('individual:') && !included.has(id)))];
+  function previewRichBackup({ file, threads, characters, records, prepared }) {
     const content = el('div');
     content.append(el('p', null, threads.length + ' saved conversations and ' + characters.length + ' saved characters.'));
-    const includedDocuments = new Set((Array.isArray(file.docs) ? file.docs : []).map(doc => doc?.id));
-    const missingDocuments = new Set();
-    for (const thread of threads) {
-      for (const message of thread.messages) {
-        for (const ref of message.attachments || []) if (!includedDocuments.has(ref.id)) missingDocuments.add(ref.name || ref.id);
-        for (const ref of message.sources || []) if (!includedDocuments.has(ref.docId)) missingDocuments.add(ref.name || ref.docId);
-        for (const ref of message.pictures || []) if (!includedDocuments.has(ref.docId)) missingDocuments.add('Picture: ' + (ref.prompt || ref.docId).slice(0, 80));
-      }
-    }
     const omittedLineage = Object.values(records.encounters).reduce((count, encounter) =>
       count + Object.keys(encounter.omittedLineage || {}).length, 0);
     if (omittedLineage) content.append(el('p', null, omittedLineage + ' branch sources are outside the backup.'));
     if (threads.some(thread => thread.presetId)) content.append(el('p', null, 'Imported presets receive new IDs. Restored chats keep their instructions and can select a preset again.'));
-    for (const name of missingDocuments) content.append(el('p', null, 'Document outside this backup: ' + name));
-    for (const id of missing) content.append(el('p', null, 'Character dependency outside this backup: ' + id));
+    for (const name of missingDocuments(threads, file.docs)) content.append(el('p', null, 'Document outside this backup: ' + name));
+    for (const { individualId } of missingCharacters({ records, characters })) content.append(el('p', null, 'Character dependency outside this backup: ' + individualId));
     for (const { individualId, omission } of prepared?.omissions || []) {
       content.append(el('p', null, 'Omitted resource for ' + individualId + ': ' + (omission.id || omission.reason || 'unavailable')));
     }
@@ -158,15 +221,15 @@ export function createHistoryIo(host) {
       host.setThreads([...visible, ...result.addedThreads.filter(thread => !visibleIds.has(thread.id))]);
       renderThreadList();
       if (result.addedThreads?.length) selectThread(result.addedThreads[0].id);
-      if (extras.checked) await restoreExtras(file, { skip: heldExtras() });
+      const problems = extras.checked ? (await restoreExtras(file, { skip: heldExtras() })).problems : [];
       showToast('Restored ' + result.addedThreads.length + ' conversations and ' + (result.addedCharacters ?? added) + ' characters.', 6000);
-      return true;
+      return { problems };
     };
     const action = copy => async (dialog, button) => {
       if (applying) return;
       applying = true;
       button.setAttribute('aria-busy', 'true');
-      try { if (await apply(copy)) dialog.close(); }
+      try { const done = await apply(copy); if (done) { dialog.close(); tellNotRestored(done.problems); } }
       catch (error) { showToast('The restore could not be confirmed. ' + error.message, 8000); }
       finally { applying = false; button.removeAttribute('aria-busy'); }
     };
@@ -177,10 +240,11 @@ export function createHistoryIo(host) {
     ] });
   }
 
-  function showImportPreview(incoming, note, extras = null) {
+  function showImportPreview({ threads: incoming, note, extras, problems }) {
     const wrap = el('div');
     const extrasRow = el('label', 'list-row'); const extrasBox = el('input'); extrasBox.type = 'checkbox'; extrasBox.checked = true; extrasBox.id = 'importExtras';
-    const hasExtras = Boolean(extras && (extras.memory?.items?.length || extras.presets?.length || extras.folders?.length || extras.docs?.length || extras.prefs?.instructions));
+    const parts = readExtras(extras);
+    const hasExtras = Boolean((extras?.docs && extras.docs.length !== 0) || parts.folders.length || parts.memory.length || parts.presets.length || Object.keys(parts.prefs).length || parts.problems.length);
     if (note) wrap.appendChild(el('p', null, note));
     const mk = (id, text, checked) => {
       const row = el('label', 'list-row'); const r = el('input'); r.type = 'radio'; r.name = 'importMode'; r.id = id; r.checked = checked;
@@ -219,9 +283,12 @@ export function createHistoryIo(host) {
           renderThreadList();
           return;
         }
-        const skip = heldExtras(), held = hasExtras && extrasBox.checked ? [...skip].filter(k => extras[k] !== undefined) : [];
-        if (hasExtras && extrasBox.checked) restoreExtras(extras, { skip }).then(n => { if (n) showToast('Restored ' + n + ' more item' + (n === 1 ? '' : 's') + ' from the backup.'); });
-        if (held.length) showToast('Not restored: ' + held.join(', ') + '. A newer version of the app saved those here, so this version leaves them as they are.', 8000);
+        if (hasExtras && extrasBox.checked) {
+          restoreExtras(extras, { skip: heldExtras() }).then(({ added: n, problems: lost }) => {
+            if (n) showToast('Restored ' + n + ' more item' + (n === 1 ? '' : 's') + ' from the backup.');
+            tellNotRestored([...problems, ...lost]);
+          }).catch(error => openAppDialog({ title: 'Not everything was restored', content: el('p', null, 'The chats were imported, but the rest of the backup could not be restored. ' + error.message), actions: [{ label: 'OK', primary: true }] }));
+        } else tellNotRestored(problems);
         const ensuredId = ensureThreadExists();
         const target = (replace ? host.M().model.listThreads(host.threads())[0] : getThread(host.currentThreadId())) || host.M().model.listThreads(host.threads())[0];
         renderThreadList();
@@ -275,5 +342,5 @@ export function createHistoryIo(host) {
     updateChatAvailability();
     showToast('Chat history cleared.');
   }
-  return { exportHistory, importHistory, clearChatHistory };
+  return { exportHistory, importHistory, checkBackup, clearChatHistory };
 }

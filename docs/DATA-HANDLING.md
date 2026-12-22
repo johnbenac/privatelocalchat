@@ -28,7 +28,7 @@ Files attached to a chat or added to the document library are kept in the Indexe
 - **A temporary chat.** A picture drawn in it is kept in memory only, with the chat.
 - **Limits.** A chat keeps at most 40 pictures and a message 8; nothing is deleted to make room, the app says so and draws nothing.
 - **Deleting.** "Delete the picture" under a picture erases its document and leaves the prompt in the chat. "Delete all pictures" (Settings, Storage) does that for every chat, after asking. Deleting a chat permanently, or deleting all chat history, erases its pictures with it. A chat dropped from Trash after 30 days leaves its pictures unreferenced, and the start-up clean-up erases them. A picture still referred to by another chat (a branch copy shares its pictures) is kept.
-- **Backups.** A backup (the protected file) includes the pictures; the chat history file includes the records and not the pictures. Restoring a backup brings a picture back only if it is a PNG of at most 3 MB.
+- **Backups.** A backup (the protected file) includes the pictures; the chat history file includes the records and not the pictures. Restoring a backup brings a picture back only if it is a PNG of at most 3 MB; one that is not is named after the restore.
 - **Draw a picture.** A worker draws on this device with downloaded model files. This action sends neither the prompt nor the picture. When the person later asks a chat model to reply, the conversation can include the drawing prompt and a sentence describing the result. The app leaves the drawn picture itself out of that request. “Save to device” downloads the PNG through the browser.
 - **Draw with a provider.** This separate action sends a request to the image service selected by the person (section 2b). The resulting picture uses the same storage, deletion and backup rules. Its message records the service origin and selected model name. Removing a picture here cannot remove data held by the service.
 
@@ -64,6 +64,8 @@ The optional image service has a separate credential. Saving it requires an unlo
 - The app asks the browser to protect the downloaded models from clearing when the person asks for it (for example "Keep models" in Settings) and when the vault is turned on.
 
 ### Files the person saves
+
+"Check a saved backup" opens a file the person picks, with its password, and shows what is in it. The file is read in the page's memory; nothing from it is stored or sent. After a restore, the app names each item of the backup that did not come back.
 
 The chat history file, a protected backup and a settings file are made in the browser and handed to the browser's download. The app keeps no copy of them and does not know where they go. The only trace is the time of the last export, kept in the preferences, which drives the backup reminder. The chat history file and a backup include the chats in Trash, but not temporary chats. The chat history file is readable by anyone who has it. A protected backup is encrypted under a password the person chooses. A settings file holds the endpoint, the model and the theme, and an API key only as described above.
 
@@ -580,6 +582,8 @@ The app's own statements about data are not in this document. They are listed in
 | The time of the last export is kept for the backup reminder | `chat/history/history-io.mjs` | `lastExportAt` |
 | The chat history file is readable and holds no credentials | `chat/transfer/transfer-ui.mjs` | `None. The file is readable.` |
 | A protected backup is encrypted under the person's password | `chat/transfer/transfer-glue.mjs` | `createProtectedBackup` |
+| Checking a saved backup only reads the file | `chat/history/history-io.mjs` | `checkBackup` |
+| What a restore did not bring back is named | `chat/history/history-io.mjs` | `tellNotRestored` |
 | A backup holds chats, folders, memory, presets and preferences, not provider settings | `chat/transfer/backups.mjs` | `buildBackup` |
 | Settings says that browsers can clear site data | `chat/storage/storage-ui.mjs` | `Browsers can clear site data` |
 | An update deletes only the app's saved copy | `index.html` | `clearSavedCopy` |

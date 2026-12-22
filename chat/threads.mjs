@@ -164,14 +164,20 @@ export function contextMessages(thread) {
 }
 
 // ---- import -------------------------------------------------------------------------------------------------------
-/** Accepts this app's history array or a { threads } backup object. Nothing is applied here. */
+/** Accepts this app's history array or a { threads } backup object. Nothing is applied here. `damaged` names what could not be read: { title, messages } (0 messages = the whole chat). */
 export function validateHistory(data, now = Date.now()) {
   const list = Array.isArray(data) ? data : Array.isArray(data?.threads) ? data.threads : null;
   if (!list) return { ok: false, error: "This file is not a chat history exported from this app.", threads: [], skipped: 0 };
-  const threads = []; let skipped = 0;
-  for (const raw of list) { const t = normalizeThread(raw, now); if (t && (t.messages.length || (raw && typeof raw.id === "string"))) threads.push(t); else skipped++; }
-  if (!threads.length) return { ok: false, error: "The file does not contain any conversations.", threads: [], skipped };
-  return { ok: true, threads, skipped };
+  const threads = [], damaged = []; let skipped = 0;
+  for (const raw of list) {
+    const t = normalizeThread(raw, now), title = str(raw?.title);
+    if (!t || !(t.messages.length || typeof raw.id === "string")) { skipped++; damaged.push({ title, messages: 0 }); continue; }
+    threads.push(t);
+    const unread = Array.isArray(raw.messages) ? raw.messages.length - t.messages.length : 0;
+    if (unread) damaged.push({ title, messages: unread }); else if (!Array.isArray(raw.messages)) damaged.push({ title, messages: 0 });
+  }
+  if (!threads.length) return { ok: false, error: "The file does not contain any conversations.", threads: [], skipped, damaged };
+  return { ok: true, threads, skipped, damaged };
 }
 
 const fingerprint = (t) => JSON.stringify([t.title, t.systemPrompt, t.messages.map((m) => [m.role, m.content])]);
