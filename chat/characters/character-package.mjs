@@ -116,6 +116,8 @@ function receivingRefusal(error, document) {
   const aspects = document.subjects.flatMap((subject) => subject.aspects || []);
   if (error.code === 'required-aspect') {
     const aspect = aspects.find((part) => part.id === error.path);
+    // An agent (purpose, tools, requested permissions) is never added as an ordinary character.
+    if (aspect?.definition === 'cosmogenitor:agent-v1') return 'This package describes an AI agent with its own purpose, tools and permissions. This version can add characters, but not agents.';
     const part = {
       'authored:lore-v1': 'background and lore',
       'authored:guidance-v1': 'writing guidance',

@@ -60,6 +60,10 @@ incompatible versions or definitions, byte/root mismatch, malformed/oversized/de
 and `update` (`continue`, attach, host movement, report-memory, archive restore: `purpose`, refused before the package is read). Optional unsupported meanings
 are named omissions, not errors.
 
+An agent exported by Cosmogenitor (`cosmogenitor:agent-v1`, T3328) marks that part as required, so it is refused with `required-aspect` and never added as an
+ordinary character. This app has no reader for it: its purpose, inputs, outputs, tools and requested permissions cannot be used here. Tools and permissions in
+such a file are requests; a host that supports agents must decide on them itself.
+
 ## The intake port (`chat/characters/intake-port.mjs`)
 
 A package reaches review through ONE route-independent door, `reviewIntake({ source, subjectId?, purpose?, targetIndividualId?, crypto?, openExternal?, hasherFactory? })`

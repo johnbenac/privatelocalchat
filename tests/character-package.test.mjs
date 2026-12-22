@@ -212,6 +212,21 @@ test('required unsupported semantics refuse atomically; optional ones are named 
   assert.ok(ok.ok && ok.candidate.omissions.some((o) => o.reason === 'optional aspect transported, not interpreted'));
 });
 
+test('an exported agent is refused in plain words and never added as a character', async () => {
+  const b = parsed('minimal');
+  // The meaning as Cosmogenitor's agent export declares it (T3328, reduced to the fields used here).
+  b.definitions.aspectDefinitions.push({ id: 'cosmogenitor:agent-v1', version: '1.0.0', label: 'Agent', definition: 'An authored agent definition.',
+    schema: { type: 'object', required: ['version', 'purpose'], additionalProperties: false, properties: { version: { type: 'string', const: '1.0.0' }, purpose: { type: 'string', minLength: 1 } } },
+    scopes: ['subject'], links: [], localReferences: [] });
+  const subject = b.content.subjects[0];
+  (subject.aspects ||= []).push({ id: 'aspect:agent', definition: 'cosmogenitor:agent-v1', scope: {'kind': 'subject'}, required: true, value: { version: '1.0.0', purpose: 'Keep a list of notes' } });
+  const r = await review(reroot(b));
+  assert.equal(r.ok, false);
+  assert.equal(r.code, 'required-aspect', r.message);
+  assert.equal(r.message, 'This package describes an AI agent with its own purpose, tools and permissions. This version can add characters, but not agents. Nothing was added.');
+  assert.equal(r.candidate, undefined, 'no partial candidate');
+});
+
 test('missing resources: required bytes refuse, optional bytes are a named omission', async () => {
   const strip = (name, index) => { const b = parsed(name); delete b.assets[index].data; b.assets[index].status = 'missing'; return b; };
   const required = await review(reroot(strip('neri', 0)));
