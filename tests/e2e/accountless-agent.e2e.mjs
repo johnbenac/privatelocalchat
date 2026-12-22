@@ -110,8 +110,14 @@ async function route(browser, kind) {
     await page.waitForTimeout(3000);
     state.phase = 'offline'; await context.setOffline(true);
     await page.reload(); await ready(page);
+    await page.evaluate(() => { // every wording of the waiting card from here on
+      window.cardSaid = new Set();
+      new MutationObserver(() => { const card = document.querySelector('.prep-card'); if (card) window.cardSaid.add(card.innerText.replace(/\s+/g, ' ')); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
     must((await page.locator('#messages, #chatMessages, main').first().innerText()).includes('When does the yard close?'), 'the chat is there after an offline reload');
     result.offlineReply = await ask(page, 'Say when the yard closes once more.');
+    result.cardAfterReload = await page.evaluate(() => [...window.cardSaid]);
+    must(!result.cardAfterReload.some(said => said.includes('downloads once')), 'a saved model is not described as a download after a reload: ' + result.cardAfterReload.join(' | '));
     await shot('4-offline');
 
     state.phase = 'export';
