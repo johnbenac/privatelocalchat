@@ -207,8 +207,10 @@ export function hostedCopyProblems({ plain, vault } = {}) {
   if (record?.format !== 1 || record.step !== 'on' || !record.library || !record.pin || !record.copy || !(record.savedAt > 0) || !Object.keys(record.marks ?? {}).length) errors.push('the record must be of a device that has saved a copy');
   if (record?.token !== 'synthetic-snapshot-token' || !/^http:\/\/127\.0\.0\.1:\d+$/.test(record?.address)) errors.push('the service and the token must be synthetic');
   if (!record || JSON.stringify(sealed) !== JSON.stringify(record)) errors.push('the vault must give back the same record');
-  const stored = JSON.stringify(vault?.storage ?? {}), seeds = Object.values(record?.seeds ?? {});
-  if (seeds.length !== 3 || [HOSTED_COPY_KEY, record?.token, record?.library, ...seeds].some(text => stored.includes(text))) errors.push('part of the record is readable beside the vault');
+  if (HOSTED_COPY_KEY in (vault?.storage?.local ?? {})) errors.push('the record lies unencrypted beside the vault');   // its name alone may be there: plc.formats.v1 lists every store
+  const stored = JSON.stringify(vault?.storage ?? {}), parts = { token: record?.token, library: record?.library, address: record?.address, copy: record?.copy, ...record?.seeds };
+  if (Object.keys(record?.seeds ?? {}).length !== 3) errors.push('the record needs its three seeds');
+  for (const [name, text] of Object.entries(parts)) if (typeof text !== 'string' || stored.includes(text)) errors.push('readable beside the vault: ' + name);
   return errors;
 }
 

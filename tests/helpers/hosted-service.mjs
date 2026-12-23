@@ -15,5 +15,6 @@ export async function startHostedService({ foundation, folder, origins, accounts
   const tokens = accounts.map((id) => operator('add-principal', config, id));   // the service reads its accounts when it starts
   const service = spawn(process.execPath, [path.join(foundation, 'library/node-server.mjs'), config], { stdio: ['ignore', 'pipe', 'ignore'] });
   await new Promise((ok, no) => { service.stdout.on('data', (d) => /listening/.test(d) && ok()); service.on('exit', () => no(new Error('the library service did not start'))); });
+  service.unref(); service.stdout.unref();   // a suite that fails before stop() still ends
   return { address, tokens, folder: data, stop: () => service.kill() };
 }
