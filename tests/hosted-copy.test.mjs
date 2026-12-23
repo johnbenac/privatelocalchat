@@ -7,6 +7,10 @@ import { createAppStorage, memoryStorage } from '../chat/vault/vault-store.mjs';
 import { createVault } from '../chat/vault/vault.mjs';
 import { createMemoryAdapter } from '../chat/vault/vault-db.mjs';
 import { hostedHost } from './data/hosted-copy-host.mjs';
+import { createEncounters } from '../chat/encounters/encounters.mjs';
+import { memoryBackend } from '../chat/encounters/coordination.mjs';
+import { normalizeThread } from '../chat/threads.mjs';
+import { coordFor, fakeLocks } from './helpers/encounters-env.mjs';
 
 globalThis.window ??= { APP_BUILD: { version: '0', commit: 'test' } };
 const REPEAT = Number(process.env.CONC_REPEAT || 20), ADDRESS = 'https://library.example', TOKEN = 'token-SECRET-1';
@@ -16,30 +20,31 @@ const hex = (bytes) => Buffer.from(bytes).toString('hex');
 
 /** One library at a service. `cut(step)` is asked before and after the commit and may throw, as a lost line does. */
 function standIn() {
-  const s = { token: TOKEN, copies: [], members: new Set(), out: new Set(), admin: null, recovery: null, made: false, cut: () => {}, epoch: 1, fault: null };
+  const s = { token: TOKEN, copies: [], members: new Set(), out: new Set(), admin: null, recovery: null, made: false, cut: () => {}, fault: null };
   const text = (b) => new TextDecoder().decode(b), head = () => s.copies.length;
   const call = async (service) => { await tick(); const token = typeof service.token === 'function' ? await service.token() : service.token; if (token !== s.token) refuse('unauthenticated', { unauthorized: true }); if (s.fault) refuse(...[s.fault].flat()); };
   const readPin = async (store) => { const b = await store.read(); if (!b) refuse('pin_missing'); return JSON.parse(text(b)); };
   const put = (store, pin) => store.write(new TextEncoder().encode(JSON.stringify(pin)));
-  const kit = () => ({ library: 'library:1', admin: s.admin, members: [...s.members], authority: s.recovery });
+  const kit = () => ({ library: 'library:1', inside: 'the module\'s own' });
   const openHosted = ({ service, store, device }) => {
-    const newest = async (store) => { if (!head()) refuse('nothing_published'); if (!s.members.has(device.kid)) refuse('key_refused'); const c = s.copies.at(-1); await put(store, { base: head(), epoch: s.epoch }); return { bytes: c.bytes.slice(), copy: 'commit:' + head(), time: c.time }; };
+    const newest = async (store) => { if (!head()) refuse('nothing_published'); if (!s.members.has(device.kid)) refuse(s.out.has(device.kid) ? 'device_revoked' : 'key_refused'); const c = s.copies.at(-1); await put(store, { base: head() }); return { bytes: c.bytes.slice(), copy: 'commit:' + head(), time: c.time }; };
     return {
       kit: async () => { await readPin(store); return kit(); },
+      status: async () => { await readPin(store); return { library: 'library:1', admin: s.admin, members: [...s.members], recovery: s.recovery }; },
       sync: () => store.lock(async () => { await call(service); await readPin(store); return { head: 'commit:' + head(), sequence: head() }; }),
       restore: () => store.lock(async () => { await call(service); await readPin(store); return newest(store); }),
       publish: (bytes, { after } = {}) => store.lock(async () => {
         await call(service); const pin = await readPin(store), from = head();
-        if (from && (pin.epoch ?? s.epoch) !== s.epoch) refuse('open-failed');   // as Platform's publish() at b4e4f29
+        if (s.out.has(device.kid)) refuse('device_revoked');
         if (from && (pin.base !== from || after !== 'commit:' + from)) refuse('copy_newer');
         if (!s.members.has(device.kid)) refuse('key_refused');
         await put(store, { ...pin, pending: true }); await s.cut('before'); await tick();
         if (head() !== from) refuse('copy_newer');
         s.copies.push({ bytes: bytes.slice(), time: 1000 + from }); await s.cut('after');
-        await put(store, { base: head(), epoch: s.epoch }); return { copy: 'commit:' + head() };
+        await put(store, { base: head() }); return { copy: 'commit:' + head() };
       }),
       accept: (request, { kid }) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); if (request.kid !== kid) refuse('device_not_approved'); s.members.add(kid); return kit(); }),
-      revoke: (kid) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); s.members.delete(kid); s.epoch++; return kit(); }),
+      revoke: (kid) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); s.members.delete(kid); s.out.add(kid); return kit(); }),
     };
   };
   s.platform = {
@@ -108,6 +113,15 @@ test('a chat carried on by turns on three devices stays one chat, with its title
   for (const d of all) { assert.deepEqual(d.chats(), [{ id: 'one', title: 'renamed', said: ['first words', ...Array.from({ length: 9 }, (_, i) => `turn ${i}`), 'last'] }]); assert.equal(d.stored()[0].messages[1].requests[0].id, 'q'); }
 });
 
+test('with the page\'s own writer: what came from the copy is stored without an attribution of its own, and the records of the words said here stay', async () => {
+  const s = standIn(), a = await first(s), real = memoryStorage(), store = createAppStorage({ realLocal: real, realSession: memoryStorage() }); let page = null;
+  const records = (threads) => { page = createEncounters({ storage: store.local, locks: fakeLocks(), watch: ['chatThreads'], coordination: coordFor(store.local, memoryBackend(), { freshMs: 10 }), threads, normalizeThread, newId: () => 'n', showToast() {} }); page.init(); return page; };
+  const b = await second(s, a, { store, records }); await b.write('one', 'said on b'); await b.copy.publishNow(); await a.copy.restore(); await a.write('one', 'said on a'); await a.copy.publishNow();
+  assert.equal((await b.copy.restore()).updated, 1); await b.write('one', 'and on b again');
+  assert.deepEqual(b.chats(), [{ id: 'one', title: 'one', said: ['first words', 'said on b', 'said on a', 'and on b again'] }]);
+  assert.deepEqual(page.facade.events({ thread: 'one' }).filter((e) => e.inTranscript).map((e) => e.content.text), ['said on b', 'and on b again']);
+});
+
 test('a chat in which a reply is being written is not touched, in this tab or another; a refused save leaves this tab as it was', async () => {
   const s = standIn(), a = await first(s), full = { now: false }, b = await second(s, a, { refuse: (what) => what === 'threads' && full.now }), later = b.tab();
   await b.edit('one', (t) => { t.messages.push({ id: 'r', role: 'assistant', content: 'half', at: 1, status: 'streaming' }); }); await a.edit('one', (t) => { t.title = 'renamed'; }); await a.copy.publishNow();
@@ -167,7 +181,7 @@ test('stopped at any storage write or on either side of the commit: the next pag
 
 test('a removed device cannot read; all devices lost, the recovery key brings the chats back; a wrong key or token leaves nothing behind', async () => {
   const s = standIn(), a = await first(s), b = await second(s, a), stays = await second(s, a); const kit = await a.copy.revokeDevice(b.code); await a.write('two', 'later'); await a.copy.publishNow();
-  await assert.rejects(b.copy.restore(), code('key_refused')); await assert.rejects(b.copy.publishNow(), code('key_refused')); await stays.write('three', 'from the one that stays'); await stays.copy.publishNow(); assert.ok(!b.said().includes('later')); await assert.rejects(b.copy.revokeDevice('x'), code('not_administrator'));
+  await assert.rejects(b.copy.restore(), code('device_revoked')); await assert.rejects(b.copy.publishNow(), code('device_revoked')); await stays.write('three', 'from the one that stays'); await stays.copy.publishNow(); assert.ok(!b.said().includes('later')); await assert.rejects(b.copy.revokeDevice('x'), code('not_administrator'));
   const c = browser(s), t = c.tab(), copies = s.copies.length;
   await assert.rejects(t.copy.recover({ address: ADDRESS, token: TOKEN, recoveryKey: await newRecoveryKey(), kit }), code('recovery_mismatch'));
   await assert.rejects(t.copy.recover({ address: ADDRESS, token: 'wrong', recoveryKey: a.recoveryKey, kit }), code('unauthorized'));
@@ -219,7 +233,7 @@ test('a tab that cannot save does nothing; a sign-in function is asked and never
 
 test('every code of Platform\'s tables has one plain sentence that says what to do', () => {
   // foundation/private-archive/README.md and BROWSER.md at b4e4f29; the e2e script reads the tables themselves
-  const codes = 'service_unreachable service_unavailable hosted_busy copy_newer copy_not_restored archive_rolled_back copy_merge_only signer_unknown copy_missing copy_altered history_changed answer_false answer_invalid keys_substituted device_inserted device_not_approved not_administrator removal_unfinished removal_unproven key_refused recovery_position_changed head_changed membership_changed time_window_invalid not_sent quota_exceeded not_found pin_exists pin_missing pin_invalid unauthorized nothing_published recovery_mismatch list_refused feature_unavailable bytes_required';
+  const codes = 'service_unreachable service_unavailable hosted_busy copy_newer copy_not_restored archive_rolled_back copy_merge_only signer_unknown copy_missing copy_altered history_changed answer_false answer_invalid keys_substituted device_inserted device_not_approved not_administrator removal_unfinished removal_unproven key_refused recovery_position_changed head_changed membership_changed time_window_invalid not_sent quota_exceeded not_found pin_exists pin_missing pin_invalid unauthorized nothing_published recovery_mismatch list_refused feature_unavailable bytes_required device_revoked device_known device_unknown request_unknown keys_invalid cannot_revoke_self upload_refused object_too_large kit_invalid service_not_private recovery_choice_required unexpected';
   for (const c of codes.split(' ')) assert.ok(MESSAGES[c], c);
   for (const [c, text] of Object.entries(MESSAGES)) { assert.match(text, /^[A-Z].*\.$/, c); assert.doesNotMatch(text, /\b(pin|kid|kit|epoch|head|commit)\b|[_{}]/, c); assert.ok(text.length < 200, c); }
 });

@@ -38,7 +38,7 @@ export const MESSAGES = Object.freeze({
   not_administrator: 'Only the device that manages the copy can do this. Do it on that device.',
   removal_unfinished: 'Removing a device was not finished. Finish it on the device that manages the copy.',
   removal_unproven: 'The service did not show that the device was removed. Remove it again; if this message stays, stop using the service.',
-  key_refused: 'This device cannot open the newest copy: it was not let in, or it was removed. Ask for it to be let in again on the device that manages the copy.',
+  key_refused: 'This device cannot open the newest copy: it was not let in yet. Let it in on the device that manages the copy.',
   recovery_position_changed: AGAIN, head_changed: AGAIN, membership_changed: AGAIN, not_sent: AGAIN,
   time_window_invalid: 'The clock of this device does not agree with the service. Set the clock right, then try again.',
   quota_exceeded: 'There is no room left at the service. Delete older copies or ask for more room, then try again.',
@@ -52,14 +52,16 @@ export const MESSAGES = Object.freeze({
   recovery_mismatch: 'This recovery key does not open the newest copy. Use the newest recovery key; nothing was changed.',
   list_refused: 'The newest copy carries a wrong device list and cannot be used. Find out which device saved it; if that cannot be settled, start a new copy from the chats here.',
   feature_unavailable: 'The service cannot do this for your copy. Ask the person who runs it for a newer version.',
-  // codes Platform's module gives that its tables do not list
   service_not_private: 'The address must begin with https://. Correct it and try again.',
   upload_refused: 'The service did not take the copy. The copy before it is still there; try again.',
   kit_invalid: 'This is not the device file for this copy. Get a new one from the device that manages the copy.',
   recovery_choice_required: 'Choose first whether there is a recovery key.',
   cannot_revoke_self: 'The device that manages the copy cannot remove itself. Choose another device.',
   device_unknown: 'That device is not among the devices of this copy. Look at the list again.',
-  device_revoked: 'That device was removed before and cannot come back with the same keys. Turn the hosted copy off on it and make a new request there.',
+  device_revoked: 'This device was removed from the hosted copy. The chats here stay. To come back, turn the hosted copy off here and ask to be let in again.',
+  request_unknown: 'This request was used already, is too old, or is from a device that was removed. Turn the hosted copy off on that device and make a new request there.',
+  device_known: 'This device was in this copy before. Turn the hosted copy off here and make a new request.',
+  keys_invalid: 'This recovery key cannot be used. Make a new one.',
   object_too_large: 'Your chats are too large for one copy. Leave the documents out, or delete large chats, and try again.',
   // this file's own
   content_too_large: 'Your chats are too large for one copy (the limit is about 512 MB). Leave the documents out, or delete large chats, and try again.',
@@ -250,8 +252,7 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
         await save({ copy, made, marks, documents: withDocuments, savedAt: made.exportedAt });
         return { copy, savedAt: made.exportedAt, added, updated, problems, tries: n };
       } catch (error) {
-        // `open-failed` is the same case: the key changed with a removal or a new recovery key, and Platform's publish() opens its old one before it looks for a newer copy (b4e4f29)
-        if (!['copy_newer', 'open-failed'].includes(error?.code) || n >= tries) throw error;
+        if (error?.code !== 'copy_newer' || n >= tries) throw error;
       }
       if (n > 1) await pause(n);
       const got = await takeIn(await hosted.restore(), leaveOut); added += got.added; updated += got.updated;
@@ -267,8 +268,8 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
       const recovery = recoveryKey === null ? null : deviceOf(await readRecoveryKey(recoveryKey)).publicKeys;
       await make(documents);   // too large or empty is said before anything is made
       return begin('start', { address, token, documents }, async (given) => {
-        const hosted = await platform.createHosted({ ...given, recovery }), kit = await hosted.kit();
-        await save({ step: 'on', library: kit.library });
+        const hosted = await platform.createHosted({ ...given, recovery }), { library } = await hosted.status();
+        await save({ step: 'on', library });
         const done = await publish(hosted, { documents }); return { ...done, kit: await hosted.kit() };
       });
     }),
@@ -303,8 +304,8 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
         const record = read(); if (!record) return { state: 'off' };
         const device = ownDevice(record).kid, base = { state: record.step, address: record.address, library: record.library, code: device, copy: record.copy, savedAt: record.savedAt, documents: record.documents, tokenNeeded: !(signIn ?? record.token ?? typed) };
         if (record.step !== 'on' || base.tokenNeeded) return base;
-        const kit = await platform.openHosted(parts(record)).kit();
-        const known = { ...base, manages: kit.admin === device, manager: kit.admin, devices: [...kit.members], recovery: Boolean(kit.authority) };
+        const { admin, members, recovery } = await platform.openHosted(parts(record)).status();
+        const known = { ...base, manages: admin === device, manager: admin, devices: [...members], recovery: recovery !== null };
         if (!ask) return known;
         const { sequence, head } = await run(() => opened().sync()); return { ...known, sequence, head, newer: head !== read()?.copy };
       } catch (error) { throw plain(error); }

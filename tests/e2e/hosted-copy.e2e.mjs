@@ -140,7 +140,7 @@ try {
   await part('removed device: it cannot read a later copy', async () => {
     const a = await start('out-a'), b = await letIn(a, 'out-b'), stays = await letIn(a, 'out-c'); await b.write('b', `${MARK} from b`); await b.publishNow(); await b.refused('not_administrator', 'revokeDevice', (await a.status()).code);
     a.kit = await a.revokeDevice(b.code); await a.write('later', `${MARK} later`); await a.publishNow(); assert.ok((await a.said()).includes(`${MARK} from b`));
-    await b.refused('key_refused', 'restore'); assert.ok(!(await b.said()).includes(`${MARK} later`)); await b.refused('key_refused', 'publishNow');
+    await b.refused('device_revoked', 'restore'); assert.ok(!(await b.said()).includes(`${MARK} later`)); await b.refused('device_revoked', 'publishNow');
     await stays.write('c', `${MARK} from c`); await stays.publishNow(); await a.restore(); assert.ok((await a.said()).includes(`${MARK} from c`), 'the device that stays goes on with the new key');
   });
 
@@ -154,7 +154,7 @@ try {
     await a.setToken('not-the-token'); const record = JSON.stringify(await a.record()), said = await a.said(); await a.refused('unauthorized', 'publishNow'); await a.refused('unauthorized', 'restore'); assert.equal(JSON.stringify(await a.record()), record); assert.deepEqual(await a.said(), said); await b.close();
     const got = await c.recover(attempt()); await c.noteSecrets(); assert.deepEqual(words(await c.said()), words([`${MARK} first`, `${MARK} from b`, `${MARK} own`])); assert.ok(got.kit); await c.publishNow();
     const d = await letIn(Object.assign(c, { kit: got.kit }), 'found-d'); assert.deepEqual(words(await d.said()), words(await c.said()));
-    await a.setToken(TOKEN); const old = await a.raw('restore'); assert.equal(old.code, 'signer_unknown', 'the lost device is out'); assert.equal(old.administrator, true); a.errors.push(old.text); return 'the lost device gets ' + old.code + (old.detail ? ' (' + old.detail + ')' : '');
+    await a.setToken(TOKEN); const old = await a.raw('restore'); assert.equal(old.code, 'device_revoked', 'the lost device is out'); a.errors.push(old.text); return 'the lost device gets ' + old.code + (old.detail ? ' (' + old.detail + ')' : '');
   });
 
   await part('nothing readable leaves: seeds, recovery key, token and chats', async () => {

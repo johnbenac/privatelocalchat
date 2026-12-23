@@ -2,19 +2,21 @@
 // browser page (tests/e2e/hosted-copy.e2e.mjs). `store` is a vault store (createAppStorage): the chats lie in it under their usual key.
 import * as model from '../../chat/threads.mjs';
 import { applyDiff, clone, diffThread } from '../../chat/encounters/thread-patch.mjs';
+import { outcomeOf } from '../../chat/encounters/save-outcome.mjs';
 import * as docs from '../../chat/documents/documents.mjs';
 import { createBackups } from '../../chat/transfer/backups.mjs';
 import { createHistoryIo } from '../../chat/history/history-io.mjs';
 import { createHostedContent } from '../../chat/recovery/hosted-copy.mjs';
 
 const KEY = 'chatThreads', MEMORY = 'plc.memory.v1';
-export function hostedHost(store, { refuse = () => false, documents = new Map() } = {}) {
+export function hostedHost(store, { refuse = () => false, documents = new Map(), records = null } = {}) {
   const get = (key, or) => JSON.parse(store.local.getItem(key) ?? or), stored = () => get(KEY, '[]');
   let threads = stored().map((t) => model.normalizeThread(t)), folders = [], base = new Map(threads.map((t) => [t.id, clone(t)]));
   const memory = get(MEMORY, '{"enabled":true,"items":[]}');
   // this tab's changes are put onto the stored chats by the page's own rules (chat/encounters/thread-commit.mjs, without its records)
   async function persistThreads(ids = null) {
     if (refuse('threads')) return { saved: false };
+    if (encounters) return outcomeOf(await encounters.saveThreads(), ids);
     const list = stored(), refused = [];
     for (const t of threads) {
       const diff = diffThread(base.get(t.id), t); if (!diff) continue;
@@ -25,8 +27,9 @@ export function hostedHost(store, { refuse = () => false, documents = new Map() 
     store.local.setItem(KEY, JSON.stringify(list));
     return { saved: !refused.some((id) => !ids || ids.includes(id)) };
   }
-  const nothing = () => {};
+  const nothing = () => {}, encounters = records?.(() => threads);   // the page's real writer with its conversation records, when a test hands it in
   const host = {
+    encounters,
     el: nothing, moduleBase: () => new URL('../../', import.meta.url).href, M: () => ({ model }), prefs: {}, savePrefs: nothing, threads: () => threads, setThreads: (list) => { threads = list; }, getThread: (id) => threads.find((t) => t.id === id), currentThreadId: () => null,
     folders: () => folders, saveFolders: () => true, promptDialog: nothing, showToast: nothing, openAppDialog: nothing, renderThreadList: nothing, THREAD_KEY: KEY, persistThreads,
     assistant: {

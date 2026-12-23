@@ -52,4 +52,4 @@ One record, `plc.hostedCopy.v1` (class `user`, owner `chat/recovery/hosted-copy.
 
 - `tests/hosted-copy.test.mjs`: the real backup, merge and vault code with a small stand-in for Platform's module. Concurrency: seven tabs of five devices at the same moment, 20 rounds (`CONC_REPEAT`), no chat lost; one chat continued by two tabs of each of two devices, 20 rounds; a stop at every storage write and on both sides of the commit.
 - `tests/joined-chats.test.mjs`: the joining rule, and 1500 random histories on three devices (`JOIN_HISTORIES`, `JOIN_SEED`): no message lost, no chat here cut, and it settles.
-- `tests/e2e/hosted-copy.e2e.mjs`: opt-in, Platform's module and a real service on this machine, in Chromium. It needs `PLC_PLATFORM_FOUNDATION` and `PLC_HOSTED_SCRATCH`; its header says how to run it.
+- `tests/e2e/hosted-copy.e2e.mjs`: opt-in, Platform's module (65a7f4b or later: it has `status()` and tells a removed device so) and a real service on this machine, in Chromium. It needs `PLC_PLATFORM_FOUNDATION` and `PLC_HOSTED_SCRATCH`; its header says how to run it.
