@@ -43,6 +43,17 @@ test('every format number the code reads was written by some snapshot, so each c
   assert.ok(written.has('bare-list'),'the older chat history file (a bare list) is in a snapshot');
 });
 
+test('what a person carries for a hosted copy still opens, each file as its own kind only', async () => {
+  const { readHostedFile } = await import('../chat/recovery/hosted-files.mjs'), kinds = ['recovery', 'invitation', 'request', 'answer'];
+  for (const f of fixtures) {
+    const has = Object.keys(f.meta.files).filter(x => x.startsWith('hosted-')); if (!has.length) continue;
+    assert.deepEqual(has.sort(), kinds.map(k => `hosted-${k}.json`).sort(), f.name);
+    const read = Object.fromEntries(kinds.map(k => [k, readHostedFile(k, f.text(`hosted-${k}.json`))]));
+    assert.equal(new Set(kinds.map(k => read[k].library)).size, 1, f.name + ' one library'); assert.equal(read.invitation.address, read.recovery.address);
+    for (const k of kinds) for (const other of kinds) if (k !== other) assert.throws(() => readHostedFile(other, f.text(`hosted-${k}.json`)), e => e.code === 'file_other');
+  }
+});
+
 test('what the current build reads from a snapshot matches the data it was made from', () => {
   for(const f of fixtures){
     const data=readFixture(f.meta.dataFixture);

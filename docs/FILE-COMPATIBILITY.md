@@ -66,6 +66,8 @@ recovers or rolls back the transcript and its encounter records together.
 node scripts/file-snapshot.mjs capture [--release v0.57.0] [--commit <full sha>] [--out tests/fixtures/files] [--data <data snapshot>]
 ```
 
+With `--hosted-copy-fixture <Platform's foundation folder>` it also holds the four files a person carries for a hosted copy, made through the visible controls at Platform's library service on this machine.
+
 Run it on the commit that becomes a release, or on an extracted release tag (copy `scripts/file-snapshot.mjs`, `tests/data/` and `tests/fixtures/data/` into it and set `GITHUB_SHA` and `SOURCE_DATE_EPOCH` when it is not a git checkout).
 
 ## Tests

@@ -467,8 +467,11 @@ function buildSettings({ app, shell, registry, moved }) {
     if (app.receiverPolicy) { const policy = createReceiverPolicyView({ h, row, card, btn, api: app.receiverPolicy, dialogs: app.dialogs }); w.append(policy.element); w.addEventListener("shell-refresh", () => policy.refresh()); }
     if (app.hostedCopy) {   // Platform's module is in the build (scripts/hosted-module.mjs)
       const place = h("div"); w.append(place);
-      const view = app.hostedCopy.view({ h, row, card, btn, dialogs: app.dialogs }).then((v) => { place.append(v.element); return v; });
-      w.addEventListener("shell-refresh", () => void view.then((v) => v.refresh()).catch((error) => console.error("Hosted copy:", error)));
+      let view = null;   // Settings builds every section at the start of the app; these screens are loaded when this one is opened
+      w.addEventListener("shell-refresh", () => {
+        view ??= app.hostedCopy.view({ h, row, card, btn, dialogs: app.dialogs }).then((v) => { place.append(v.element); return v; });
+        void view.then((v) => v.refresh()).catch((error) => { console.error("Hosted copy:", error); if (!place.firstChild) view = null; });
+      });
     }
     if (app.privateReport) {
       reportSettings = createReportFeedSettingsView({ h, row, card, btn, api: app.privateReport, allowToken: true });
