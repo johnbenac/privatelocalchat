@@ -20,6 +20,7 @@ import {sourcePosture} from './chat/models/source-posture.mjs';
 import {ensureSourceNotice} from './chat/models/source-notice.mjs';
 import {createPromptCachePolicy} from './chat/models/prompt-cache.mjs';
 import {chooseStartingTier,probeServedTiers} from './chat/models/starting-model.mjs';
+import {createFileTurns} from './chat/models/file-turns.mjs';
 import {savableModel,saveModelFile,tierForSelection} from './chat/models/model-file-export.mjs';
 
 // If the person has an encrypted vault, nothing below may read a saved setting until it is unlocked (the page's own script waits for the same answer).
@@ -92,7 +93,7 @@ async function withPrivateModelWrite(run) {
   await initFinished;
   if (!navigator.locks?.request) throw new Error('This browser cannot safely register a private model.');
   const epoch = app.epoch;
-  return navigator.locks.request(privateKey, async () => {
+  return fileTurns.forPerson(() => navigator.locks.request(privateKey, async () => {
     const check = () => {
       if (app.epoch !== epoch) throw new Error('The vault changed. Try again.');
       if (activeGeneration || host.getState().busy || downloadRecovery.state.pending) throw new Error('Finish the current model operation first.');
@@ -116,7 +117,7 @@ async function withPrivateModelWrite(run) {
       if (appLocal.getItem(key) !== next) throw new Error('The private model change could not be saved.');
     };
     return run({expected, check, write});
-  });
+  }));
 }
 
 async function importPrivateModel(file, descriptorFile) {
@@ -253,6 +254,8 @@ window.__plcDiagnosticsStarted=diagnosticsStarted;
 /* DEV_DIAGNOSTICS_END */
 let state, env, downloadRecovery, preparer, activeGeneration = false;
 let startSettled=null; // the starting-model checks, which must not find the host busy with another check
+// The app's own look at the saved files never refuses what the person pressed.
+const fileTurns=createFileTurns({busy:()=>host.getState().busy});
 let initDone;const initFinished=new Promise(resolve=>{initDone=resolve;});
 const promptCache = createPromptCachePolicy();
 const modeKey = 'plc.inferenceMode.v1';
@@ -468,6 +471,7 @@ window.localModels={
   },
   async installSourceFiles() {
     await initFinished;
+    return fileTurns.forPerson(async () => {
     if (!selectedFiles) throw new Error('Select local model files first.');
     if (host.getState().busy || downloadRecovery.state.pending) throw new Error('Finish or cancel the current model transfer first.');
     // the files say which model they are for: on a fresh device it could not be chosen in the list without starting its download
@@ -483,6 +487,7 @@ window.localModels={
     } finally {
       syncPersonalSources();
     }
+    });
   },
   editModelSources,
   saveSourceCredential,
@@ -557,7 +562,7 @@ window.localModels={
   /** Check the downloaded files of every model (storage screen, so each can be removed). Tiers are checked one after another. */
   async inspectAll(){await initFinished;for(const tier of [...Object.keys(host.getState().tiers),...Object.keys(host.getState().withheld||{})]){try{await host.inspect(tier);}catch{/* recorded in the state */}}return host.getState();},
   /** Check the files of the models not looked at yet on this page: at start only the chosen one is certain to be, and a saved model must not read "Not downloaded" in Settings. */
-  async inspectUnchecked(){await initFinished;await startSettled;for(const [tier,{install}] of Object.entries(host.getState().tiers)){if(install.checkedAt)continue;for(let i=0;i<1200&&host.getState().busy;i++)await new Promise(r=>setTimeout(r,100));/* the chosen model may be loading by itself */try{await host.inspect(tier);}catch{/* recorded in the state */}}return host.getState();},
+  async inspectUnchecked(){await initFinished;await startSettled;for(const [tier,{install}] of Object.entries(host.getState().tiers)){if(install.checkedAt)continue;/* the chosen model may be loading by itself, or the person may be bringing files */try{await fileTurns.look(()=>host.inspect(tier));}catch{/* recorded in the state */}}return host.getState();},
   /** Check the files of the models this version no longer offers (so Settings can show a copy still on the device, to remove it). Once per page; a busy manager is tried again by the next call. */
   async inspectWithheld(){await initFinished;for(const tier of Object.keys(host.getState().withheld||{})){try{await host.inspect(tier);}catch{/* recorded in the state */}}return host.getState();},
   /** Delete one model's downloaded files (the person confirmed in the page). Unloads it first when it is the loaded one. */
