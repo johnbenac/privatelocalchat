@@ -46,7 +46,7 @@ async function deleteAll(d) { await d.press('Delete it'); await d.page.locator('
 let holder = null;   // the device that can delete the library, for the end of a run that failed
 try {
   const a = await device('first');
-  await a.page.evaluate((text) => { const t = window.plcApp.createThread(), now = Date.now(); t.messages.push({ id: 'm-' + now, role: 'user', content: text, createdAt: now, status: 'complete' }); return window.plcApp.persistThreads(); }, WORDS);
+  await a.page.evaluate((text) => { const now = Date.now(); window.plcApp.createThread({ messages: [{ id: 'm-' + now, role: 'user', content: text, createdAt: now, status: 'complete' }] }); return window.plcApp.persistThreads(); }, WORDS);
   assert((await a.words()).includes(WORDS), 'the synthetic chat is there'); await a.open(); await a.shot('1-offered'); await a.signIn(); await a.shot('2-signed-in'); pass('signed in with a passkey at the real provider, and back in the section');
   await a.press('Set up'); await a.dialog('Set up a hosted copy').getByRole('button', { name: 'Save the first copy' }).click(); const keep = a.dialog('Keep the recovery file'); await keep.waitFor(); holder = a;
   const [got] = await Promise.all([a.page.waitForEvent('download'), keep.getByRole('button', { name: 'Save the recovery file' }).click()]), file = path.join(scratch, 'recovery.json'); await got.saveAs(file); await keep.locator('button.secondary:text-is("Close")').click(); await a.shot('3-on'); pass('the first copy is at the service');
