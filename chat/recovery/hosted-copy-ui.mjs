@@ -156,7 +156,7 @@ export function createHostedCopyView({ h, row, card, btn, api, dialogs, toast })
   }
 
   // ---- what the section shows ----
-  const off = () => [note('A sealed copy of your chats at a service you choose, for another device or for the day this one is lost. The service cannot read it. It is saved only when you press Save now.'), card(
+  const off = () => [note('A sealed copy of your chats at a service you choose, for another device or for the day this one is lost. The service cannot read it. It is saved only when you press Save now.'), note('You need the address of a library service and a token for it. The app does not come with one.'), card(
     row('Set up', 'This device saves the first copy and manages it.', btn('Set up', setUp)), row('Join', 'Another device of yours already has a hosted copy.', btn('Join', joinHere)), row('Recover', 'Every other device is lost and you have the recovery file.', btn('Recover', recover)))];
   function asking(state) {
     const answer = take('Answer from the managing device'); answer.area.value = answered;

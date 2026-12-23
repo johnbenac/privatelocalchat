@@ -19,7 +19,7 @@
 // Only a tree with no .git (an extracted release) takes them as given (scripts/data-snapshot-output.mjs, resolveProvenance).
 // --rehearsal runs the whole capture on a dirty tree for checking the capture itself; its folder says 'rehearsal' and `accept` refuses it.
 //
-// --hosted-copy-fixture names a copy of Platform's foundation folder: the build gets their module, and the person sets up a hosted copy at their library service, run on this machine for the capture.
+// --hosted-copy-fixture names a copy of Platform's foundation folder: the person sets up a hosted copy at their library service, run on this machine for the capture.
 //
 // A build that stores rich characters (plc.characters.v1) also admits the producer's three authentic packages, through Import character, Review and Save.
 import {mkdirSync,writeFileSync,mkdtempSync,rmSync,readFileSync} from 'node:fs';
@@ -77,10 +77,6 @@ if (identityFixture || correspondence) {
   process.once('exit', () => rmSync(configDir, { recursive: true, force: true }));
 }
 const hostedFoundation = opt('hosted-copy-fixture');
-if (hostedFoundation) {
-  if (!privateBuild && !rehearsal) throw new Error('The hosted copy fixture needs a private writer build: no released build has the module.');
-  process.env.PLC_HOSTED_MODULE = resolve(hostedFoundation);
-}
 const profileDir=process.env.PLC_E2E_PROFILE_ROOT?newProfileDir('data-snapshot'):null; // on this box a dedicated folder on /media/Vivarium
 const h=await launch({port:18471,profileDir});
 const {page,context}=h;

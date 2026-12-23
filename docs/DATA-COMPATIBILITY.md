@@ -100,9 +100,8 @@ to disappear. The upgrade suite requests the encounter projection for fixtures
 that carry it. Earlier fixtures retain their existing projection.
 
 Use `capture --hosted-copy-fixture FOUNDATION --out DIR` for a snapshot that holds `plc.hostedCopy.v1`. `FOUNDATION` is a copy of
-Platform's `foundation` folder: the build gets their module from it, and their library service runs on this machine during the capture. The
-hosted copy is set up through the visible controls; its token is then replaced by one that never opened anything. The capture needs a
-private build, because no released build has the module.
+Platform's `foundation` folder: their library service runs from it on this machine during the capture. The
+hosted copy is set up through the visible controls; its token is then replaced by one that never opened anything.
 
 A snapshot is needed when a stored format changes (the format-coverage test fails until one exists from a build that writes it) and at least every 15 releases.
 
