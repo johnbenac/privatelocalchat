@@ -1,0 +1,6 @@
+{
+ "format": "plc-hosted-copy/1",
+ "kind": "invitation",
+ "address": "http://127.0.0.1:43791",
+ "library": "library:47ff4b7a-613f-4965-8dbe-9e9cbdf2d833"
+}

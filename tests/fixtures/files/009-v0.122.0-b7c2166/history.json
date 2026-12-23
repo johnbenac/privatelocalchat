@@ -1,0 +1,177 @@
+{
+  "format": "plc-history/1",
+  "exportedAt": 1798023751350,
+  "app": {
+    "version": "2.0.0",
+    "commit": "b7c21665ba270ddd00a9ea98273b55658c914f55"
+  },
+  "threads": [
+    {
+      "id": "mxznjxwh-30440061",
+      "title": "Packing list for a week in Lisbon, please.",
+      "systemPrompt": "",
+      "messages": [
+        {
+          "id": "mxznjyw9-1a45f3ed",
+          "role": "user",
+          "content": "Packing list for a week in Lisbon, please.",
+          "at": 1798001306217,
+          "requests": [
+            {
+              "id": "mxznjyxn-7bf9677e",
+              "kind": "chat",
+              "origin": "http://127.0.0.1:42811",
+              "model": "fake-model",
+              "at": 1798001306278,
+              "data": {
+                "messages": 1
+              },
+              "state": "acknowledged",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "id": "mxznjyxh-d92f585e",
+          "role": "assistant",
+          "content": "Reply to: Packing list for a week in Lisbon, please.",
+          "at": 1798001306261,
+          "model": "fake-model · 127.0.0.1"
+        },
+        {
+          "id": "mxznjz19-a1224803",
+          "role": "user",
+          "content": "And what about the weather in March?",
+          "at": 1798001306397,
+          "requests": [
+            {
+              "id": "mxznjz1w-01135fca",
+              "kind": "chat",
+              "origin": "http://127.0.0.1:42811",
+              "model": "fake-model",
+              "at": 1798001306427,
+              "data": {
+                "messages": 3
+              },
+              "state": "acknowledged",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "id": "mxznjz1u-4737a4c7",
+          "role": "assistant",
+          "content": "Reply to: And what about the weather in March?",
+          "at": 1798001306418,
+          "model": "fake-model · 127.0.0.1"
+        },
+        {
+          "id": "mxznk7vc-84d7451b",
+          "role": "user",
+          "content": "A lighthouse on a cliff at dusk",
+          "at": 1798001317848
+        },
+        {
+          "id": "mxznk7vc-c50dba81",
+          "role": "assistant",
+          "content": "Drew a picture: A lighthouse on a cliff at dusk",
+          "at": 1798001317848,
+          "model": "Tiny SD",
+          "pictures": [
+            {
+              "id": "snapshot-picture",
+              "kind": "drawn",
+              "docId": "snapshot-picture-doc",
+              "sha256": "5d1a44c06e02c7e2f257d832c1c1545267e9e41dc78ac731013e0b76684bc893",
+              "mime": "image/png",
+              "bytes": 322,
+              "width": 64,
+              "height": 64,
+              "prompt": "A lighthouse on a cliff at dusk",
+              "negative": "fog",
+              "steps": 8,
+              "seed": 42,
+              "guidance": 7.5,
+              "sampler": "ddim-tiny-sd/1",
+              "vaeTileSize": 32,
+              "model": {
+                "id": "tiny-sd",
+                "revision": "bcb34e52bbb548d5d4bbb3b210c9fa1cd248a9ed",
+                "name": "Tiny SD"
+              },
+              "madeOn": "this device",
+              "madeAt": 1765843200000,
+              "ms": 41000
+            }
+          ]
+        }
+      ],
+      "createdAt": 1798001304929,
+      "updatedAt": 1798001317848,
+      "folderId": "mxznjzbe-dde6bc81"
+    },
+    {
+      "id": "mxznjz2a-3cb6dcf9",
+      "title": "Summarise the launch notes in one line.",
+      "systemPrompt": "",
+      "messages": [
+        {
+          "id": "mxznjz6t-09d84b77",
+          "role": "user",
+          "content": "Summarise the launch notes in one line.",
+          "at": 1798001306597,
+          "attachments": [
+            {
+              "id": "mxznjz5d-8b6de560",
+              "name": "notes.txt",
+              "kind": "text",
+              "size": 70,
+              "pages": null,
+              "chars": 70
+            }
+          ],
+          "requests": [
+            {
+              "id": "mxznjz7g-30e71d4d",
+              "kind": "chat",
+              "origin": "http://127.0.0.1:42811",
+              "model": "fake-model",
+              "at": 1798001306626,
+              "data": {
+                "messages": 1,
+                "documents": 1
+              },
+              "state": "acknowledged",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "id": "mxznjz7f-95e9f451",
+          "role": "assistant",
+          "content": "Reply to: [Attached file: notes.txt] Launch notes: the review is on Thursday and the budget is 4200 euros.  [End of notes.txt]  Summarise the launch notes in one line.",
+          "at": 1798001306619,
+          "model": "fake-model · 127.0.0.1",
+          "sources": [
+            {
+              "docId": "mxznjz5d-8b6de560",
+              "name": "notes.txt"
+            }
+          ]
+        }
+      ],
+      "createdAt": 1798001306434,
+      "updatedAt": 1798001306727,
+      "pinned": true
+    },
+    {
+      "id": "mxznk13a-8a3c9d96",
+      "title": "New chat",
+      "systemPrompt": "Talk like a pirate.",
+      "messages": [],
+      "createdAt": 1798001309062,
+      "updatedAt": 1798001309062,
+      "presetId": "preset-mxznk188-4b32c593"
+    }
+  ]
+}

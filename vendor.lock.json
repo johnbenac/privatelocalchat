@@ -503,7 +503,7 @@
       "owner": "platform",
       "package": {
         "file": "private-exchange-1.1.0.tar.gz",
-        "sha256": "8fd3808ebdb63b711670ce7ca6c15923d06e7ee2ce3500e9eaac120a660b1eea",
+        "sha256": "3ba0a2aad7e1336b712e582177fe21d08f85a49304ff0bd511c76d63a5ca31de",
         "type": "generic"
       },
       "path": "vendor/private-exchange",

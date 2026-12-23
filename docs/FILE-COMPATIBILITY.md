@@ -9,7 +9,7 @@ People keep files outside the browser: the chat history file, the passphrase-pro
 | `chat-history.json` | `plc-history/1`: `{ format, exportedAt, app, threads }` (before it, a bare list, still read) | Settings, Transfer chats, Export saved conversations |
 | `*.encrypted.json` | `plc-encrypted-backup/1`, holding a `plc-backup/1` (chats, projects, memory, presets, kept character looks (an optional `looks` section, added with `plc.presentations.v1`; a reader that does not know it ignores it), preferences, optionally documents) | Protected backup |
 | `private-local-chat-settings.json`, transfer links | `plc-settings-transfer/2` (`/1` was never written; earlier links and files are read as the legacy forms, links only when pasted) | Transfer settings |
-| `private-local-chat-recovery.json`, `hosted-copy-*.json` | `plc-hosted-copy/1`, told apart by `kind` (`docs/HOSTED-COPY.md`). Only a build with Platform's module writes it; no released build has one, so no file snapshot holds it yet (`NOT_YET_RELEASED` in `tests/file-fixtures.test.mjs`) | Hosted copy (Settings, Data controls) |
+| `private-local-chat-recovery.json`, `hosted-copy-*.json` | `plc-hosted-copy/1`, told apart by `kind` (`docs/HOSTED-COPY.md`). First written by v0.122.0; that snapshot holds all four kinds | Hosted copy (Settings, Data controls) |
 | chat links (`#chat=`) | `plc-chat-link/1` (earlier `?title=&system=&prompt=` links are read when pasted) | Chat menu, Copy link |
 
 `chat/transfer/file-formats.mjs` is the table (`FILE_FORMATS`: the number this build writes, the first number ever written, and the name used in messages). A file names its format as `name/N`; the history file and the backup also name the build that wrote them (`app.version`, `app.commit`).
@@ -66,7 +66,7 @@ recovers or rolls back the transcript and its encounter records together.
 node scripts/file-snapshot.mjs capture [--release v0.57.0] [--commit <full sha>] [--out tests/fixtures/files] [--data <data snapshot>]
 ```
 
-With `--hosted-copy-fixture <Platform's foundation folder>` it also holds the four files a person carries for a hosted copy, made through the visible controls at Platform's library service on this machine.
+With `--hosted-copy-fixture <Platform's foundation folder>` it also holds the four files a person carries for a hosted copy, made through the visible controls at Platform's library service on this machine. It starts Platform's service, which needs Node 22 (`node:sqlite`).
 
 Run it on the commit that becomes a release, or on an extracted release tag (copy `scripts/file-snapshot.mjs`, `tests/data/` and `tests/fixtures/data/` into it and set `GITHUB_SHA` and `SOURCE_DATE_EPOCH` when it is not a git checkout).
 

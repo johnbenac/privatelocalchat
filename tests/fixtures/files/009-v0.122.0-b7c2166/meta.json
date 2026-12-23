@@ -1,0 +1,45 @@
+{
+ "format": "plc-file-snapshot/1",
+ "release": "v0.122.0",
+ "commit": "b7c2166",
+ "commitFull": "b7c21665ba270ddd00a9ea98273b55658c914f55",
+ "capturedAt": "2026-12-23",
+ "app": {
+  "version": "2.0.0",
+  "commit": "b7c21665ba270ddd00a9ea98273b55658c914f55",
+  "branch": "main",
+  "environment": "release",
+  "builtAt": "2026-12-23T11:02:19.904Z",
+  "hostedModule": "vendor/hosted-copy/private-archive/hosted-browser.mjs"
+ },
+ "dataFixture": "021-v0.121.0-22deebe",
+ "passphrase": "correct horse",
+ "files": {
+  "history.json": {
+   "name": "chat-history.json",
+   "format": "plc-history/1"
+  },
+  "encrypted-backup.json": {
+   "name": "private-local-chat-2026-12-23.encrypted.json",
+   "format": "plc-encrypted-backup/1",
+   "inner": "plc-backup/1"
+  },
+  "settings.json": {
+   "name": "private-local-chat-settings.json",
+   "format": "plc-settings-transfer/2"
+  },
+  "hosted-recovery.json": {
+   "name": "private-local-chat-recovery.json",
+   "format": "plc-hosted-copy/1"
+  },
+  "hosted-invitation.json": {
+   "format": "plc-hosted-copy/1"
+  },
+  "hosted-request.json": {
+   "format": "plc-hosted-copy/1"
+  },
+  "hosted-answer.json": {
+   "format": "plc-hosted-copy/1"
+  }
+ }
+}
