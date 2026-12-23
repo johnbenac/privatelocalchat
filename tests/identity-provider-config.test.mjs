@@ -15,6 +15,8 @@ test('each site can pass pinned identity providers to the app', () => {
   const config = checkSiteConfig({ identityProviders: [provider] });
   assert.deepEqual(clientConfig(config).identityProviders, [provider]);
   assert.match(siteConfigScript(config), /https:\/\/issuer\.example\.test/);
+  const withLibrary = { ...provider, libraryOrigin: 'https://library.example.test' };
+  assert.deepEqual(clientConfig(checkSiteConfig({ identityProviders: [withLibrary] })).identityProviders, [withLibrary]);
 });
 
 test('malformed trust lists are rejected before they can reach the app', () => {
@@ -30,6 +32,7 @@ test('malformed trust lists are rejected before they can reach the app', () => {
     [{ ...provider, clientId: 7 }],
     [{ ...provider, unexpected: true }],
     [{ ...provider, endpoints: { serviceOrigin: 'https://service.example.test/path' } }],
+    ...['http://library.example.test', 'https://library.example.test/path', 'https://user@library.example.test', 7, null].map(libraryOrigin => [{ ...provider, libraryOrigin }]),
     [{ ...provider, rootKeys: [] }],
     [{ ...provider, rootKeys: [provider.rootKeys[0], provider.rootKeys[0]] }],
     [{ ...provider, rootKeys: [{ ...provider.rootKeys[0], kid: 7 }] }],

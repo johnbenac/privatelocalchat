@@ -243,9 +243,13 @@ test('with the vault on the record is sealed; seeds and token are in no backup, 
 test('a tab that cannot save does nothing; a sign-in function is asked and never stored; another set-up is refused', async () => {
   const s = standIn(), a = await first(s), readOnly = a.tab({ storage: { ...a.store, local: a.store.local, readOnly: true, blocked: [], held: [], epoch: 0, stats: { failures: 0 } } });
   await assert.rejects(readOnly.copy.publishNow(), code('read_only_tab')); await assert.rejects(a.copy.start({ address: ADDRESS, token: TOKEN, recoveryKey: null }), code('pin_exists')); await assert.rejects(a.copy.start({ address: ADDRESS, token: TOKEN }), code('recovery_choice_required'));
-  let asked = 0; const b = browser(standIn(), { token: async () => { asked++; return TOKEN; } }), t = b.tab(); await t.write('one', 'x');
-  await assert.rejects(t.copy.start({ address: 'nonsense', recoveryKey: null }), code('address_invalid')); await assert.rejects(t.copy.start({ address: 'http://library.example', recoveryKey: null }), code('service_not_private')); await assert.rejects(t.copy.publishNow(), code('not_started'));
-  await t.copy.start({ address: ADDRESS, recoveryKey: null }); assert.ok(asked > 0); assert.equal(b.record().token, null); await t.copy.forget(); assert.deepEqual(await t.copy.status(), { state: 'off' }); assert.deepEqual(t.said(), ['x']);
+  let asked = 0, open = true; const signIn = { address: ADDRESS, ready: () => open, token: () => { asked++; return TOKEN; }, end() { open = false; } }, b = browser(standIn(), { signIn }), t = b.tab(); await t.write('one', 'x');
+  await assert.rejects(t.copy.start({ address: 'nonsense', token: TOKEN, recoveryKey: null }), code('address_invalid')); await assert.rejects(t.copy.start({ address: 'http://library.example', token: TOKEN, recoveryKey: null }), code('service_not_private')); await assert.rejects(t.copy.publishNow(), code('not_started'));
+  
+  await assert.rejects(t.copy.start({ address: 'https://other.example', signedIn: true, recoveryKey: null }), code('service_other')); assert.equal(asked, 0, 'the token goes to no other address');
+  await t.copy.start({ signedIn: true, recoveryKey: null }); assert.ok(asked > 0); assert.equal(b.record().token, null); assert.equal(b.record().signIn, true); assert.equal((await t.copy.status()).tokenNeeded, false);
+  open = false; const ended = await t.copy.status(); assert.deepEqual([ended.signIn, ended.tokenNeeded, ended.state], [true, true, 'on']); await assert.rejects(t.copy.publishNow(), code('sign_in_needed')); open = true; await t.copy.publishNow();
+  await t.copy.forget(); assert.deepEqual(await t.copy.status(), { state: 'off' }); assert.deepEqual(t.said(), ['x']);
 });
 
 test('every code of Platform\'s tables has one plain sentence that says what to do', () => {

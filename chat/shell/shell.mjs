@@ -478,7 +478,7 @@ function buildSettings({ app, shell, registry, moved }) {
       w.append(reportSettings.element);
       w.addEventListener("shell-refresh", () => reportSettings.refresh());
     }
-    w.append(h("p", { class: "set-note", text: "Nothing is sent anywhere to train on. There is no account." }));
+    w.append(h("p", { class: "set-note", text: "Nothing is sent anywhere to train on. The app needs no account." }));
     return w;
   });
   add("security", "Security", "lock", "lock passcode app lock reminder splash not locked", () => {

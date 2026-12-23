@@ -5,9 +5,9 @@
 // device's keys live, and one plain sentence for every refusal.
 //
 //   createHostedContent(host) -> { build, open, add, marks }   the backup as content, on top of chat/transfer/backups.mjs and chat/history/history-io.mjs
-//   createHostedCopy({ platform, storage, content, token?, lock?, pause?, tries? })
+//   createHostedCopy({ platform, storage, content, signIn?, lock?, pause?, tries? })
 //      -> { start, publishNow, restore, proposeThisDevice, acceptDevice, join, revokeDevice, recover, testRecovery, recoveryFile, recoveryFileSaved, changeRecovery, status, skippedSeen, kit, approveDevice,
-//           checkNewest, deleteOlder, setToken, forget }
+//           checkNewest, deleteOlder, deleteCopy, setToken, forget }
 //   newRecoveryKey() -> the text the person keeps; it is never stored here
 //
 // The one stored record (RECORD_KEY, class user) holds the device seeds, the token, Platform's pin record, the name of the copy the chats here were made from and that copy's marks
@@ -42,7 +42,7 @@ export const MESSAGES = Object.freeze({
   key_refused: 'This device cannot open the newest copy: it was not let in yet. Let it in on the device that manages the copy.',
   recovery_position_changed: AGAIN, head_changed: AGAIN, membership_changed: AGAIN, not_sent: AGAIN,
   time_window_invalid: 'The clock of this device does not agree with the service. Set the clock right, then try again.',
-  quota_exceeded: 'There is no room left at the service. Delete older copies or ask for more room, then try again.',
+  quota_exceeded: 'A limit of the service is reached: its room, or what it takes in one day. Delete older copies, or try again tomorrow.',
   not_found: 'The service has no such copy for this account. Check the token; if the copy was deleted, turn the hosted copy off here and start a new one.',
   pin_exists: 'This browser already has a hosted copy set up. Turn it off here first if you want to set up another one.',
   pin_missing: 'This browser’s own record of the hosted copy is incomplete. Turn the hosted copy off here and let this device in again.',
@@ -77,6 +77,11 @@ export const MESSAGES = Object.freeze({
   copy_unreadable: 'The newest copy opened, but it is not a backup this app can read. Nothing was changed; save a new copy from a device that has your chats.',
   newer_format: 'The newest copy was made by a newer version of the app. Nothing was changed; update the app here and try again.',
   address_invalid: 'This is not a complete web address. Enter the address of the service, beginning with https://.',
+  service_other: 'This belongs to another service than the one you sign in to here. Use it under “A service of your own”, with its token.',
+  sign_in_needed: 'Your sign-in to the service has ended. Sign in, then do the same thing again.',
+  sign_in_failed: 'The service did not accept the sign-in. Sign in again; if this message stays, tell the people who run the service.',
+  not_admitted: 'The service is not open to your account yet. Nothing was sent to it but your sign-in.',
+  rate_limited: 'Too many requests in a short time. Wait a minute, then do the same thing again.',
   token_needed: 'Enter the token for the service, then do the same thing again.',
   recovery_key_unreadable: 'This recovery key is incomplete or mistyped. Copy it again as a whole.',
   not_started: 'The hosted copy is not set up in this browser yet. Set it up or finish setting it up first.',
@@ -168,11 +173,11 @@ const webLock = (fn) => (globalThis.navigator?.locks?.request ? navigator.locks.
 /**
  * platform  Platform's module (hosted-browser.mjs)
  * storage   the vault's store: { local, flush(), readOnly, blocked, held, epoch, stats, active, rememberKeys }
- * token     optional: a function that gives the present token (a sign-in). Then no token is stored. Otherwise the person's token is kept in the record.
+ * signIn    optional: { address, ready(), token(), end() } (library-sign-in.mjs). A copy made with it (`signIn` in the record) stores no token. Any other copy uses the person's own service and token.
  * lock      runs one action at a time among all tabs; pause(n) waits before try n + 1
  */
-export function createHostedCopy({ platform, storage, content, token: signIn = null, lock = webLock, tries = 6, pause = (n) => new Promise((r) => setTimeout(r, Math.random() * 400 * n)) }) {
-  let epoch = null, typed = null;   // typed: a token that may not be stored ("Remember my API keys" is off); it lasts as long as the page
+export function createHostedCopy({ platform, storage, content, signIn = null, lock = webLock, tries = 6, pause = (n) => new Promise((r) => setTimeout(r, Math.random() * 400 * n)) }) {
+  let epoch = null, typed = null, viaSignIn = false;   // typed: a token that may not be stored ("Remember my API keys" is off); it lasts as long as the page
 
   function read() {
     const raw = storage.local.getItem(RECORD_KEY); if (raw === null || raw === undefined) return null;
@@ -198,15 +203,24 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
         if (storage.blocked.includes(RECORD_KEY) || storage.held.some((h) => h.key === RECORD_KEY)) fail('newer_here');
         epoch = storage.epoch; return fn();
       });
-    } catch (error) { throw plain(error); }
+    } catch (error) { throw said(error); }
+  }
+  /** A token of the sign-in that the service no longer takes is forgotten, and the sentence is about signing in. */
+  function said(error) {
+    const it = plain(error); if (it.code !== 'unauthorized' || !viaSignIn) return it;
+    signIn?.end(); return new HostedCopyError('sign_in_needed');
   }
 
   /** Which devices and which key the last recovery file was made for. */
   const filing = (members, recovery) => [recovery, ...[...members].sort()].join(' ');
   const deviceOf = (seeds) => platform.newDevice(seeds);
   const ownDevice = (record) => deviceOf(Object.fromEntries(SEEDS.map((name) => [name, unb64u(record.seeds[name])])));
+  const tokenMissing = (record) => (record.signIn ? !signIn?.ready() : !(record.token ?? typed));
   function serviceOf(record) {
-    const token = signIn ?? record.token ?? typed; if (!token) fail('token_needed');
+    if (tokenMissing(record)) fail(record.signIn ? 'sign_in_needed' : 'token_needed');
+    if (record.signIn && record.address !== signIn.address) fail('service_other');   // the token goes to the service it is from, never to another address
+    viaSignIn = record.signIn === true;
+    const token = record.signIn ? signIn.token : record.token ?? typed;
     return platform.connect({ base: record.address, token });
   }
   /** What Platform's calls take. `store.lock` adds nothing: every action here already holds the one lock. */
@@ -220,17 +234,18 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
   }
   function opened() { const record = read(); if (record?.step !== 'on') fail('not_started'); return platform.openHosted(parts(record)); }
 
-  const keepable = (token) => { if (signIn) return null; typed = token || null; return storage.active && !storage.rememberKeys ? null : typed; };
+  const keepable = (token) => { typed = token || null; return storage.active && !storage.rememberKeys ? null : typed; };
   function cleanAddress(address) {
     let url; try { url = new URL(address); } catch { fail('address_invalid'); }
     if (!/^https?:$/.test(url.protocol)) fail('address_invalid');
     return url.origin;
   }
   /** Start, ask or recover: the seeds are stored before the first byte goes out, and the same action again goes on with them. What came to nothing leaves no record behind. */
-  async function begin(step, { address, token, library = null, documents = false }, fn) {
+  async function begin(step, { address, token, signedIn = false, library = null, documents = false }, fn) {
     const old = read(); if (old && (old.step !== step || old.library !== library)) fail('pin_exists');
-    const base = cleanAddress(address), seeds = old?.seeds ?? Object.fromEntries(SEEDS.map((name) => [name, b64u(random(32))]));
-    const record = { format: RECORD_FORMAT, pin: null, copy: null, savedAt: null, made: null, ...old, step, address: base, token: keepable(token), seeds, library, documents };
+    if (signedIn && (!signIn || (address !== undefined && cleanAddress(address) !== signIn.address))) fail('service_other');
+    const base = signedIn ? signIn.address : cleanAddress(address), seeds = old?.seeds ?? Object.fromEntries(SEEDS.map((name) => [name, b64u(random(32))]));
+    const record = { format: RECORD_FORMAT, pin: null, copy: null, savedAt: null, made: null, ...old, step, address: base, token: signedIn ? null : keepable(token), signIn: signedIn || undefined, seeds, library, documents };
     serviceOf(record);   // a bad address or no token: before anything is stored
     await write(record);
     try { return await fn(parts(record)); }
@@ -287,11 +302,11 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
 
   return Object.freeze({
     /** Make the library with this device as its manager and save the first copy. `recoveryKey`: from newRecoveryKey(), or null for none, said aloud. -> { kit, copy, ... } */
-    start: ({ address, token, recoveryKey, documents = false }) => run(async () => {
+    start: ({ address, token, signedIn, recoveryKey, documents = false }) => run(async () => {
       if (recoveryKey === undefined) fail('recovery_choice_required');
       const recovery = recoveryKey === null ? null : deviceOf(await readRecoveryKey(recoveryKey)).publicKeys;
       await make(documents);   // too large or empty is said before anything is made
-      return begin('start', { address, token, documents }, async (given) => {
+      return begin('start', { address, token, signedIn, documents }, async (given) => {
         const hosted = await platform.createHosted({ ...given, recovery }), { library } = await hosted.status();
         await save({ step: 'on', library });
         const done = await publish(hosted, { documents }); return { ...done, kit: await hosted.kit() };
@@ -302,7 +317,7 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
     /** Bring the newest copy in. A chat here is only ever continued, never cut or replaced. -> { added, updated, problems, complete, savedAt } */
     restore: () => run(async () => takeIn(await opened().restore())),
     /** On a new device. The person carries `request` to the managing device and compares `code` there, not through the service. */
-    proposeThisDevice: ({ address, token, library }) => run(() => begin('ask', { address, token, library }, async (given) => {
+    proposeThisDevice: ({ address, token, signedIn, library }) => run(() => begin('ask', { address, token, signedIn, library }, async (given) => {
       const request = read().request ?? await platform.proposeDevice({ service: given.service, library, device: given.device });
       await save({ request }); return { request, code: given.device.kid };   // kept: the person may come back to it after a reload
     })),
@@ -318,9 +333,9 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
     /** On the managing device. The removed device can still open older copies it can fetch: change the token, then deleteOlder(). -> the new kit */
     revokeDevice: (code) => run(() => opened().revoke(code)),
     /** Every device is lost: this one takes their place. `approved`, `administrator`: codes the person vouches for after signer_unknown. -> { kit, added, problems, ... } */
-    recover: ({ address, token, recoveryKey, kit, approved, administrator }) => run(async () => {
+    recover: ({ address, token, signedIn, recoveryKey, kit, approved, administrator }) => run(async () => {
       const recoveryDevice = deviceOf(await readRecoveryKey(recoveryKey)); if (typeof kit?.library !== 'string') fail('kit_invalid');
-      return begin('recover', { address, token, library: kit.library }, async (given) => {
+      return begin('recover', { address, token, signedIn, library: kit.library }, async (given) => {
         const { hosted, ...newest } = await platform.recoverHosted({ ...given, recoveryDevice, kit, ...(approved && { approved }), ...(administrator && { administrator }) });
         await save({ step: 'on' }); return { ...await takeIn(newest), kit: await hosted.kit() };
       });
@@ -355,14 +370,14 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
     async status({ ask = false } = {}) {
       try {
         const record = read(); if (!record) return { state: 'off' };
-        const device = ownDevice(record).kid, base = { state: record.step, address: record.address, library: record.library, code: device, copy: record.copy, savedAt: record.savedAt, documents: record.documents, tokenNeeded: !(signIn ?? record.token ?? typed), ...(record.request && { request: record.request }) };
+        const device = ownDevice(record).kid, base = { state: record.step, address: record.address, library: record.library, code: device, copy: record.copy, savedAt: record.savedAt, documents: record.documents, tokenNeeded: tokenMissing(record), signIn: record.signIn === true, ...(record.request && { request: record.request }) };
         if (record.step !== 'on' || base.tokenNeeded) return base;
         const { admin, members, recovery, passed = [] } = await platform.openHosted(parts(record)).status(), seen = passed.findIndex((p) => p.copy === record.skippedSeen);
         const known = { ...base, manages: admin === device, manager: admin, devices: [...members], recovery: recovery !== null, fileCurrent: record.filed ? record.filed === filing(members, recovery) : null,
           skipped: passed.slice(0, seen < 0 ? passed.length : seen).map(({ copy, time, kid, code }) => ({ copy, savedAt: time * 1000, device: kid, code })) };   // newer copies that were of no use, and that the person was not told about yet
         if (!ask) return known;
         const { sequence, head } = await run(() => opened().sync()); return { ...known, sequence, head, newer: head !== read()?.copy };
-      } catch (error) { throw plain(error); }
+      } catch (error) { throw said(error); }
     },
     /** The person has read about the skipped copies up to this one. */
     skippedSeen: (copy) => run(() => save({ skippedSeen: copy })),
@@ -372,6 +387,8 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
     checkNewest: () => run(() => checked(opened())),
     /** Every copy but the newest. The newest is checked first, in the same step: when it is not good, an older one may be the only good one, and nothing is deleted. */
     deleteOlder: () => run(async () => { const hosted = opened(); await checked(hosted); return hosted.deleteOlder(); }),
+    /** Delete the whole copy at the service, every older one too, and this browser's record of it. The chats here stay; other devices of the copy find nothing there afterwards. */
+    deleteCopy: () => run(async () => { await opened().deleteAll(); await write(null); typed = null; }),
     setToken: (token) => run(async () => { if (!read()) fail('not_started'); await save({ token: keepable(token) }); }),
     /** Remove this browser's keys and record. The copy at the service stays, and so do the chats here. */
     forget: () => run(async () => { await write(null); typed = null; }),

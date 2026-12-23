@@ -56,13 +56,14 @@ function checkIdentityProviders(providers) {
   const ids = new Set();
   const origins = new Set();
   for (const entry of providers) {
-    if (!hasOnlyKeys(entry, ['id', 'label', 'issuer', 'clientId', 'rootKeys', 'endpoints'])) fail('has an invalid provider entry');
+    if (!hasOnlyKeys(entry, ['id', 'label', 'issuer', 'clientId', 'rootKeys', 'endpoints', 'libraryOrigin'])) fail('has an invalid provider entry');
     if (!isIssuerId(entry.id) || ids.has(entry.id)) fail('needs unique provider ids');
     if (!isIssuerId(entry.clientId)) fail('needs a clientId for every provider');
     if (typeof entry.label !== 'string' || !entry.label.trim() || entry.label.length > 80 || /[\p{Cc}<>]/u.test(entry.label)) fail('needs a plain-text label for every provider');
     if (!isIdentityIssuerOrigin(entry.issuer) || origins.has(entry.issuer)) fail('needs unique canonical HTTPS issuer origins');
     if (entry.endpoints !== undefined &&
         (!hasOnlyKeys(entry.endpoints, ['serviceOrigin']) || !isIdentityServiceOrigin(entry.endpoints.serviceOrigin))) fail('endpoints must contain a canonical HTTPS serviceOrigin');
+    if (entry.libraryOrigin !== undefined && !isIdentityServiceOrigin(entry.libraryOrigin)) fail('libraryOrigin must be a canonical HTTPS origin');
     if (!Array.isArray(entry.rootKeys) || !entry.rootKeys.length || entry.rootKeys.length > 8) fail('needs 1 to 8 pinned root keys for every provider');
     const kids = new Set();
     for (const root of entry.rootKeys) {

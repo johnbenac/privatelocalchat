@@ -95,7 +95,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `user` | what the person wrote or chose to keep (chats, drafts, memory, documents, API keys): goes into the vault |
 | `vault` | the encrypted store itself: nothing in it is readable without the passphrase |
 
-**Keys in local and session storage (51)**
+**Keys in local and session storage (52)**
 
 | Key | Where | Class | What it holds | Format | First release |
 | --- | --- | --- | --- | --- | --- |
@@ -113,11 +113,12 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.feedRegistry.v1` | local storage | `user` | explicit report feed approvals, exact destination, local audience and optional credential reference; no credential | 1 | unreleased |
 | `plc.folders.v1` | local storage | `user` | folder names and which chats are in them | 1 | v0.8.0 |
 | `plc.formats.v1` | local storage | `plain` | the highest format of each store any version has written here, so an older version leaves newer data alone | 1 | v0.57.0 |
-| `plc.hostedCopy.v1` | local storage | `user` | after the person sets up a hosted copy: this device's keys for a sealed copy in a library service, the service's address and token, the last checked state of the copy, the name of the copy the chats here were made from and short digests of the chats' titles and places in it; never in an export or a backup | 1 | unreleased |
+| `plc.hostedCopy.v1` | local storage | `user` | after the person sets up a hosted copy: this device's keys for a sealed copy in a library service, the service's address and token (with a sign-in no token, only that it is used), the last checked state of the copy, the name of the copy the chats here were made from and short digests of the chats' titles and places in it; never in an export or a backup | 1 | unreleased |
 | `plc.identityDiscovery.v1` | local storage | `setting` | bounded verified public issuer discovery and key-set documents; no account identifier or credential | 1 | unreleased |
 | `plc.identityLinks.v1` | local storage | `user` | optional identity links chosen by the person: opaque issuer and per-app subject, link id and time | 1 | unreleased |
 | `plc.imageDownloadIntent.v1` | local storage | `plain` | an image model download that should resume (T1594); about the device, not the person; written by the shared recovery (model-runtime prepare-device) through the storage the page passes in | 1 | unreleased |
 | `plc.inferenceMode.v1` | local storage | `setting` | on this device or a connected provider | 1 | v0.6.0 |
+| `plc.librarySignIn.v1` | session storage | `transient` | while a person goes to the identity provider and back for the hosted copy: which provider, and when; removed at the return | 1 | unreleased |
 | `plc.lock.v1` | local storage | `plain` | lock verifier and auto-lock minutes; replaced by the vault header | 1 | v0.8.0 |
 | `plc.lockSplash.v1` | local storage | `plain` | the not-locked reminder is on or off | 1 | v0.33.0 |
 | `plc.memory.v1` | local storage | `user` | memory items. It was shared with the model-memory switch until 2026-11-04, which overwrote it | 1 | v0.8.0 |
@@ -308,7 +309,10 @@ The choices are saved in this browser under `plc.receiverPolicy.v1` like other s
 
 The sealing module is part of the app (`vendor/hosted-copy`, `docs/HOSTED-COPY.md`) and is loaded when Data controls is opened.
 
-- Nothing is sent before the person enters the address of a service and a token in Settings > Data controls > Hosted copy, and presses a button there. There is no automatic saving. No service is named by the app.
+- Nothing is sent before the person presses a button in Settings > Data controls > Hosted copy: Sign in, or, for a service of their own, the button after its address and token. There is no automatic saving. No service is named by the app; a site can name one beside its identity provider (`libraryOrigin`, `docs/APP-CONFIG.md`).
+- With a sign-in the page goes to the identity provider and comes back with its short-lived statement (the provider's address, the site's client, a number for the person there). The statement goes once to the library service, which answers with a token for some hours. The token is in the page's memory only: a reload needs a new sign-in. No identity is linked by it.
+- That service sees the application, a number for the account, the network address, the devices' codes, and when and how much is saved. The screen says so beside the button.
+- "Delete the hosted copy" deletes everything at the service, for all devices. Deleting the account at the provider does not.
 - What is sent is the plain backup (chats, projects, memory, presets, preferences, and documents only when chosen), sealed on the device. The service cannot read it. It does see the token, the devices' public keys, the time and size of each copy, how many devices there are, and the network address of the caller. A removed device can still open the older copies until they are deleted and the token is changed.
 - The device's keys, the address and the token are kept in this browser (`plc.hostedCopy.v1`): encrypted with the vault on, readable in the browser's storage with it off. The screen says which.
 - The recovery key is shown once and is in the recovery file the person saves. The app does not keep it.

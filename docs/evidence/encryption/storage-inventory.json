@@ -104,7 +104,7 @@
       "store": "localStorage",
       "class": "user",
       "owner": "chat/recovery/hosted-copy.mjs",
-      "note": "after the person sets up a hosted copy: this device's keys for a sealed copy in a library service, the service's address and token, the last checked state of the copy, the name of the copy the chats here were made from and short digests of the chats' titles and places in it; never in an export or a backup",
+      "note": "after the person sets up a hosted copy: this device's keys for a sealed copy in a library service, the service's address and token (with a sign-in no token, only that it is used), the last checked state of the copy, the name of the copy the chats here were made from and short digests of the chats' titles and places in it; never in an export or a backup",
       "format": 1,
       "since": "unreleased"
     },
@@ -431,6 +431,18 @@
       "class": "transient",
       "owner": "chat/mind/relay-token.mjs",
       "note": "the access token of each conversation with a mind through a relay, by chat id: for this tab only, gone when it closes, never in an address, a frame or a saved file",
+      "format": 1,
+      "since": "unreleased"
+    },
+    {
+      "key": "plc.librarySignIn.v1",
+      "store": "sessionStorage",
+      "class": "transient",
+      "owner": "chat/recovery/library-sign-in.mjs",
+      "note": "while a person goes to the identity provider and back for the hosted copy: which provider, and when; removed at the return",
+      "alsoIn": [
+        "index.html"
+      ],
       "format": 1,
       "since": "unreleased"
     },

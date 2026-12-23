@@ -518,11 +518,12 @@
           cache: cache.createIdentityDiscoveryCache({ storage: appLocal, vault: app, providers: identityProviders })
         };
       };
-      let identityReturnAbandoned = false;
+      let identityReturnAbandoned = false, identityHandoff = null, identityReturnFrom = null;
       const pendingIdentityReturn = (() => {
         const callback = plcIdentityCallback;
         plcIdentityCallback = null;
         if (!callback) return null;
+        identityReturnFrom = callback.searchParams.get('iss');
         window.addEventListener('pagehide', () => { identityReturnAbandoned = true; }, { once: true });
         return Promise.all([
           loadIdentityClient(),
@@ -531,7 +532,7 @@
           url: callback, providers: identityProviders,
           finishHandoff(config, options) {
             if (identityReturnAbandoned) throw new Error('Identity return abandoned');
-            return client.finishHandoff(config, options);
+            return client.finishHandoff(config, options).then(handoff => (identityHandoff = handoff));
           },
           clearReturn() {},
           cache: {
@@ -1574,19 +1575,27 @@
         systemPromptContainer: document.getElementById('systemPromptContainer'),
         get emptyState() { return document.getElementById('emptyState'); }, get voiceModeBtn() { return document.getElementById('voiceModeBtn'); }, get micBtn() { return document.getElementById('micBtn'); }
       };
+      let librarySignIn = null, librarySignedIn = null; // the hosted copy's sign-in and what the last one came to (chat/recovery/library-sign-in.mjs)
+      /* IDENTITY_SETTINGS_START */
+      if (window.APP_BUILD?.hostedModule && identityProviders.some(p => p.libraryOrigin)) {
+        const { createLibrarySignIn } = await import(moduleBase() + 'chat/recovery/library-sign-in.mjs');
+        librarySignIn = createLibrarySignIn({ providers: identityProviders, session: appSession, flush: () => vaultApp.flush(), start: id => beginIdentity(id) });
+      }
+      const beginIdentity = async id => {
+        const provider = identityProviders.find(item => item.id === id);
+        const { identityHandoffConfig } = await import(modulesAt + 'chat/connections/identity-flow.mjs');
+        const selected = identityHandoffConfig(provider, location.origin);
+        if (!selected.ok) throw new Error('Invalid identity provider');
+        const client = await loadIdentityClient();
+        await client.logoutApplication();
+        return client.beginHandoff(selected.config);
+      };
+      /* IDENTITY_SETTINGS_END */
       const plcApp = {
         /* IDENTITY_SETTINGS_START */
         ...(identityProviders?.length ? { identityConnections: {
           providers: identityProviders.map(({ id, label }) => ({ id, label })),
-          async begin(id) {
-            const provider = identityProviders.find(item => item.id === id);
-            const { identityHandoffConfig } = await import(modulesAt + 'chat/connections/identity-flow.mjs');
-            const selected = identityHandoffConfig(provider, location.origin);
-            if (!selected.ok) throw new Error('Invalid identity provider');
-            const client = await loadIdentityClient();
-            await client.logoutApplication();
-            return client.beginHandoff(selected.config);
-          },
+          begin(id) { appSession.removeItem('plc.librarySignIn.v1'); return beginIdentity(id); },
           async read() { return (await loadIdentitySettings()).links.read(); },
           async correspondence() {
             if (!vaultApp.active || vaultApp.vaultSession?.locked) return null;
@@ -1643,9 +1652,9 @@
             const [platform, { createHostedCopy, createHostedContent, newRecoveryKey }] = await Promise.all([import(base + window.APP_BUILD.hostedModule), import(base + 'chat/recovery/hosted-copy.mjs')]);
             const content = createHostedContent({ buildBackup, openContents: historyIo.openContents, addContents: historyIo.addContents, persistThreads, threads: () => threads,
               storedThreads: () => JSON.parse(appLocal.getItem(THREAD_KEY) || '[]'), writing: () => gen?.threadId, model: M.model });
-            return { copy: createHostedCopy({ platform, storage: vaultApp, content }), newRecoveryKey };
+            return { copy: createHostedCopy({ platform, storage: vaultApp, content, signIn: librarySignIn }), newRecoveryKey };
           };
-          return createHostedCopyView({ ...helpers, toast: showToast, api: { load, describe: historyIo.describeContents, vaultOn: () => Boolean(vaultApp.active), download: (name, text) => downloadText(name, text, 'application/json') } });
+          return createHostedCopyView({ ...helpers, toast: showToast, api: { signIn: librarySignIn, arrived: () => { const was = librarySignedIn; librarySignedIn = null; return was; }, load, describe: historyIo.describeContents, vaultOn: () => Boolean(vaultApp.active), download: (name, text) => downloadText(name, text, 'application/json') } });
         } } }),
         receiverPolicy: {
           read: () => receiverPolicyStore.read(), update: edit => receiverPolicyStore.update(edit),
@@ -1700,6 +1709,15 @@
         if (!identityReturnAbandoned) history.replaceState(null, '', '/');
         if (identityReturnAbandoned) {
           result.cancel?.();
+          return;
+        }
+        // a sign-in for the hosted copy links no identity: its statement goes to the library service only, and at once
+        const handoff = identityHandoff; identityHandoff = null;
+        if (librarySignIn?.returning(identityReturnFrom)) {
+          result.cancel?.();
+          librarySignedIn = await librarySignIn.finish(handoff).then(() => ({ ok: true }), error => ({ error: error.code }));
+          for (let n = 0; !window.plcShell && n < 200; n++) await new Promise(r => setTimeout(r, 50));
+          window.plcShell?.openSettings?.('data');
           return;
         }
         if (!result.ok) {

@@ -70,7 +70,7 @@ The machine-checked version of this table is `docs/evidence/encryption/storage-i
 | localStorage | `plc.lock.v1` | lock verifier (PBKDF2 → AES-GCM of a constant) and auto-lock minutes | `chat/lock/lock.mjs`, `chat/crypto.mjs` |
 | localStorage | `plc.hostedCopy.v1` | device keys, token and state of a sealed hosted copy (`docs/HOSTED-COPY.md`) | `chat/recovery/hosted-copy.mjs` |
 | sessionStorage | `chatConfig`, `chatModels`, `chatEndpointTokens` | provider config, model list, **API keys** | `chat/provider/provider-settings.mjs` |
-| sessionStorage | `plc.draft`, `plc.pendingToken.v1`, `promoDismissed` | transient | various |
+| sessionStorage | `plc.draft`, `plc.librarySignIn.v1`, `plc.pendingToken.v1`, `promoDismissed` | transient | various |
 | IndexedDB | `plc-docs` / `docs` | attached and library documents | `chat/documents/doc-store.mjs` |
 | memory only | search index | keyword + embedding index of chats | `chat/shell/hybrid-search.mjs` |
 | OPFS / Cache Storage | models, runtimes, app shell | not user data | `runtime/`, `scripts/service-worker.js` |

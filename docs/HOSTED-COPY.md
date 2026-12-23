@@ -10,7 +10,7 @@
 
 Settings > Data controls > Hosted copy, and nowhere else (`chat/recovery/hosted-copy-ui.mjs`). Nothing is loaded before the person opens Data controls, and nothing is asked of a service before a button is pressed.
 
-- **Set up**: address, token, whether documents go too. The first copy is saved, then the recovery key is shown with a button for the recovery file. "Test the recovery" is offered there and stays in the section. It is never required.
+- **Set up**: for a service of the person's own its address and token; whether documents go too. The first copy is saved, then the recovery key is shown with a button for the recovery file. "Test the recovery" is offered there and stays in the section. It is never required.
 - **Save now** and **Restore**. There is no automatic saving.
 - **Add a device**: three texts are carried by hand, copied or as files: the invitation to the new device, its request back, the answer to it. The person compares the code on both screens. The codes are Platform's names of the devices; their data holds no other name, so the list shows the codes and which one is this device.
 - **Remove a device**: then offers to enter a new token and to delete the older copies, because a removed device can still open those.
@@ -23,6 +23,17 @@ Settings > Data controls > Hosted copy, and nowhere else (`chat/recovery/hosted-
 The texts and the recovery file are `plc-hosted-copy/1` (`chat/recovery/hosted-files.mjs`), told apart by `kind`: `recovery` (address, library, recovery key, kit), `invitation` (address, library), `request` (library, code, request), `answer` (library, kit). The token is in none of them. The record remembers which devices and key the last recovery file was saved for, so the section can say that the file is old.
 
 **The test of the recovery changes nothing.** It opens the newest copy as a device that has the recovery key, with `joinHosted` and `restore`, which only read, and keeps that device's record in memory. It shows the view of "Check a saved backup". `recoverHosted` is not used, because that replaces every device.
+
+## Signing in
+
+`chat/recovery/library-sign-in.mjs`. When the site names a library service beside its identity provider (`libraryOrigin`), the section offers **Sign in** first, and "A service of your own", with address and token, folded below. Without one there is only the latter.
+
+- The page goes to the provider and comes back to `/connect/return`, the same way as Settings, Connections. A note in the session storage says that this return is for the hosted copy; it is taken once, within ten minutes, and starting a connection removes it. Then no identity is linked.
+- The provider's statement goes at once and once to `POST <service>/library/v1/session`. The service checks it, not the app. The answer is a token for about twelve hours, kept in the page's memory only. After a reload, or when the service answers 401, the section shows Sign in again.
+- A copy made with a sign-in says so in its record (`signIn: true`, no token). Its token goes to the site's service only: an invitation or a recovery file of another service is refused (`service_other`).
+- With a sign-in a removed device can still sign in as the person, so the text after a removal is about deleting the older copies and removing its passkey.
+- **Delete the hosted copy** (managing device) deletes the whole library, `deleteAll()`. It is needed before the person deletes the account at the provider, because that does not delete it.
+- Who may use the service, and its limits, are the service's: `not_admitted`, `quota_exceeded`, `rate_limited` each have a sentence.
 
 ## What is copied
 
@@ -61,7 +72,7 @@ One record, `plc.hostedCopy.v1` (class `user`, owner `chat/recovery/hosted-copy.
 | In it | Why there |
 | --- | --- |
 | the device seeds (three times 32 random bytes) | They must outlive the page. Vault on: sealed like the chats. Vault off: readable in the browser's storage, beside the chats they protect elsewhere. The screen says this. |
-| the service's address and token | The token is treated like a password. With "Remember my API keys" off in the vault it is kept for the visit only. With a sign-in (`token` as a function) it is never stored. |
+| the service's address and token | The token is treated like a password. With "Remember my API keys" off in the vault it is kept for the visit only. With a sign-in it is never stored. |
 | Platform's pin record | It must change together with the rest, and be gone together with it. Platform's own IndexedDB store would lie outside the vault. |
 | the name of the copy the chats here were made from, its time, a digest of what was last sent, and short digests of the chats' titles and places in that copy | So that a newer copy is never replaced unseen, unchanged chats are not sent as new, and the side that changed a title is known. |
 
@@ -79,4 +90,6 @@ One record, `plc.hostedCopy.v1` (class `user`, owner `chat/recovery/hosted-copy.
 - `tests/e2e/hosted-copy.e2e.mjs`: opt-in, Platform's module (65a7f4b or later: it has `status()` and tells a removed device so) and a real service on this machine, in Chromium. It needs `PLC_PLATFORM_FOUNDATION` and `PLC_HOSTED_SCRATCH`; its header says how to run it.
 - `tests/hosted-module.test.mjs`: what a build publishes of the module, that it is the vendored one, and that CI refuses another.
 - `tests/e2e/hosted-copy-settings.e2e.mjs`: the screens in the real page. Without variables it checks that a build without the module shows and loads nothing. With `PLC_PLATFORM_FOUNDATION` and `PLC_HOSTED_SCRATCH` it drives the visible controls against a real service: two devices and a chat that goes on on the screen, removal, a new key, recovery, the test of the recovery, vault on and off, and a phone's screen.
+- `tests/library-sign-in.test.mjs`: the exchange, the note over the way, and every refusal.
+- `tests/e2e/hosted-sign-in.e2e.mjs`: opt-in like the suite above. The whole journey with a sign-in in the real page: refused, accepted, first copy, reload, an ended sign-in, a second device, recovery, deletion. The provider and the exchange are stand-ins.
 - The folder `021-v0.121.0-22deebe` in `tests/fixtures/data/`: a stored record from a real build with the module, loaded into every later build (`docs/DATA-COMPATIBILITY.md`).

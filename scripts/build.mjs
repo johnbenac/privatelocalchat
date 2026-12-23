@@ -52,7 +52,7 @@ const appConfigData=buildAppConfig(await readJson(path.resolve(root,'app-config.
 await rm(out,{recursive:true,force:true});await mkdir(out,{recursive:true});
 const identityConfigured = Boolean(appSiteConfig.identityProviders?.length);
 const identityFlowFiles = new Set(['identity-flow.mjs', 'identity-origins.mjs', 'identity-return.mjs', 'identity-discovery-cache.mjs', 'correspondence.mjs', 'correspondence-draft.mjs']
-  .map(file => path.join('chat', 'connections', file)));
+  .map(file => path.join('chat', 'connections', file)).concat(path.join('chat', 'recovery', 'library-sign-in.mjs')));
 const copies = ['index.html', 'local-models.js', 'local-models.css', 'conversation-messages.mjs', 'chat', 'runtime', 'brand'];
 for (const source of copies) {
   await cp(source, path.join(out, source), {
