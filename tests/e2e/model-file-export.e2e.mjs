@@ -1,7 +1,7 @@
 // Save model file (chat/models/model-file-export.mjs), with a real model and visible controls only, and every host but the app's own blocked throughout:
 // one browser saves an installed model to disk; another, empty one installs that file and answers with it; a copy with one byte changed is refused on both sides.
 // The person's own GGUF is saved under its own name too. It does nothing unless PLC_WEIGHTS names the pinned file (105 MB, not in this repository):
-//   PLC_WEIGHTS=<SmolLM2-135M-Instruct-Q4_K_M.gguf> [PLC_E2E_PROFILE_ROOT=<folder on a disk>] node tests/e2e/model-file-export.e2e.mjs
+//   PLC_WEIGHTS=<SmolLM2-135M-Instruct-Q4_K_M.gguf or granite-4.0-h-350m-Q4_K_M.gguf> [PLC_E2E_PROFILE_ROOT=<folder on a disk>] node tests/e2e/model-file-export.e2e.mjs
 import { createHash } from 'node:crypto';
 import { copyFileSync, createReadStream, openSync, readSync, writeSync, closeSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,14 @@ import { newProfileDir } from './profile-root.mjs';
 const WEIGHTS = process.env.PLC_WEIGHTS;
 if (!WEIGHTS) { console.log('SKIP model-file-export: it needs a real model file; set PLC_WEIGHTS to run it'); process.exit(0); }
 const { launch, assert } = await import('./harness.mjs');
-const NAME = 'SmolLM2-135M-Instruct-Q4_K_M.gguf', ok = (text) => console.log('ok   ' + text);
+// which of the one-file models the given file is
+const MODELS = [
+  { name: 'SmolLM2-135M-Instruct-Q4_K_M.gguf', row: 'SmolLM2', tier: 'nano', licence: 'smollm2-135m-instruct.txt' },
+  { name: 'granite-4.0-h-350m-Q4_K_M.gguf', row: 'Granite 4.0 H 350M', tier: 'mini', licence: 'granite-4.0-h-350m.txt' },
+];
+const MODEL = MODELS.find((m) => m.name === path.basename(WEIGHTS));
+if (!MODEL) throw new Error('PLC_WEIGHTS must be one of: ' + MODELS.map((m) => m.name).join(', '));
+const NAME = MODEL.name, ok = (text) => console.log('ok   ' + text);
 const sha = async (file) => { const hash = createHash('sha256'); for await (const chunk of createReadStream(file)) hash.update(chunk); return hash.digest('hex'); };
 const work = newProfileDir('model-file'), changed = path.join(work, 'changed', NAME);
 const h = await launch({ port: 18431 });
@@ -62,31 +69,31 @@ try {
   await openModels(a.page);
   assert(await a.page.getByRole('button', { name: 'Save model file' }).count() === 0, 'nothing installed: nothing to save');
   await install(a.page, [WEIGHTS], 'Selected model files verified and installed.');
-  await row(a.page, 'SmolLM2').getByText('Licence: Apache-2.0').waitFor();
+  await row(a.page, MODEL.row).getByText('Licence: Apache-2.0').waitFor();
   assert(await a.page.getByRole('button', { name: 'Save model file' }).count() === 1, 'only the installed one-file model has the button');
-  const saved = await save(a.page, 'SmolLM2', 2);
-  assert(saved.map((s) => s.name).sort().join() === [NAME, 'SmolLM2-135M-Instruct-Q4_K_M-LICENSE.txt'].sort().join(), 'the original name and the licence: ' + saved.map((s) => s.name));
+  const saved = await save(a.page, MODEL.row, 2);
+  assert(saved.map((s) => s.name).sort().join() === [NAME, NAME.replace('.gguf', '-LICENSE.txt')].sort().join(), 'the original name and the licence: ' + saved.map((s) => s.name));
   const model = saved.find((s) => s.name === NAME).file, licence = saved.find((s) => s.name !== NAME).file;
   assert(await sha(model) === await sha(WEIGHTS), 'the saved file is the published file');
-  assert(readFileSync(licence).equals(readFileSync('ops/cloudflare/licenses/smollm2-135m-instruct.txt')), 'with the publisher\'s licence text');
+  assert(readFileSync(licence).equals(readFileSync('ops/cloudflare/licenses/' + MODEL.licence)), 'with the publisher\'s licence text');
   ok('browser A saved the model under its own name, with its licence text');
 
-  const kept = await a.page.evaluate(async () => { // the browser's stored copy is damaged behind the app's back
+  const kept = await a.page.evaluate(async (modelName) => { // the browser's stored copy is damaged behind the app's back
     if (!navigator.storage?.getDirectory) { // no private file system here (the WebKit test build): the app keeps the model in Cache Storage
       const cache = await caches.open('plc-model-files-v1');
-      for (const request of await cache.keys()) if (/[0-9a-f]{40}_SmolLM2/.test(decodeURIComponent(request.url)) && (await (await cache.match(request)).clone().blob()).size > 50_000_004) {
+      for (const request of await cache.keys()) if (decodeURIComponent(request.url).endsWith('_' + modelName) && (await (await cache.match(request)).clone().blob()).size > 50_000_004) {
         const whole = await (await cache.match(request)).blob();
         await cache.put(request, new Response(new Blob([whole.slice(0, 50_000_000), new Uint8Array([1, 2, 3, 4]), whole.slice(50_000_004)]))); return 'Cache Storage';
       }
       throw new Error('the stored model was not found in Cache Storage');
     }
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('cache');
-    for await (const [name, handle] of dir.entries()) if (/^[0-9a-f]{40}_SmolLM2/.test(name)) { const w = await handle.createWritable({ keepExistingData: true }); await w.write({ type: 'write', position: 50_000_000, data: new Uint8Array([1, 2, 3, 4]) }); await w.close(); }
+    for await (const [name, handle] of dir.entries()) if (name.endsWith('_' + modelName)) { const w = await handle.createWritable({ keepExistingData: true }); await w.write({ type: 'write', position: 50_000_000, data: new Uint8Array([1, 2, 3, 4]) }); await w.close(); }
     return 'the private file system';
-  });
+  }, NAME);
   console.log('     the model was kept in ' + kept);
   let given = 0; a.page.on('download', () => given++);
-  await row(a.page, 'SmolLM2').getByRole('button', { name: 'Save model file' }).click();
+  await row(a.page, MODEL.row).getByRole('button', { name: 'Save model file' }).click();
   await a.page.locator('#modelFileStatus').getByText(/does not match its checksum\. Nothing was saved/).waitFor({ timeout: 90000 });
   assert(given === 0, 'no download started');
   ok('a damaged copy in browser A is not saved');
@@ -118,7 +125,7 @@ try {
   await b.page.waitForFunction(() => { const last = [...document.querySelectorAll('.message.assistant')].at(-1); return /^Response complete/.test(document.querySelector('#generationStatus')?.textContent || '') && last && !last.querySelector('.prep-card') && last.querySelector('.message-body')?.innerText.trim(); }, null, { timeout: 240000 });
   const reply = (await b.page.locator('.message.assistant .message-body').last().innerText()).trim();
   const used = await b.page.evaluate(() => ({ mode: window.localModels.mode, tier: window.localModels.state.load.tier, load: window.localModels.state.load.state }));
-  assert(used.mode === 'local' && used.tier === 'nano' && used.load === 'ready' && reply, 'the reply came from the installed file: ' + JSON.stringify(used));
+  assert(used.mode === 'local' && used.tier === MODEL.tier && used.load === 'ready' && reply, 'the reply came from the installed file: ' + JSON.stringify(used));
   assert(!b.outside.some((u) => /gguf/i.test(u)), 'browser B asked no model host: ' + b.outside);
   ok('browser B, empty and with every outside host blocked, installed the saved file and answered: "' + reply.replace(/\s+/g, ' ').slice(0, 160) + '"');
   console.log('     blocked requests to other hosts: ' + ([...new Set([...a.outside, ...b.outside])].join(' ') || 'none'));
