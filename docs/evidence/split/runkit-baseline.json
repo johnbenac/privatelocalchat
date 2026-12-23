@@ -627,8 +627,8 @@
    "sha256": "a4057b1e0086088c91967ff773ad4e2de73975800c6e8e09bcaa4ed2d9e4ea95"
   },
   "releases/0000000000000000000000000000000000000000/chat/models/private-model-profile.mjs": {
-   "bytes": 9485,
-   "sha256": "10f7970c8945be01ee44b65c23403f95ded0c492cc9c7b90c9d54f4aa1dcce89"
+   "bytes": 10630,
+   "sha256": "18c38a26ff7d83d78d4c8f8f5bc421d0d637c0890d56e56cab7a22f863db25f2"
   },
   "releases/0000000000000000000000000000000000000000/chat/models/prompt-cache.mjs": {
    "bytes": 463,
@@ -1179,8 +1179,8 @@
    "sha256": "3337cdc9db24cf83a39e95fe1cf2d81b7306efff853e11dc34a4c803508b9954"
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
-   "bytes": 71529,
-   "sha256": "6f4caf05aea0e4502be4e390d567d628ebca74f2a2a101fcd25589de12fce956"
+   "bytes": 71530,
+   "sha256": "ebe5af5369aa80c9f2330f4ec49f09a1d276c9b0a1180f8b9ec50589bc188a9f"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4969,
@@ -1200,7 +1200,7 @@
   },
   "releases/0000000000000000000000000000000000000000/runtime/private-gguf-runtime.json": {
    "bytes": 448,
-   "sha256": "23504afef22ba37d0b04e0b3c2895fab1840ec1bdb7c6691c4b012c118f4fd98"
+   "sha256": "3a78880a71f6e3a3da05f0702af9b5a20455ff0f996bf29b961a3456cdd12b52"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/LICENSE": {
    "bytes": 34523,
@@ -1519,8 +1519,8 @@
    "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/vendor/wllama/v1q/compat-worker.js": {
-   "bytes": 170426,
-   "sha256": "95f2a03073e5bdcf8c7a3bdfe953981a17498947679c3c6737a59bdcd4c485a6"
+   "bytes": 170518,
+   "sha256": "f367de005713e4bbe11ba8820df54d2fa077829e2e1e4b1d78acb25d528bcdcc"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/vendor/wllama/v1q/compat.wasm": {
    "bytes": 20661345,
@@ -1531,8 +1531,8 @@
    "sha256": "b72350ef4391729724af4798f4491948148aa3745c1aa4d11b9491bc4fd34f67"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/vendor/wllama/v1q/wllama.js": {
-   "bytes": 414522,
-   "sha256": "267d7e3d29d273934c8c756ed719f971f84d7d3428e479c64bb2b8346721f6a6"
+   "bytes": 414621,
+   "sha256": "da7002b0875e8b8941039397493cd71ee97fdeb0c056fa2e8e8db538b85a2f49"
   },
   "releases/0000000000000000000000000000000000000000/runtime/providers/verify.mjs": {
    "bytes": 20253,

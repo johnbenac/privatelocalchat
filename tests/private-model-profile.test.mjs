@@ -101,3 +101,26 @@ test('a portable GGUF profile preserves identity and refuses conflicting or priv
   await assert.rejects(importPrivateGgufProfile({...profile, dependencies:[]}, file, {runtime,hash}),
     {code:'private-model-runtime-mismatch'});
 });
+
+test('a model that was added before a script file around the engine changed still opens; another engine does not', async () => {
+  const file = new File([fileBytes], 'custom.gguf'), { manifest } = await preparePrivateGguf(file, { runtime, hash, id:'fixture' });
+  const before = { 'wllama.js': [414522, '267d7e3d29d273934c8c756ed719f971f84d7d3428e479c64bb2b8346721f6a6'], 'compat-worker.js': [170426, '95f2a03073e5bdcf8c7a3bdfe953981a17498947679c3c6737a59bdcd4c485a6'] };
+  const older = (value) => { const old = structuredClone(value); for (const d of old.dependencies) if (before[d.name]) [d.bytes, d.sha256] = before[d.name]; return old; };
+  const saved = { ...manifest, descriptor: older(manifest.descriptor) }; assert.notDeepEqual(saved.descriptor, manifest.descriptor);
+  const opened = privateGgufCatalogOptions(readPrivateGguf(JSON.stringify(saved)), { runtime, origin:'http://localhost' });
+  assert.equal(opened.loadOptions.buildId, runtime.buildId);
+  assert.deepEqual(exportPrivateGgufProfile(saved, runtime), exportPrivateGgufProfile(manifest, runtime), 'what is exported names the files of today');
+  const received = await importPrivateGgufProfile(older(exportPrivateGgufProfile(manifest, runtime)), file, { runtime, hash }); assert.deepEqual(received.manifest.descriptor.artifacts, manifest.descriptor.artifacts);
+  const other = structuredClone(saved); other.descriptor.dependencies.find(d => d.name === 'compat.wasm').sha256 = 'f'.repeat(64);
+  assert.throws(() => privateGgufCatalogOptions(other, { runtime, origin:'http://localhost' }), { code:'private-model-runtime-mismatch' });
+});
+
+test('every saved private model in the data snapshots opens with the engine of today', async () => {
+  const { listFixtures, readFixture } = await import('./data/lib.mjs'); let seen = 0;
+  for (const name of listFixtures()) for (const value of Object.values(readFixture(name).plain.storage.local ?? {})) {
+    if (!/resource:runtime\/wllama/.test(value)) continue;
+    const saved = JSON.parse(value), manifest = saved.descriptor ? saved : saved.manifest; if (!manifest?.descriptor?.dependencies) continue;
+    assert.equal(privateGgufCatalogOptions(manifest, { runtime, origin:'http://localhost' }).loadOptions.buildId, runtime.buildId, name); seen++;
+  }
+  assert.ok(seen > 0, 'a snapshot holds one');
+});

@@ -27,7 +27,7 @@ See `docs/MODEL-UI-PLAN.md` section 12. Network: the only new requests are `cata
 
 ## Loading
 
-`runtime/providers/` is the read-only vendor of `model-runtime` (1.18.1 pinned, `docs/FILE-SET-WLLAMA.md` in that package). 1.17.0 added the three things the first version of this page lacked: the `language` kind of the shared installer (the controller now passes it instead of a borrowed label), a wllama load from a verified file set (`config.fileSet`: the adapter reads the GGUF from private storage, refuses it unless its size and SHA-256 are the pin, and hands it to the engine, so no second copy is made), and `host.addTier(entry)` on a running host. 1.15.0 and 1.16.0 (the speech endpoint engines) change nothing here.
+`runtime/providers/` is the read-only vendor of `model-runtime` (1.18.2 pinned, `docs/FILE-SET-WLLAMA.md` in that package). 1.17.0 added the three things the first version of this page lacked: the `language` kind of the shared installer (the controller now passes it instead of a borrowed label), a wllama load from a verified file set (`config.fileSet`: the adapter reads the GGUF from private storage, refuses it unless its size and SHA-256 are the pin, and hands it to the engine, so no second copy is made), and `host.addTier(entry)` on a running host. 1.15.0 and 1.16.0 (the speech endpoint engines) change nothing here.
 
 The path, with no per-model code:
 

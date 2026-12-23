@@ -12,9 +12,24 @@ function runtimeDependencies(runtime) {
   }));
 }
 
+/**
+ * The script files around the compiled engine as earlier releases shipped them, for the same compat.wasm and build id. A model that was added then names these, and works with today's just the
+ * same: model-runtime 1.18.2 only asks for less memory when the browser refuses 4 GB. Add the old pins here when such a file changes; a new compat.wasm is another engine and gets no entry.
+ */
+const EARLIER_SCRIPTS = [
+  { name: "wllama.js", bytes: 414522, sha256: "267d7e3d29d273934c8c756ed719f971f84d7d3428e479c64bb2b8346721f6a6" },
+  { name: "compat-worker.js", bytes: 170426, sha256: "95f2a03073e5bdcf8c7a3bdfe953981a17498947679c3c6737a59bdcd4c485a6" },
+];
+const withCurrentScripts = (dependencies, expected) => dependencies.map(dependency => {
+  const earlier = EARLIER_SCRIPTS.some(old => Object.keys(old).every(field => dependency?.[field] === old[field]));
+  if (!earlier) return dependency;
+  const { sha256, bytes } = expected.find(pin => pin.name === dependency.name);
+  return { ...dependency, sha256, bytes };
+});
+
 function requireRuntimeClosure(manifest, runtime) {
   const expected = runtimeDependencies(runtime);
-  const actual = manifest.descriptor.dependencies;
+  const saved = manifest.descriptor.dependencies, actual = Array.isArray(saved) ? withCurrentScripts(saved, expected) : saved;
   if (!Array.isArray(actual) || actual.length !== expected.length ||
       !expected.every(pin => actual.some(dependency =>
         Object.keys(pin).every(field => dependency?.[field] === pin[field])))) {
@@ -111,7 +126,7 @@ export async function importPrivateGgufProfile(profile, file, options) {
       !["resource", "runtime", "rights"].every(field => exactFields(profile[field], expected[field])) ||
       !Array.isArray(profile.artifacts) || profile.artifacts.length !== 1 ||
       !exactFields(profile.artifacts[0], expected.artifacts[0]) ||
-      !profile.dependencies.every(pin => expected.dependencies.some(required => exactFields(pin, required)))) {
+      !withCurrentScripts(profile.dependencies, expected.dependencies).every(pin => expected.dependencies.some(required => exactFields(pin, required)))) {
     throw Object.assign(new Error("The descriptor does not match this model file and runtime."), {
       code: "private-model-descriptor-mismatch",
     });

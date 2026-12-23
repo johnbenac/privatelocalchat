@@ -426,7 +426,7 @@
         "opfs-write-worker.mjs": "5194156c3e4520e31765386121abf7b3f0863875b5e1a3beb26856eeae0cc4b4",
         "ort-share.mjs": "e54721e29a32ce2ffe8e54d120aa77c8b59fca3a447b052f930ab42495639289",
         "prepare-device.mjs": "c5eb17d1eb4c31f4e548015fbc273cc54091db6bbb24577cd78989ee627904ab",
-        "production-runtime.json": "7ffe6a49dedaafd181e5d067b6148f19adc8e727149285b1bfb554d405a1be41",
+        "production-runtime.json": "ab5cd1d494c35a0c4ab844238c2ef384c1ed627341640a96f62d075ff08c1cbe",
         "provider-openai-compatible.mjs": "74153a833738782d5b02985116726362ba0527257aebc66d52af33b3ce442565",
         "registry-core.mjs": "381b671425a83227d7f3e409c07f7a9b316139eb6aa4df802bd5d9abcab1ebc4",
         "registry.mjs": "d0f7c2eae2e1a8fb16f0fb8090cbd879396c64a643d2030ed11b2490aad0457d",
@@ -458,10 +458,10 @@
         "vendor/webllm/web-llm-0.2.86.js": "4c9772f6973eb03b2499c2128a71a2f9cfb542321dc4ef01a66de4a9f376c66f",
         "vendor/wllama/LICENCE": "5866e3bd7e3cbd3f7c8bea6efd8a1e7fa7cc8de68c30f428aff7c6584a0fb720",
         "vendor/wllama/LLAMA-LICENSE": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d",
-        "vendor/wllama/v1q/compat-worker.js": "95f2a03073e5bdcf8c7a3bdfe953981a17498947679c3c6737a59bdcd4c485a6",
+        "vendor/wllama/v1q/compat-worker.js": "f367de005713e4bbe11ba8820df54d2fa077829e2e1e4b1d78acb25d528bcdcc",
         "vendor/wllama/v1q/compat.wasm": "e7aa8820a87ad1bdf262fc5d3f2f65978b4de81d9c118287b1506d1450b3369a",
         "vendor/wllama/v1q/default.wasm": "b72350ef4391729724af4798f4491948148aa3745c1aa4d11b9491bc4fd34f67",
-        "vendor/wllama/v1q/wllama.js": "267d7e3d29d273934c8c756ed719f971f84d7d3428e479c64bb2b8346721f6a6",
+        "vendor/wllama/v1q/wllama.js": "da7002b0875e8b8941039397493cd71ee97fdeb0c056fa2e8e8db538b85a2f49",
         "verify.mjs": "fa07c705dd0d9f5d2c576e6f3ae48928bf0fce1691e67e8b1a4e996aaac250fb",
         "whisper-dsp.mjs": "cf4c51789f6a5b208f7eb770218413dc827937301e72bd41be7b724d69c51ee9",
         "whisper-manifest.mjs": "42902a9968a33ac951816a4ac9a0dbcb47046abfc2e0e4ca2df809b5bdc00283",
@@ -471,13 +471,13 @@
       "name": "model-runtime",
       "owner": "plc",
       "package": {
-        "file": "model-runtime-1.18.1.tar.gz",
-        "sha256": "99748a31a7d0065e6ca6531145795a05d741948ef8e2c93772560b7159c887ed",
+        "file": "model-runtime-1.18.2.tar.gz",
+        "sha256": "e7e7025fca2f1d5af4ae54cd25b14044641f131949b131e62116cfd808eaecd0",
         "type": "generic"
       },
       "path": "runtime/providers",
-      "tree_sha256": "f5df7b1bf08957e9e2b70cacd88f6b1ed7491f28d0f6e4aae11ff5db5e7c5f02",
-      "version": "1.18.1"
+      "tree_sha256": "8550938ce6fa9a652ad4e3819c03d90845bdb4e5851b8194769833eec7e9d409",
+      "version": "1.18.2"
     },
     {
       "files": {
