@@ -227,10 +227,10 @@
       "kind": "ui-note",
       "file": "chat/shell/shell.mjs",
       "pieces": [
-        "Nothing is sent anywhere to train on. There is no account."
+        "Nothing is sent anywhere to train on. The app needs no account."
       ],
       "section": "2",
-      "says": "Nothing is sent anywhere to train on, and there is no account.",
+      "says": "Nothing is sent anywhere to train on, and the app needs no account.",
       "verified": "true",
       "note": "True of the app. A connected provider has its own rules (privacy.provider)."
     },
@@ -533,11 +533,36 @@
       "kind": "ui-note",
       "file": "chat/recovery/hosted-copy-ui.mjs",
       "pieces": [
-        "sealed on this device and saved at the service you name. The service cannot read them."
+        "sealed on this device and saved at ",
+        ". The service cannot read them."
       ],
       "section": "2",
-      "says": "The hosted copy is sealed on the device before it is sent to the service the person names.",
+      "says": "The hosted copy is sealed on the device before it is sent to the service the person names or signs in to.",
       "verified": "true"
+    },
+    {
+      "id": "hosted-copy.service-sees",
+      "kind": "ui-note",
+      "file": "chat/recovery/hosted-copy-ui.mjs",
+      "pieces": [
+        "The service sees that you use this app, a number for your account, your network address, your devices’ codes, and when and how much you save. It does not see what is in the copy."
+      ],
+      "section": "2",
+      "says": "What the library service learns when a person signs in to it for the hosted copy.",
+      "verified": "true",
+      "note": "After the service's own list (Platform, foundation/library/hosted/PEOPLE.md). Shown beside Sign in only."
+    },
+    {
+      "id": "hosted-copy.delete-all",
+      "kind": "ui-note",
+      "file": "chat/recovery/hosted-copy-ui.mjs",
+      "pieces": [
+        "Every copy at the service is deleted, for all your devices"
+      ],
+      "section": "2",
+      "says": "Deleting the hosted copy removes the content of every copy at the service.",
+      "verified": "partly",
+      "note": "The service keeps ids, sizes, hashes and receipts of deleted copies for 30 days, and its operator's backups have their own time (PEOPLE.md). No content can be read from either."
     },
     {
       "id": "hosted-copy.when-saved",
