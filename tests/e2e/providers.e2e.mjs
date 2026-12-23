@@ -77,6 +77,7 @@ try{
  ok('what was sent');
 
  // the format select is there, offers all three, and keeps the choice
+ await configure({format:'responses'}); // a reload is part of it
  await page.evaluate(()=>window.plcApp?.openSettings?.());
  const options=await page.evaluate(()=>[...document.querySelectorAll('#apiFormatSelect option')].map(o=>o.value));
  assert(['chat','responses','anthropic'].every(v=>options.includes(v)),'format select offers all three: '+options.join(','));
