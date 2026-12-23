@@ -173,3 +173,14 @@ test('identity snapshot witness catches missing and readable links', () => {
   expectBad(copy => { copy.vault.expected.local[key].links.pop(); });
   expectBad(copy => { copy.vault.storage.local[key] = copy.plain.storage.local[key]; });
 });
+
+test('the hosted copy witness fails on a missing, changed, unfinished or readable record', () => {
+  const f = fixtures.find(f => hostedCopyProblems(f).length === 0); assert.ok(f);
+  const bad = change => { const {plain, vault} = structuredClone(f); change(plain, vault); return hostedCopyProblems({plain, vault}).join(' '); }, key = HOSTED_COPY_KEY;
+  assert.match(bad(plain => { delete plain.storage.local[key]; }), /must match/);
+  assert.match(bad((plain, vault) => { vault.expected.local[key].savedAt++; }), /same record/);
+  assert.match(bad(plain => { plain.expected.local[key].step = 'ask'; }), /has saved a copy/);
+  assert.match(bad(plain => { plain.expected.local[key].token = 'another'; }), /synthetic/);
+  assert.match(bad((plain, vault) => { vault.storage.local[key] = '{}'; }), /unencrypted beside the vault/);
+  assert.match(bad((plain, vault) => { vault.storage.session.x = plain.expected.local[key].seeds.xwing; }), /readable beside the vault: xwing/);
+});
