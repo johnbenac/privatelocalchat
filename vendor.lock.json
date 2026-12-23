@@ -366,7 +366,7 @@
         "model-selection.mjs": "9af207bb0d22fb718eb17e024cd6d3f42ed4e217b6f2401ac6b54b1504210a7f",
         "native-shutdown.mjs": "8c8f14207e79e01833d7be5ef152cb25dcc1e18c31f8457fe06aecc834080f10",
         "opfs-stream-writer.mjs": "2860f9e8834524a4ce4e35520c455d7009bb4d63fc7514dd32b83f91b15018f8",
-        "opfs-write-worker.mjs": "d9eabaf9498bc59e22027daeb2ec8190ebc8da7c9158de320e78c1bf847646c7",
+        "opfs-write-worker.mjs": "5194156c3e4520e31765386121abf7b3f0863875b5e1a3beb26856eeae0cc4b4",
         "ort-share.mjs": "e54721e29a32ce2ffe8e54d120aa77c8b59fca3a447b052f930ab42495639289",
         "prepare-device.mjs": "c5eb17d1eb4c31f4e548015fbc273cc54091db6bbb24577cd78989ee627904ab",
         "production-runtime.json": "7ffe6a49dedaafd181e5d067b6148f19adc8e727149285b1bfb554d405a1be41",
@@ -414,13 +414,13 @@
       "name": "model-runtime",
       "owner": "plc",
       "package": {
-        "file": "model-runtime-1.18.0.tar.gz",
-        "sha256": "35d0e2415e26e778c9749e08825afa8b9be5af8a6ea6b0de55ac0c4e6205d5c6",
+        "file": "model-runtime-1.18.1.tar.gz",
+        "sha256": "99748a31a7d0065e6ca6531145795a05d741948ef8e2c93772560b7159c887ed",
         "type": "generic"
       },
       "path": "runtime/providers",
-      "tree_sha256": "8f0233e95bef0f5d825eaa6f9f26eaaeff4aa3586a8378d7de255a523a47dfdc",
-      "version": "1.18.0"
+      "tree_sha256": "f5df7b1bf08957e9e2b70cacd88f6b1ed7491f28d0f6e4aae11ff5db5e7c5f02",
+      "version": "1.18.1"
     },
     {
       "files": {
