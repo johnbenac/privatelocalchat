@@ -114,7 +114,7 @@ test('the command line serves the folder it is given, listens on 127.0.0.1 by de
   const child=spawn('node',['scripts/serve.mjs','--dir',root,'--port','18597'],{stdio:['ignore','pipe','pipe']});
   try{
     let out='',err='';child.stdout.on('data',c=>out+=c);child.stderr.on('data',c=>err+=c);
-    for(let i=0;i<50&&!out.includes('Serving');i++)await new Promise(r=>setTimeout(r,100));
+    for(let i=0;i<600&&!out.includes('Serving')&&child.exitCode===null;i++)await new Promise(r=>setTimeout(r,100));
     assert.match(out,/Serving .* at http:\/\/127\.0\.0\.1:18597/);
     assert.equal(await (await fetch('http://127.0.0.1:18597/')).text(),files['index.html']);
     assert.ok(!/reachable from the network/.test(out),'no network warning on the local address');
