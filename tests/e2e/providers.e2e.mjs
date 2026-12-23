@@ -66,9 +66,11 @@ try{
  for(const part of ['zebra','sk-chat-key','/v1'])assert(!shown.includes(part),'it does not show '+part);
  r=await lastChat(/chat\/completions$/);
  assert(!/"requests"|"origin"|acknowledged/.test(JSON.stringify(r.body)),'no record in the request');
+ const known=h.errors.length;
  await page.route('**/chat/completions',route=>route.abort());
  await ask('zebra two');
  await page.unroute('**/chat/completions');
+ for(const e of h.errors.splice(known))assert(/Failed to fetch|ERR_FAILED/.test(e),'only the request blocked here failed: '+e);
  await page.reload();await page.waitForSelector('.message.user .sent-details');
  await sent.locator('summary').click();
  await sent.locator('dd').first().waitFor();
