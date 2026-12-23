@@ -124,7 +124,7 @@ for(const variant of Object.values(CATALOG_DATA.webllmQwen35_9b)){
 let html=await readFile(path.join(out,'index.html'),'utf8');
 html=html.replace(/^ *\/\* IDENTITY_SETTINGS_START \*\/\n([\s\S]*?)^ *\/\* IDENTITY_SETTINGS_END \*\/\n/gm,
   (_, body) => identityConfigured ? body : '');
-const hostedModule=await buildHostedModule(path.join(out,releasePath),'/'+releasePath); // null in every build until the module is pinned: then the app offers no hosted copy
+const hostedModule=await buildHostedModule(path.join(out,releasePath),'/'+releasePath);
 if(hostedModule)build.hostedModule=hostedModule.entry;
 const appBuildScript='<script>window.APP_BUILD='+JSON.stringify(build)+';</script>';
 const identityImportMap=identityConfigured?await buildIdentityAssets(path.join(out,releasePath),'/'+releasePath):'';

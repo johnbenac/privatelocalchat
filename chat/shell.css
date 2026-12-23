@@ -518,6 +518,7 @@ body:has(.app-dialog) #toast, body:has(.app-dialog) .toast { pointer-events: non
 .mind-shape[data-shape="barred"]::after { content: ""; position: absolute; left: 1px; right: 1px; top: 50%; height: 2px; background: currentColor; transform: translateY(-1px); }
 /* Hosted copy (chat/recovery/hosted-copy-ui.mjs) */
 .hosted-code { display: block; overflow-wrap: anywhere; font-size: 0.82rem; user-select: text; -webkit-user-select: text; }
+.hosted-skipped { border-left: 3px solid currentColor; padding: 0 0 0 12px; margin: 12px 0; }
 .hosted-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .hosted-text { width: 100%; font-family: ui-monospace, monospace; font-size: 0.78rem; }
 .hosted-devices { list-style: none; margin: 0 0 12px; padding: 0; }

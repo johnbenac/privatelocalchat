@@ -465,7 +465,7 @@ function buildSettings({ app, shell, registry, moved }) {
       row("Storage & backups", "Where chats live on this device, and how to keep them.", btn("Open", () => app.openStorage()))));
     w.append(h("div", { class: "set-moved" }, moved.backupFiles));
     if (app.receiverPolicy) { const policy = createReceiverPolicyView({ h, row, card, btn, api: app.receiverPolicy, dialogs: app.dialogs }); w.append(policy.element); w.addEventListener("shell-refresh", () => policy.refresh()); }
-    if (app.hostedCopy) {   // only in a build that has Platform's module (scripts/hosted-module.mjs)
+    if (app.hostedCopy) {   // Platform's module is in the build (scripts/hosted-module.mjs)
       const place = h("div"); w.append(place);
       const view = app.hostedCopy.view({ h, row, card, btn, dialogs: app.dialogs }).then((v) => { place.append(v.element); return v; });
       w.addEventListener("shell-refresh", () => void view.then((v) => v.refresh()).catch((error) => console.error("Hosted copy:", error)));

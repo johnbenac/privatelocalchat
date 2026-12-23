@@ -1,7 +1,8 @@
 // T3426: Settings > Data controls > Hosted copy, in the real page, through the controls a person sees, against Platform's own module and a real library service on this machine. Each device is a browser
 // context of its own. Synthetic chats only.
 //
-// Without PLC_PLATFORM_FOUNDATION it checks one thing: a build without the module shows nothing of it (that is every build people get now). With it:
+// The page has the module this repository pins (vendor/hosted-copy). Without PLC_PLATFORM_FOUNDATION there is no service, and it checks that the section offers its three beginnings and that nothing is
+// loaded before Data controls is opened, and nothing asked of anybody then. With the foundation folder of the same Platform commit it does everything:
 //   PLC_PLATFORM_FOUNDATION=<.../foundation> PLC_HOSTED_SCRATCH=<a new folder on a disk> [PLC_HOSTED_ONLY=<part of a name>] [PLC_HOSTED_SHOTS=<folder>] node tests/e2e/hosted-copy-settings.e2e.mjs
 import path from 'node:path';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, statSync } from 'node:fs';
@@ -20,17 +21,17 @@ const openData = async (page) => {
 if (!FOUNDATION) {
   const h = await launch({ port: 18491 });
   try {
-    const asked = []; h.page.on('request', (r) => asked.push(r.url()));
-    await openData(h.page); await h.page.waitForTimeout(500);
-    assert(await h.page.evaluate(() => !window.APP_BUILD.hostedModule && !window.plcApp.hostedCopy), 'the build has no module and the page offers none');
-    assert(await h.page.locator('#hostedCopy').count() === 0 && !/hosted copy/i.test(await h.page.locator('#settingsPage').innerText()), 'Data controls says nothing about a hosted copy');
-    assert(!asked.some((u) => /chat\/recovery\//.test(u)), 'nothing of it is loaded'); assert(!h.errors.length, h.errors.join('; '));
-    console.log('PASS without the module: nothing is shown and nothing is loaded\nSKIP the rest: set PLC_PLATFORM_FOUNDATION and PLC_HOSTED_SCRATCH to run it');
+    const asked = []; h.page.on('request', (r) => asked.push(r.url())); const mine = () => asked.filter((u) => /chat\/recovery\/hosted|vendor\/hosted-copy/.test(u));
+    await h.page.reload(); await h.page.waitForFunction(() => window.__plcBooted === true && Boolean(window.plcShell)); await h.page.waitForTimeout(500);
+    assert(await h.page.evaluate(() => /^vendor\/hosted-copy\//.test(window.APP_BUILD.hostedModule)), 'the build has the pinned module'); assert(!mine().length, 'nothing of it is loaded at the start: ' + mine());
+    await openData(h.page); const box = h.page.locator('#hostedCopy'); for (const name of ['Set up', 'Join', 'Recover']) await box.getByRole('button', { name, exact: true }).waitFor();
+    assert(asked.every((u) => new URL(u).origin === h.origin || !/^https?:/.test(u) || new URL(u).port === String(h.api.port)), 'nobody else was asked: ' + asked.join(' ')); assert(!h.errors.length, h.errors.join('; '));
+    console.log('PASS the section offers Set up, Join and Recover; nothing of it is loaded before, and nobody is asked\nSKIP the rest: set PLC_PLATFORM_FOUNDATION and PLC_HOSTED_SCRATCH to run it');
   } finally { await h.close(); }
   process.exit(0);
 }
 
-const foundation = path.resolve(FOUNDATION), scratch = path.resolve(SCRATCH || 'hosted-scratch'); process.env.PLC_HOSTED_MODULE = foundation; mkdirSync(scratch, { recursive: true });
+const foundation = path.resolve(FOUNDATION), scratch = path.resolve(SCRATCH || 'hosted-scratch'); mkdirSync(scratch, { recursive: true });
 const h = await launch({ port: 18491 }), secrets = new Set();
 const accounts = ['damaged', 'turns', 'removal', 'recovery', 'locked', 'phone'], service = await startHostedService({ foundation, folder: scratch, origins: [h.origin], accounts });
 const tokenOf = (name) => service.tokens[accounts.indexOf(name)];
@@ -150,22 +151,25 @@ try {
     assert(/The recovery file works/.test(await testRecovery(a, next)), 'the new one works');
   });
 
-  // The service damages the newest copy. The module at 8c44a9b then also refuses to remove a device or to change the key (reported to Platform); with their fix these two go through, and the part says which it met.
-  await part('damaged: the newest copy is broken; it is said, and no older copy is offered for deletion', async (device) => {
+  // The service damages the newest copy, which the other device saved.
+  await part('damaged: the managing device goes back to the copy before, says so, deletes nothing, and can still remove the device and change the key', async (device) => {
     const token = tokenOf('damaged'), a = await device('damaged-a'), list = () => readdirSync(service.folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /blobs/.test(f.parentPath)).map((f) => path.join(f.parentPath, f.name));
-    await a.write('MARKED before the damage'); const { keep } = await setUp(a, token); await keep.getByRole('button', { name: 'Close' }).last().click(); await a.closed(); const b = await device('damaged-b'); await letIn(a, b, token);
-    const old = new Set(list()); await b.write('MARKED in the broken copy', { fresh: true }); await b.open(); await b.press('Save now', /^Saved\./); const fresh = list().filter((f) => !old.has(f)); assert(old.size && fresh.length, 'there are older copies and a new one');
-    for (const f of fresh) { const bytes = readFileSync(f); bytes[bytes.length >> 1] ^= 1; writeFileSync(f, bytes); } const there = list().length;
-    const broken = /(damaged at the service|no longer has the newest copy).*No copy at the service was changed or deleted/; await a.open(); await a.press('Restore', broken); await a.press('Check the newest copy', broken); await a.page.waitForTimeout(500);
-    assert(await a.page.locator('.app-dialog').count() === 0 && !/Delete older/.test(await a.box.innerText()), 'deletion is not offered'); await a.shot('damaged-1'); assert((await a.chats()).length === 1 && list().length === there, 'nothing changed');
-    const met = [];
-    for (const [press, title, go, undone, done] of [['Remove', 'Remove this device?', 'Remove', 'The device was not removed', 'The device was removed'], ['Make a new key', 'Make a new recovery key', 'Make a new key', 'The recovery key was not changed', 'Keep the recovery file']]) {
-      await a.box.getByRole('button', { name: press, exact: true }).click(); const ask = await a.titled(title); await ask.getByRole('button', { name: go, exact: true }).click();
-      const said = ask.locator('[role=alert]').filter({ hasText: undone }), worked = a.page.locator(`.app-dialog h2:text-is("${done}")`); await said.or(worked).first().waitFor(); const refused = await said.isVisible(); met.push(`${go}: ${refused ? 'WAITING for the fixed module (refused, and said so)' : 'works'}`);
-      if (refused) { await a.shot('damaged-2-' + press.toLowerCase().replaceAll(' ', '-')); assert((await a.codes()).length === (press === 'Remove' ? 2 : (await a.codes()).length), 'the device is still in the list'); await ask.getByRole('button', { name: 'Cancel' }).click(); } else await a.page.locator('.app-dialog').last().getByRole('button', { name: press === 'Remove' ? 'Later' : 'Close' }).last().click();
-      await a.closed();
-    }
-    assert(list().filter((f) => old.has(f)).length === old.size, 'every older copy is still at the service'); return met.join('; ');
+    const spoil = (old) => { const fresh = list().filter((f) => !old.has(f)); assert(old.size && fresh.length, 'there are older copies and a new one'); for (const f of fresh) { const bytes = readFileSync(f); bytes[bytes.length >> 1] ^= 1; writeFileSync(f, bytes); } };
+    await a.write('MARKED before the damage'); const { keep } = await setUp(a, token); await keep.getByRole('button', { name: 'Close' }).last().click(); await a.closed(); const b = await device('damaged-b'), code = await letIn(a, b, token);
+    let old = new Set(list()); await b.write('MARKED in the broken copy', { fresh: true }); await b.open(); await b.press('Save now', /^Saved\./); spoil(old); let there = list().length;
+    await b.press('Restore', /damaged at the service.*on the device that manages it/); assert(await b.page.locator('#hostedSkipped').count() === 0, 'only the managing device goes back');
+    await a.open(); await a.press('Restore', /Nothing new/); const told = await a.page.locator('#hostedSkipped').innerText(); assert(told.includes(code) && /damaged at the service/.test(told) && /every device that still has them/.test(told), told); await a.shot('damaged-1-skipped');
+    await a.press('Check the newest copy', /damaged at the service.*No copy at the service was changed or deleted/); await a.page.waitForTimeout(500); assert(await a.page.locator('.app-dialog').count() === 0 && list().length === there, 'deletion is not offered, and nothing changed');
+    // the copy is made good again from both devices, and nothing is lost
+    await a.press('Save now', /^Saved\./); await b.press('Save now', /^Saved\./); await a.press('Restore', /1 chat came in/); assert((await a.chats()).flat().includes('MARKED in the broken copy'), 'the chat of the broken copy is back');
+    await a.box.getByRole('button', { name: 'I have read this' }).click(); await a.page.locator('#hostedSkipped').waitFor({ state: 'detached' });
+    // once more, and now the device that saved it is removed at once, and the key is changed
+    old = new Set(list()); await b.write('MARKED broken again', { fresh: true }); await b.open(); await b.press('Save now', /^Saved\./); spoil(old); there = list().length;
+    await a.box.getByRole('button', { name: 'Remove', exact: true }).click(); await (await a.titled('Remove this device?')).getByRole('button', { name: 'Remove', exact: true }).click(); await (await a.titled('The device was removed')).getByRole('button', { name: 'Later' }).click(); await a.closed();
+    await a.page.locator('#hostedSkipped').waitFor(); assert((await a.codes()).length === 1, 'one device left');
+    await a.box.getByRole('button', { name: 'Make a new key' }).click(); await (await a.titled('Make a new recovery key')).getByRole('button', { name: 'Make a new key' }).click(); const next = await a.titled('Keep the recovery file'); secrets.add(await next.locator('#hostedRecoveryKey').textContent()); await next.getByRole('button', { name: 'Close' }).last().click(); await a.closed();
+    assert([...old].every((f) => list().includes(f)) && list().length > there, 'every older copy is still at the service'); await a.box.getByRole('button', { name: 'Check the newest copy' }).click(); await (await a.titled('Delete older copies?')).getByRole('button', { name: 'Delete older copies' }).click();
+    await a.page.waitForFunction(() => /^Deleted: /.test(document.querySelector('#hostedCopyStatus').textContent)); await a.press('Restore', /Nothing new/); await a.shot('damaged-2-after');
   });
 
   await part('recovery: every device is lost and the file brings the chats back', async (device) => {

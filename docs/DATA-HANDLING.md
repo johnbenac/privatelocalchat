@@ -113,7 +113,7 @@ Browsers offer to clear the site data of an address. In current browsers that re
 | `plc.feedRegistry.v1` | local storage | `user` | explicit report feed approvals, exact destination, local audience and optional credential reference; no credential | 1 | unreleased |
 | `plc.folders.v1` | local storage | `user` | folder names and which chats are in them | 1 | v0.8.0 |
 | `plc.formats.v1` | local storage | `plain` | the highest format of each store any version has written here, so an older version leaves newer data alone | 1 | v0.57.0 |
-| `plc.hostedCopy.v1` | local storage | `user` | only in a build with Platform's module (docs/HOSTED-COPY.md), after the person sets up a hosted copy: this device's keys for a sealed copy in a library service, the service's address and token, the last checked state of the copy, the name of the copy the chats here were made from and short digests of the chats' titles and places in it; never in an export or a backup | 1 | unreleased |
+| `plc.hostedCopy.v1` | local storage | `user` | after the person sets up a hosted copy: this device's keys for a sealed copy in a library service, the service's address and token, the last checked state of the copy, the name of the copy the chats here were made from and short digests of the chats' titles and places in it; never in an export or a backup | 1 | unreleased |
 | `plc.identityDiscovery.v1` | local storage | `setting` | bounded verified public issuer discovery and key-set documents; no account identifier or credential | 1 | unreleased |
 | `plc.identityLinks.v1` | local storage | `user` | optional identity links chosen by the person: opaque issuer and per-app subject, link id and time | 1 | unreleased |
 | `plc.imageDownloadIntent.v1` | local storage | `plain` | an image model download that should resume (T1594); about the device, not the person; written by the shared recovery (model-runtime prepare-device) through the storage the page passes in | 1 | unreleased |
@@ -306,7 +306,7 @@ The choices are saved in this browser under `plc.receiverPolicy.v1` like other s
 
 ### p. The hosted copy
 
-Only in a build that has the sealing module; without it there is no such setting and nothing of this happens. No published build has it yet (`docs/HOSTED-COPY.md`).
+The sealing module is part of the app (`vendor/hosted-copy`, `docs/HOSTED-COPY.md`) and is loaded when Data controls is opened.
 
 - Nothing is sent before the person enters the address of a service and a token in Settings > Data controls > Hosted copy, and presses a button there. There is no automatic saving. No service is named by the app.
 - What is sent is the plain backup (chats, projects, memory, presets, preferences, and documents only when chosen), sealed on the device. The service cannot read it. It does see the token, the devices' public keys, the time and size of each copy, how many devices there are, and the network address of the caller. A removed device can still open the older copies until they are deleted and the token is changed.
@@ -728,7 +728,7 @@ The app's own statements about data are not in this document. They are listed in
 | The fetch tool downloads to a .part file, deleted when its bytes are wrong | `scripts/fetch-models.mjs` | `file + '.part'` |
 | The fetch tool contacts one source | `scripts/fetch-models.mjs` | `resolveSource` |
 | The launcher only starts the live release's server | `scripts/plc.mjs` | `spawn` |
-| The hosted copy exists only in a build with the module, and nothing is pinned | `scripts/hosted-module.mjs` | `const PINNED = null` |
+| The hosted copy uses the vendored module only | `scripts/hosted-module.mjs` | `const PINNED = 'vendor/hosted-copy'` |
 | The hosted copy is the plain backup, sealed on the device before it is sent | `chat/recovery/hosted-copy.mjs` | `host.buildBackup(documents` |
 | The hosted copy's record is written only through the vault's store | `chat/recovery/hosted-copy.mjs` | `storage.local.setItem(RECORD_KEY` |
 | The recovery file has no token | `chat/recovery/hosted-files.mjs` | `recovery: { address: 'string'` |

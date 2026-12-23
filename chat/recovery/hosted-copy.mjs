@@ -6,8 +6,8 @@
 //
 //   createHostedContent(host) -> { build, open, add, marks }   the backup as content, on top of chat/transfer/backups.mjs and chat/history/history-io.mjs
 //   createHostedCopy({ platform, storage, content, token?, lock?, pause?, tries? })
-//      -> { start, publishNow, restore, proposeThisDevice, acceptDevice, join, revokeDevice, recover, testRecovery, recoveryFile, recoveryFileSaved, changeRecovery, status, kit, approveDevice, checkNewest,
-//           deleteOlder, setToken, forget }
+//      -> { start, publishNow, restore, proposeThisDevice, acceptDevice, join, revokeDevice, recover, testRecovery, recoveryFile, recoveryFileSaved, changeRecovery, status, skippedSeen, kit, approveDevice,
+//           checkNewest, deleteOlder, setToken, forget }
 //   newRecoveryKey() -> the text the person keeps; it is never stored here
 //
 // The one stored record (RECORD_KEY, class user) holds the device seeds, the token, Platform's pin record, the name of the copy the chats here were made from and that copy's marks
@@ -32,8 +32,8 @@ export const MESSAGES = Object.freeze({
   copy_newer: 'Other devices kept saving at the same moment. Their chats are now here too; wait a minute and save the copy again.',
   copy_not_restored: 'Restore the newest copy first, then save the copy again.',
   signer_unknown: 'A device this one does not know has saved a copy. Compare its code on that device itself and approve it only if they are the same; if nobody knows the code, stop.',
-  copy_missing: 'The service no longer has the newest copy. Save the copy again from a device that has your chats.',
-  copy_altered: 'The newest copy was damaged at the service. Save the copy again from a device that has your chats.',
+  copy_missing: 'The service no longer has the newest copy. Save the copy again on the device that manages it.',
+  copy_altered: 'The newest copy was damaged at the service. Save the copy again on the device that manages it.',
   history_changed: FALSE_SERVICE, answer_false: FALSE_SERVICE, answer_invalid: FALSE_SERVICE, keys_substituted: FALSE_SERVICE, device_inserted: FALSE_SERVICE,
   device_not_approved: 'This request is not from the device whose code you compared. Make a new request on that device and compare the code again.',
   not_administrator: 'Only the device that manages the copy can do this. Do it on that device.',
@@ -51,7 +51,7 @@ export const MESSAGES = Object.freeze({
   unauthorized: 'The service refused the token. Enter the present token, then do the same thing again.',
   nothing_published: 'There is no copy to restore yet. Save one on the device that manages the copy first.',
   recovery_mismatch: 'This recovery key does not open the newest copy. Use the newest recovery key; nothing was changed.',
-  list_refused: 'The newest copy carries a wrong device list and cannot be used. Find out which device saved it; if that cannot be settled, start a new copy from the chats here.',
+  list_refused: 'The newest copy carries a wrong device list and cannot be used. Save again on the device that manages the copy; if that is refused too, turn it off there and use the recovery file.',
   feature_unavailable: 'The service cannot do this for your copy. Ask the person who runs it for a newer version.',
   service_not_private: 'The address must begin with https://. Correct it and try again.',
   upload_refused: 'The service did not take the copy. The copy before it is still there; try again.',
@@ -88,6 +88,8 @@ export const MESSAGES = Object.freeze({
   unexpected: 'Something went wrong that the app does not know. Nothing here was deleted; reload the app and try again.',
 });
 
+/** Codes of Platform's module for a copy that is of no use, whoever is at fault. The managing device goes back to the newest one that is of use; any other device only gets the error. */
+const USELESS = new Set(['copy_missing', 'copy_altered', 'list_refused', 'key_refused']);
 /** Codes that say the newest copy itself is not good. Nothing was sent then: every step reads that copy before it changes anything. */
 export const NEWEST_BROKEN = new Set(['copy_missing', 'copy_altered', 'list_refused', 'copy_unreadable', 'newest_damaged']);
 
@@ -255,25 +257,31 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
     return { added, updated, problems, complete, savedAt: time * 1000 };
   }
   async function publish(hosted, { documents, leaveOut = false } = {}) {
-    let added = 0, updated = 0; const problems = [];
+    let added = 0, updated = 0, over = null; const problems = [];
+    /** No copy at the service is of any use: the managing device, and only it, puts the chats here in the place of the newest one by naming that one. */
+    const putOver = async (error) => { if (!USELESS.has(error?.code) || typeof error.copy !== 'string' || error.copy === over || (await hosted.status()).admin !== ownDevice(read()).kid) throw error; over = error.copy; };
     for (let n = 1; ; n++) {
       const record = read(), withDocuments = documents ?? record.documents, { bytes, made, marks } = await make(withDocuments);
       try {
-        const { copy } = await hosted.publish(bytes, record.copy ? { after: record.copy } : {});
+        const after = over ?? record.copy, { copy } = await hosted.publish(bytes, after ? { after } : {});
         await save({ copy, made, marks, documents: withDocuments, savedAt: made.exportedAt });
-        return { copy, savedAt: made.exportedAt, added, updated, problems, tries: n };
+        return { copy, savedAt: made.exportedAt, added, updated, problems, replaced: over !== null, tries: n };
       } catch (error) {
-        if (error?.code !== 'copy_newer' || n >= tries) throw error;
+        if (n >= tries) throw error;
+        if (error?.code !== 'copy_newer') { await putOver(error); continue; }
       }
       if (n > 1) await pause(n);
-      const got = await takeIn(await hosted.restore(), leaveOut); added += got.added; updated += got.updated;
+      let newest; try { newest = await hosted.restore(); } catch (error) { await putOver(error); continue; }
+      over = null; const got = await takeIn(newest, leaveOut); added += got.added; updated += got.updated;
       for (const p of got.problems) if (!problems.some((q) => q.part === p.part && q.name === p.name && q.reason === p.reason)) problems.push(p);
       if (!got.complete && !leaveOut) fail('copy_incomplete', { problems });
     }
   }
 
   async function checked(hosted) {
-    const { bytes, time } = await hosted.restore(), found = await content.open(bytes);
+    const { bytes, time, passed = [] } = await hosted.restore();
+    if (passed.length) fail(NEWEST_BROKEN.has(passed[0].code) ? passed[0].code : 'newest_damaged');   // the managing device was given an older one
+    const found = await content.open(bytes);
     if (!found.threads.length || found.problems.length) fail('newest_damaged'); return { savedAt: time * 1000 };
   }
 
@@ -349,12 +357,15 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
         const record = read(); if (!record) return { state: 'off' };
         const device = ownDevice(record).kid, base = { state: record.step, address: record.address, library: record.library, code: device, copy: record.copy, savedAt: record.savedAt, documents: record.documents, tokenNeeded: !(signIn ?? record.token ?? typed), ...(record.request && { request: record.request }) };
         if (record.step !== 'on' || base.tokenNeeded) return base;
-        const { admin, members, recovery } = await platform.openHosted(parts(record)).status();
-        const known = { ...base, manages: admin === device, manager: admin, devices: [...members], recovery: recovery !== null, fileCurrent: record.filed ? record.filed === filing(members, recovery) : null };
+        const { admin, members, recovery, passed = [] } = await platform.openHosted(parts(record)).status(), seen = passed.findIndex((p) => p.copy === record.skippedSeen);
+        const known = { ...base, manages: admin === device, manager: admin, devices: [...members], recovery: recovery !== null, fileCurrent: record.filed ? record.filed === filing(members, recovery) : null,
+          skipped: passed.slice(0, seen < 0 ? passed.length : seen).map(({ copy, time, kid, code }) => ({ copy, savedAt: time * 1000, device: kid, code })) };   // newer copies that were of no use, and that the person was not told about yet
         if (!ask) return known;
         const { sequence, head } = await run(() => opened().sync()); return { ...known, sequence, head, newer: head !== read()?.copy };
       } catch (error) { throw plain(error); }
     },
+    /** The person has read about the skipped copies up to this one. */
+    skippedSeen: (copy) => run(() => save({ skippedSeen: copy })),
     kit: () => run(() => opened().kit()),
     approveDevice: (code, { administrator = false } = {}) => run(() => opened().approve(code, { administrator })),
     /** Is the newest copy good: can it be fetched, opened with the right device list, and read whole as a backup? Throws what is wrong with it. Brings nothing in here. -> { savedAt } */

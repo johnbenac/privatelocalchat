@@ -84,6 +84,14 @@ state-source modules are vendored from Platform's `connector-browser-esm`
 package version `0.1.0-b8ff011c` under AGPL-3.0-only. Their license and
 provenance notice are in `vendor/connector-browser-esm/`.
 
+### Hosted copy module
+
+The module that seals a hosted copy is Platform's `hosted-copy-browser`
+0.1.0-9c230522 under AGPL-3.0-only, pinned in `vendor.lock.json`; its licence is
+`vendor/hosted-copy/LICENSE`. It includes parts of Noble Ciphers, Curves,
+Hashes and Post-Quantum under the MIT licence; the licence of each is in
+`vendor/hosted-copy/library/profile/vendor/node_modules/@noble/`.
+
 ## Identity provider packages
 
 This source tree includes `issuer-client` 0.1.0-draft.2 and

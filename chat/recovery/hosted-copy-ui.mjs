@@ -1,4 +1,4 @@
-// "Hosted copy" in Settings > Data controls (T3426, docs/HOSTED-COPY.md): the only screens of chat/recovery/hosted-copy.mjs. The section is there only in a build that has Platform's module
+// "Hosted copy" in Settings > Data controls (T3426, docs/HOSTED-COPY.md): the only screens of chat/recovery/hosted-copy.mjs. It uses Platform's module, vendored in vendor/hosted-copy
 // (scripts/hosted-module.mjs). It is loaded when the person opens Data controls, never at the start of the app, and nothing is asked of a service before a button is pressed.
 //
 // createHostedCopyView({ h, row, card, btn, api, dialogs, toast }) -> { element, refresh() }
@@ -79,7 +79,7 @@ export function createHostedCopyView({ h, row, card, btn, api, dialogs, toast })
   const at = (time) => (time ? new Date(time).toLocaleString() : 'not yet');
 
   // ---- steps ----
-  const save = (options = {}) => act(async () => { const { copy } = await load(), done = await copy.publishNow(options), more = cameIn(done); return 'Saved. ' + (more ? more + ' from another device first.' : ''); }, 'Saving the copy…');
+  const save = (options = {}) => act(async () => { const { copy } = await load(), done = await copy.publishNow(options), more = cameIn(done); return 'Saved. ' + (more ? more + ' from another device first.' : '') + (done.replaced ? 'No earlier copy at the service could be used any more.' : ''); }, 'Saving the copy…');
   const restore = () => act(async () => { const { copy } = await load(), got = await copy.restore(); if (got.problems.length) tell('Not everything was restored', [listed(got.problems)]); return cameIn(got) ? cameIn(got) + '.' : 'Nothing new: everything in the copy is here already.'; }, 'Fetching the copy…');
   const keysNote = () => (api.vaultOn() ? note('This device’s keys for the copy are encrypted with your passcode, like your chats.') : note('The app has no passcode here. This device’s keys for the copy can then be read in this browser’s storage, like your chats. A passcode encrypts both (Security).'));
 
@@ -164,12 +164,18 @@ export function createHostedCopyView({ h, row, card, btn, api, dialogs, toast })
     return [note('Bring the request to the device that manages the copy, and compare the code there with this one.'), h('div', { class: 'set-label', text: 'Code of this device' }), code(state.code),
       ...(state.request ? [give('Request', writeHostedFile('request', state), 'hosted-copy-request.json')] : []), answer.wrap, h('div', { class: 'hosted-actions' }, join, btn('Turn off here', turnOff, 'danger'))];
   }
+  const WHY = { copy_missing: 'the service no longer has it', copy_altered: 'it was damaged at the service', list_refused: 'it has a wrong device list', key_refused: 'it cannot be opened' };
+  /** Only the managing device goes back to an older copy, so only it can tell. It stays until the person has read it. */
+  const skipped = (state) => h('div', { class: 'hosted-skipped', id: 'hostedSkipped' }, h('h4', { text: state.skipped.length === 1 ? 'A newer copy could not be used' : 'Newer copies could not be used' }),
+    h('ul', { class: 'flow-changes' }, state.skipped.map((p) => h('li', { text: `Saved ${at(p.savedAt)} by ${p.device === state.code ? 'this device' : 'the device ' + readableCode(p.device)}: ${WHY[p.code] ?? WHY.key_refused}.` }))),
+    note('The app went back to the newest copy that works. Chats that were only in the others are missing from it. Press Save now on every device that still has them.'),
+    h('div', { class: 'hosted-actions' }, btn('I have read this', () => act(async () => { await (await load()).copy.skippedSeen(state.skipped[0].copy); }, ''))));
   const stopped = (state) => [note(state.state === 'recover' ? 'The recovery was not finished. Do it again with the same recovery file and token; it goes on where it stopped.' : 'Setting up was not finished. Turn it off here and set it up again.'),
     h('div', { class: 'hosted-actions' }, ...(state.state === 'recover' ? [btn('Recover', recover)] : []), btn('Turn off here', turnOff, 'danger'))];
   function on(state) {
     const documents = h('input', { type: 'checkbox', 'aria-label': 'Also copy documents' }); documents.checked = state.documents;
     const device = (kid) => h('li', { class: 'hosted-device' }, code(kid), h('span', { class: 'set-note', text: [kid === state.code && 'this device', kid === state.manager && 'manages the copy'].filter(Boolean).join(', ') }), state.manages && kid !== state.code ? btn('Remove', () => removeDevice(kid), 'danger') : null);
-    return [card(
+    return [...(state.skipped.length ? [skipped(state)] : []), card(
       row('Copy', `Last saved or fetched here: ${at(state.savedAt)}. At ${state.address}.`, h('div', { class: 'hosted-actions' }, btn('Save now', () => save({ documents: documents.checked }), 'primary'), btn('Restore', restore))),
       row('Documents', 'Files in your library make the copy larger.', documents),
       ...(state.tokenNeeded ? [row('Token', 'Needed again: it is not kept on this device.', btn('Enter the token', newToken))] : [row('Token', 'If it was changed at the service.', btn('Enter a new token', newToken))]),

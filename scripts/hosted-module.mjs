@@ -1,11 +1,11 @@
-// Platform's browser module for the hosted copy (docs/HOSTED-COPY.md) in a build: the one place that says where it comes from. Without it the app offers no hosted copy at all.
+// Platform's browser module for the hosted copy (docs/HOSTED-COPY.md) in a build: the one place that says where it comes from.
 //
-// PINNED: the folder of the vendored copy, once Platform's module is on their main and is vendored here with its checksums in vendor.lock.json. Until then null: no build that people get has it.
-// PLC_HOSTED_MODULE=<Platform's foundation folder>: for our own tests and data snapshots, on a developer's machine only. A build in CI refuses it, because the deploys run there.
+// PINNED: the folder of the vendored copy, with its checksums in vendor.lock.json (component hosted-copy-browser). Take a new version as /cosmoshot/tools/docs/VENDORING.md says.
+// PLC_HOSTED_MODULE=<Platform's foundation folder>: another version for our own tests, on a developer's machine only. A build in CI refuses it, because the deploys run there.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const PINNED = null;
+const PINNED = 'vendor/hosted-copy';
 const ENTRY = 'private-archive/hosted-browser.mjs', PUBLISHED = 'vendor/hosted-copy';
 const NOBLE = 'library/profile/vendor/node_modules/@noble', PUBLIC_NOBLE = 'library/profile/vendor/noble';   // Cloudflare Pages leaves out folders named node_modules (scripts/identity-assets.mjs)
 const published = (file) => (file.startsWith(NOBLE + '/') ? PUBLIC_NOBLE + file.slice(NOBLE.length) : file);
@@ -36,6 +36,7 @@ export async function buildHostedModule(releaseDir, releaseUrl, source = hostedM
   if (!source) return null;
   const files = await closure(source);
   for (const name of new Set([...files.keys()].filter((f) => f.startsWith(NOBLE + '/')).map((f) => f.slice(NOBLE.length + 1).split('/')[0]))) files.set(`${NOBLE}/${name}/LICENSE`, await readFile(path.join(source, NOBLE, name, 'LICENSE'), 'utf8'));
+  const licence = await readFile(path.join(source, 'LICENSE'), 'utf8').catch(() => null); if (licence) files.set('LICENSE', licence);
   for (const [file, text] of files) {
     const to = path.join(releaseDir, PUBLISHED, published(file)); await mkdir(path.dirname(to), { recursive: true }); await writeFile(to, text);
   }

@@ -16,7 +16,7 @@ const lock=JSON.parse(readFileSync('vendor.lock.json','utf8'));
 test('the lock pins every component by an exact version and a package SHA-256',()=>{
   assert.equal(lock.schema,'aiofourown-vendor-lock/1');
   const byName=Object.fromEntries(lock.components.map((c)=>[c.name,c]));
-  assert.deepEqual(Object.keys(byName).sort(),['authored-profiles','connection-registry','connector-browser-esm','delivery-tooling','issuer-client','issuer-verifier','model-runtime','private-exchange','resource-profiles-validator','vendor-check','voice-loop']);
+  assert.deepEqual(Object.keys(byName).sort(),['authored-profiles','connection-registry','connector-browser-esm','delivery-tooling','hosted-copy-browser','issuer-client','issuer-verifier','model-runtime','private-exchange','resource-profiles-validator','vendor-check','voice-loop']);
   for(const [name,owner,vendored] of [['authored-profiles','cosmogenitor','vendor/authored-profiles'],['model-runtime','plc','runtime/providers'],['vendor-check','devops','tools/vendor-check'],['delivery-tooling','devops','tools/delivery-tooling'],['voice-loop','plc','runtime/voice-loop']]){
     const c=byName[name];
     assert.equal(c.owner,owner);assert.equal(c.path,vendored);
@@ -34,6 +34,10 @@ test('the lock pins every component by an exact version and a package SHA-256',(
     assert.equal(issuer.package.file, `${name}-${issuer.version}.tar.gz`);
     assert.match(issuer.package.sha256, /^[0-9a-f]{64}$/);
   }
+  const hosted = byName['hosted-copy-browser'];
+  assert.equal(hosted.owner, 'platform'); assert.equal(hosted.path, 'vendor/hosted-copy'); assert.equal(hosted.license, 'AGPL-3.0-only');
+  assert.ok(hosted.version.endsWith(hosted.note.match(/commit ([0-9a-f]{40})/)[1].slice(0, 8)), 'the version names the commit');
+  assert.equal(hosted.package.file, `hosted-copy-browser-${hosted.version}.tar.gz`); assert.match(hosted.package.sha256, /^[0-9a-f]{64}$/);
   const registry = byName['connection-registry'];
   assert.equal(registry.owner, 'platform');
   assert.equal(registry.version, '1.0.0');

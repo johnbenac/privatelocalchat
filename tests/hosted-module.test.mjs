@@ -1,4 +1,4 @@
-// Platform's module in a build (scripts/hosted-module.mjs): none unless it is pinned or named for a test, and then exactly what its entry imports.
+// Platform's module in a build (scripts/hosted-module.mjs): the pinned one, and exactly what its entry imports.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,8 +12,9 @@ function folder(t, files) {
   for (const [file, text] of Object.entries(files)) { mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); writeFileSync(path.join(dir, file), text); } return dir;
 }
 
-test('no module: nothing is pinned yet, so a build has none, and CI refuses an unpinned one', async () => {
-  assert.equal(hostedModuleSource({}), null); assert.equal(await buildHostedModule('/nowhere', '/releases/x', null), null);
+test('every build takes the vendored module, and CI refuses another one', async (t) => {
+  assert.equal(hostedModuleSource({}), 'vendor/hosted-copy'); assert.equal(hostedModuleSource({ CI: 'true' }), 'vendor/hosted-copy'); assert.equal(await buildHostedModule('/nowhere', '/releases/x', null), null);
+  const out = folder(t, {}), made = await buildHostedModule(out, '/releases/x'); for (const f of ['LICENSE', 'private-archive/hosted-protocol.mjs', 'library/profile/vendor/noble/post-quantum/ml-kem.js']) assert.ok(existsSync(path.join(out, 'vendor/hosted-copy', f)), f); assert.ok(existsSync(path.join(out, made.entry)));
   assert.equal(hostedModuleSource({ PLC_HOSTED_MODULE: '/a/foundation' }), '/a/foundation');
   for (const ci of [{ CI: 'true' }, { GITHUB_ACTIONS: 'true' }]) assert.throws(() => hostedModuleSource({ PLC_HOSTED_MODULE: '/a/foundation', ...ci }), /does not take an unpinned module/);
 });

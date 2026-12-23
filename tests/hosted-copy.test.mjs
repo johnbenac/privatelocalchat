@@ -21,33 +21,47 @@ const hex = (bytes) => Buffer.from(bytes).toString('hex');
 
 /** One library at a service. `cut(step)` is asked before and after the commit and may throw, as a lost line does. */
 function standIn() {
-  const s = { token: TOKEN, copies: [], members: new Set(), out: new Set(), admin: null, recovery: null, made: false, broken: null, repaired: false, deletions: 0, cut: () => {}, fault: null };
+  const s = { token: TOKEN, copies: [], members: new Set(), out: new Set(), admin: null, recovery: null, made: false, broken: null, junk: new Map(), deletions: 0, cut: () => {}, fault: null };
   const text = (b) => new TextDecoder().decode(b), head = () => s.copies.length;
   const call = async (service) => { await tick(); const token = typeof service.token === 'function' ? await service.token() : service.token; if (token !== s.token) refuse('unauthenticated', { unauthorized: true }); if (s.fault) refuse(...[s.fault].flat()); };
   const readPin = async (store) => { const b = await store.read(); if (!b) refuse('pin_missing'); return JSON.parse(text(b)); };
   const put = (store, pin) => store.write(new TextEncoder().encode(JSON.stringify(pin)));
   const kit = () => ({ library: 'library:1', inside: 'the module\'s own' });
   const openHosted = ({ service, store, device }) => {
-    const newest = async (store) => { if (!head()) refuse('nothing_published'); if (!s.members.has(device.kid) && device.kid !== s.recovery) refuse(s.out.has(device.kid) ? 'device_revoked' : 'key_refused'); if (s.broken) refuse(s.broken, { found: 'a field of a later version' }); const c = s.copies.at(-1); await put(store, { base: head() }); return { bytes: c.bytes.slice(), copy: 'commit:' + head(), time: c.time }; };
+    /** As the reviewed module does: the managing device (and a recovery) goes back to the newest copy of use and names the newer ones; any other device gets the error. `s.junk`: copy number -> what is
+     * wrong with it. `s.broken`: that is wrong with every copy. */
+    const look = (pin) => {
+      if (!head()) refuse('nothing_published'); if (!s.members.has(device.kid) && device.kid !== s.recovery) refuse(s.out.has(device.kid) ? 'device_revoked' : 'key_refused');
+      const passed = [], wrong = (n) => s.broken ?? s.junk.get(n) ?? (s.copies[n - 1] ? null : 'copy_missing');
+      for (let n = head(); n; n--) { const code = wrong(n); if (!code) return { n, passed, kept: [...passed, ...(pin.passed ?? []).filter((o) => !passed.some((q) => q.copy === o.copy))] }; passed.push({ copy: 'commit:' + n, time: 1000 + n, kid: 'kid:signer', code }); if (s.admin !== device.kid) break; }
+      return refuse(passed[0].code, { copy: passed[0].copy, kid: 'kid:signer', found: 'a field of a later version' });
+    };
+    const newest = async (store) => { const pin = await readPin(store), { n, passed, kept } = look(pin), c = s.copies[n - 1]; await put(store, { base: n, passed: kept }); return { bytes: c.bytes.slice(), copy: 'commit:' + n, time: c.time, passed }; };
+    /** A step of the managing device puts the newest copy of use on top. */
+    const again = async (store) => { const pin = await readPin(store), { n, kept } = look(pin); s.copies.push({ ...s.copies[n - 1] }); await put(store, { base: pin.base === n ? head() : pin.base, passed: kept }); };
     return {
       kit: async () => { await readPin(store); return kit(); },
-      status: async () => { await readPin(store); return { library: 'library:1', admin: s.admin, members: [...s.members], recovery: s.recovery }; },
+      status: async () => { const { passed = [] } = await readPin(store); return { library: 'library:1', admin: s.admin, members: [...s.members], recovery: s.recovery, passed }; },
       sync: () => store.lock(async () => { await call(service); await readPin(store); return { head: 'commit:' + head(), sequence: head() }; }),
       restore: () => store.lock(async () => { await call(service); await readPin(store); return newest(store); }),
       publish: (bytes, { after } = {}) => store.lock(async () => {
         await call(service); const pin = await readPin(store), from = head();
         if (s.out.has(device.kid)) refuse('device_revoked');
-        if (from && (pin.base !== from || after !== 'commit:' + from)) refuse('copy_newer');
+        let base = pin.base, kept = pin.passed ?? [], none = false;
+        if (from && base !== from) {
+          if (s.admin !== device.kid || !['commit:' + base, 'commit:' + from].includes(after)) refuse('copy_newer');
+          try { const got = look(pin); if (!got.passed.length || got.n !== base) refuse('copy_newer'); kept = got.kept; } catch (e) { if (e.code === 'copy_newer' || after !== 'commit:' + from) throw e; none = true; }
+        } else if (from && after !== 'commit:' + from) refuse('copy_newer');
         if (!s.members.has(device.kid)) refuse('key_refused');
         await put(store, { ...pin, pending: true }); await s.cut('before'); await tick();
         if (head() !== from) refuse('copy_newer');
         s.copies.push({ bytes: bytes.slice(), time: 1000 + from }); await s.cut('after');
-        await put(store, { base: head() }); return { copy: 'commit:' + head() };
+        await put(store, { base: head(), passed: kept }); if (none) s.broken = null; return { copy: 'commit:' + head() };
       }),
       deleteOlder: () => store.lock(async () => { await call(service); s.deletions++; const deleted = s.copies.slice(0, -1).filter(Boolean).length; s.copies.fill(null, 0, -1); return { deleted, skipped: [], note: 'a field of a later version' }; }),   // as in 8c44a9b: it does not look at the device list
-      changeRecovery: (publicKeys) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); if (s.broken && !s.repaired) refuse(s.broken); s.recovery = 'kid:' + publicKeys; }),
+      changeRecovery: (publicKeys) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); await again(store); s.recovery = 'kid:' + publicKeys; }),
       accept: (request, { kid }) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); if (request.kid !== kid) refuse('device_not_approved'); s.members.add(kid); return kit(); }),
-      revoke: (kid) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); if (s.broken && !s.repaired) refuse(s.broken); s.members.delete(kid); s.out.add(kid); return kit(); }),
+      revoke: (kid) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); await again(store); s.members.delete(kid); s.out.add(kid); return kit(); }),
     };
   };
   s.platform = {
@@ -286,7 +300,24 @@ test('a newest copy that is not good: every step says so, and no older copy is d
   await b.write('three', 'after the check'); await b.copy.publishNow(); await a.copy.checkNewest(); await a.write('four', 'x'); await a.copy.publishNow(); assert.ok(a.said().includes('after the check'), 'a check does not count as having brought the copy in');
 });
 
-test('when the module can remove a device although the newest copy is broken, the screens\' part needs no change', async () => {
-  const s = standIn(), a = await first(s), b = await second(s, a); s.broken = 'copy_altered'; s.repaired = true;
-  await a.copy.revokeDevice(b.code); assert.ok(!s.members.has(b.code)); await a.copy.changeRecovery(await newRecoveryKey()); await assert.rejects(a.copy.deleteOlder(), code('copy_altered')); assert.equal(s.deletions, 0);
+test('the managing device goes back past useless copies: the chats stay, the person is told once, and an older copy is not deleted', async () => {
+  const s = standIn(), a = await first(s), b = await second(s, a); await b.write('two', 'only in the damaged one'); await b.copy.publishNow(); const bad = s.copies.length; s.junk.set(bad, 'copy_altered');
+  const got = await a.copy.restore(); assert.deepEqual([got.added, a.said()], [0, ['first words']]); assert.deepEqual((await b.copy.restore().catch((e) => e)).code, 'copy_altered', 'the other device is told to use the managing one');
+  let { skipped } = await a.copy.status(); assert.deepEqual(skipped, [{ copy: 'commit:' + bad, savedAt: (1000 + bad) * 1000, device: 'kid:signer', code: 'copy_altered' }]);
+  for (const step of ['checkNewest', 'deleteOlder']) await assert.rejects(a.copy[step](), code('copy_altered'), step); assert.deepEqual([s.copies.length, s.deletions], [bad, 0]);
+  await a.copy.revokeDevice(b.code); assert.ok(!s.members.has(b.code)); await a.copy.changeRecovery(await newRecoveryKey()); assert.ok((await a.copy.checkNewest()).savedAt > 0, 'a step put a good copy on top');
+  await a.copy.skippedSeen(skipped[0].copy); ({ skipped } = await a.copy.status()); assert.deepEqual(skipped, []);
+  await a.copy.publishNow(); s.junk.set(s.copies.length, 'key_refused'); await a.copy.restore(); await a.write('three', 'x'); const done = await a.copy.publishNow(); assert.equal(done.replaced, false); assert.ok((await a.copy.checkNewest()).savedAt > 0);
+  ({ skipped } = await a.copy.status()); assert.deepEqual(skipped.map((p) => p.code), ['key_refused'], 'a later one is told again, the one that was read is not');
+});
+
+test('a useless newest copy on the managing device: a check says the newest is not good, whatever the reason', async () => {
+  for (const [why, said] of [['copy_missing', 'copy_missing'], ['list_refused', 'list_refused'], ['key_refused', 'newest_damaged']]) { const s = standIn(), a = await first(s); await a.write('two', 'x'); await a.copy.publishNow(); s.junk.set(s.copies.length, why); for (const step of ['checkNewest', 'deleteOlder']) await assert.rejects(a.copy[step](), code(said)); assert.equal(s.deletions, 0); }
+});
+
+test('no copy at the service is of any use: saving on the managing device puts the chats here on top; another device only says so', async () => {
+  const s = standIn(), a = await first(s), b = await second(s, a); await b.write('two', 'b'); await b.copy.publishNow(); s.broken = 'copy_missing'; const there = s.copies.length;
+  await assert.rejects(b.copy.publishNow().then(() => b.copy.restore()), code('copy_missing')); const copies = s.copies.length; s.broken = 'copy_missing';
+  const done = await a.copy.publishNow(); assert.equal(done.replaced, true); assert.equal(s.copies.length, copies + 1); assert.ok(there <= copies); await a.copy.checkNewest();
+  await b.write('three', 'later'); const next = await b.copy.publishNow(); assert.equal(next.replaced, false); await a.copy.restore(); for (const d of [a, b]) assert.deepEqual(d.said().sort(), ['b', 'first words', 'later'], 'and nothing that a device still had is lost');
 });

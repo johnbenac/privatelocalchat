@@ -1636,7 +1636,7 @@
             return registered;
           }
         },
-        // the hosted copy (chat/recovery/, docs/HOSTED-COPY.md): only when this build has Platform's module, and loaded only when Data controls is opened
+        // the hosted copy (chat/recovery/, docs/HOSTED-COPY.md): loaded only when Data controls is opened
         ...(window.APP_BUILD?.hostedModule && { hostedCopy: { view: async helpers => {
           const base = moduleBase(), { createHostedCopyView } = await import(base + 'chat/recovery/hosted-copy-ui.mjs');
           const load = async () => {

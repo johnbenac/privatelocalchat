@@ -8,7 +8,7 @@
   "SOURCE_DATE_EPOCH": "0",
   "SITE_DIR": ""
  },
- "fileCount": 436,
+ "fileCount": 476,
  "files": {
   "404.html": {
    "bytes": 101,
@@ -23,8 +23,8 @@
    "sha256": "45fb72c9c8c8e9620f4de0edab1c4234a912b58b2960e9a38096468a5724b03f"
   },
   "THIRD-PARTY-NOTICES.md": {
-   "bytes": 13575,
-   "sha256": "5bd1d9effde2b1ff97e6e907f47cfd3265d3ea0df0b22aa0b28099128bd4a191"
+   "bytes": 13966,
+   "sha256": "6d8c7d9f0da18d3f3461680040c1f5ad58dfdca42c3fe4321f8801069043b1de"
   },
   "_headers": {
    "bytes": 580,
@@ -99,8 +99,8 @@
    "sha256": "0de05304e1a9c7280393b2c71942f691de16221aae843269ae9055090eda3543"
   },
   "index.html": {
-   "bytes": 113595,
-   "sha256": "1f076be357410de90ecabd550bbc61c135c80cd2ea161e3e55319c834b073494"
+   "bytes": 114069,
+   "sha256": "fc7ca530e1da95dc37120236ef1e39e76f7cf92dee4be13fbdbae782e0042d82"
   },
   "manifest.webmanifest": {
    "bytes": 635,
@@ -739,12 +739,12 @@
    "sha256": "8cb2028fce9712896fbf367290cc35dc622224a7d0a0d58497d7e38b688b622a"
   },
   "releases/0000000000000000000000000000000000000000/chat/recovery/hosted-copy-ui.mjs": {
-   "bytes": 22183,
-   "sha256": "d1690e72ff0e7a4256575b2f82065099116f66c997c3db6676a128f40df05b84"
+   "bytes": 23395,
+   "sha256": "15ec50cee1cd39de1e39e3c93a1eb13c7440dd10d3391b74441eff9523235e7c"
   },
   "releases/0000000000000000000000000000000000000000/chat/recovery/hosted-copy.mjs": {
-   "bytes": 31296,
-   "sha256": "c913e28f26a9e7835ee2399e45bdc3328a0402a2c452ac507babd3856a545dfd"
+   "bytes": 32798,
+   "sha256": "5ac08597143d7853ff37f6fa50dcaf74a31ed732aff3e042a9023a6241ab2bde"
   },
   "releases/0000000000000000000000000000000000000000/chat/recovery/hosted-files.mjs": {
    "bytes": 2066,
@@ -783,8 +783,8 @@
    "sha256": "f498538d5f55ea61f7d57f91167e3795f9e544ef0367c92cdd78caf5de98d98a"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell.css": {
-   "bytes": 49538,
-   "sha256": "e804af897283b4528dd176006678b9730dc26f782ec2d48575c626523580eb31"
+   "bytes": 49632,
+   "sha256": "d5c95d533c5dd92790712819b2f1489ba90f7b6c1c4c474d12219a0db413939f"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell/connection-note.mjs": {
    "bytes": 2305,
@@ -823,8 +823,8 @@
    "sha256": "54174b1b0e1848cb5c6c3316ea269b33f76dbe9a9ff529a019a4396da6905094"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell/shell.mjs": {
-   "bytes": 56074,
-   "sha256": "78e51323500774fd25c2c537cb7adb064f329c03f943cc253c5f8ecbe554e60f"
+   "bytes": 56065,
+   "sha256": "6a2f2a474d29b4863533633817d217899cd13fbffc9d60c9454037068f86f9c2"
   },
   "releases/0000000000000000000000000000000000000000/chat/site/site-links.mjs": {
    "bytes": 5846,
@@ -1171,8 +1171,8 @@
    "sha256": "3337cdc9db24cf83a39e95fe1cf2d81b7306efff853e11dc34a4c803508b9954"
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
-   "bytes": 64099,
-   "sha256": "840ec7ffd6d0ea52899bf2cdfbce6bb4a048a18782cec6232ff573fe9e05a51c"
+   "bytes": 71529,
+   "sha256": "2ad5bac63a3930bddf2dac6119b09311c4be8850638a8df20555142f98b19c47"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4969,
@@ -1722,6 +1722,166 @@
    "bytes": 7407,
    "sha256": "88831cf68baf545e5ed77a774252f948ae2dbdc9fe9a94884b279c95a422093a"
   },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/LICENSE": {
+   "bytes": 34523,
+   "sha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/device-recovery.mjs": {
+   "bytes": 8211,
+   "sha256": "8fbd3df58482f4210a40b59bffc89a923ae137f6410c26c4b69a682fb4241725"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/profile.mjs": {
+   "bytes": 28928,
+   "sha256": "42f314fc7d74b46e71ea5fc690c16f471f6e13ba0aa9a51696f0c19d90b641f0"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/ciphers/LICENSE": {
+   "bytes": 1161,
+   "sha256": "f36671a5487c9c5050efacb58011c37c24c55a889803cb036cf9d9a6347c1e2d"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/ciphers/_polyval.js": {
+   "bytes": 13065,
+   "sha256": "735b078133e0c5a97dd984a21389f152dc7958b283f52504f6f0906ded243fa5"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/ciphers/aes.js": {
+   "bytes": 79900,
+   "sha256": "941ebefe14c48cd1401ffe52f329d4e6ff14f3f596681b211a33cde21de3a90c"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/ciphers/utils.js": {
+   "bytes": 34005,
+   "sha256": "a443ec1f60d1aaa25d1b7d8c102d33c0e8e6d683ada1ad17be9c32e69170ff95"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/LICENSE": {
+   "bytes": 1109,
+   "sha256": "4f221aee6e072336700c408c68ab3b96a3fc09f6aebe6f48f1bd99e5ef13faec"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/abstract/curve.js": {
+   "bytes": 35711,
+   "sha256": "dbaeee3b41ff47efb76b78e14170fe4dda7c7ecdc387c402f16c5118e0bac356"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/abstract/der.js": {
+   "bytes": 7401,
+   "sha256": "7f80d698611b131368ecf732b8740bb97f72cd42fef77c4b0bb923e2e2d44159"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/abstract/edwards.js": {
+   "bytes": 32323,
+   "sha256": "f24a9c221a549a8fff259eb8f245ab0dc17679b13c532c3970d91acc4df9fffd"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/abstract/fft.js": {
+   "bytes": 26024,
+   "sha256": "a4b2ff7ca33f4acc85d61f0e83ec3303c3f6b38ecc19b20d0f6462d820e518cf"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/abstract/frost.js": {
+   "bytes": 45399,
+   "sha256": "9a95f1fdf7e17b9d93a16049db675ee2967ed2a04cf59b1bd981d4662acbedf5"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/abstract/hash-to-curve.js": {
+   "bytes": 26273,
+   "sha256": "e3c97e7d0827b728b14e3311ed11d8e386d8a70d8fc77e0b9fd2a3090f19d955"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/abstract/modular.js": {
+   "bytes": 39844,
+   "sha256": "9ced3aa10598277a735e54f7b61d88e929d565da884ba5385f9006ebb3b6aab2"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/abstract/montgomery.js": {
+   "bytes": 14721,
+   "sha256": "cdafa8816dad5a24475ec51952c5f71fdd5d1b46880ab982694c4f8ff605fc46"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/abstract/oprf.js": {
+   "bytes": 18336,
+   "sha256": "2ca36b3e4930092db1f91559410e86975816c036e248067bc65a8055aa1c504c"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/abstract/weierstrass.js": {
+   "bytes": 53654,
+   "sha256": "d007e949c0d5b912e8c54132983219c8ff8f69bda058a70563b5cc7a8783331c"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/ed25519.js": {
+   "bytes": 30058,
+   "sha256": "e13f6c50c36feb0d18bf7986d5f881bcefb5f1f5b16de3cc5ee7693254c7a0b5"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/nist.js": {
+   "bytes": 11530,
+   "sha256": "0a692b98e22c56c0354f78eb1759cfbf6aec89eafc78cd2984a4f2e8428081e6"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/curves/utils.js": {
+   "bytes": 23221,
+   "sha256": "be9ff86aef76419376e4d66cf01a134f3117f1f8dd62d81f1b79100145503367"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/hashes/LICENSE": {
+   "bytes": 1109,
+   "sha256": "4f221aee6e072336700c408c68ab3b96a3fc09f6aebe6f48f1bd99e5ef13faec"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/hashes/_md.js": {
+   "bytes": 9175,
+   "sha256": "60cf3010fda89e3e4d3f0e7ff1ce249e9c467f34b4fd41b6fd6101d9f69be763"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/hashes/_u64.js": {
+   "bytes": 4794,
+   "sha256": "b09da8c07fe8187c07649494cdb7cd0bcf13df90b506a9473d19e4d5f8c2e102"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/hashes/hkdf.js": {
+   "bytes": 7019,
+   "sha256": "ccb942a8008f974018965eeb1e33b8f4739bf767c6f95f2ceb06f5873a302f67"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/hashes/hmac.js": {
+   "bytes": 3118,
+   "sha256": "fec9f8f3aeda785ea2de91cc4c059d54ef98196261c026c43f48341007ae52c9"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/hashes/sha2.js": {
+   "bytes": 18997,
+   "sha256": "471746bba6ec4c6238ca41358d1d3b40b6ff31cf3363f0b4d550c649c1a8e83b"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/hashes/sha3.js": {
+   "bytes": 17469,
+   "sha256": "9a81e1edb24eae27b335533220167609cfb58008c5690e140ce478acdc669f32"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/hashes/utils.js": {
+   "bytes": 26035,
+   "sha256": "037ad49adb78168b6b699598fd33f85f7877456b1d28b4d032e2a1a16807947c"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/post-quantum/LICENSE": {
+   "bytes": 1109,
+   "sha256": "0dea4b70b40ca57e3cfe30186e3dbd245147fe4d83ac566e92e70203aac59034"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/post-quantum/_crystals.js": {
+   "bytes": 9156,
+   "sha256": "f8a50221e4d2e7e849e8e4f7443ecff2f722581aef592c907ed57a5480c72885"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/post-quantum/hybrid.js": {
+   "bytes": 40291,
+   "sha256": "7a9592e94b22ecf91bd7f01c2a5c019ac453f15798ecfa33d2bca2901db33c49"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/post-quantum/ml-dsa.js": {
+   "bytes": 33765,
+   "sha256": "7c64e733930b115b72bd0585731d8202f1caa819e081cc1e682a19d1fcbcfbda"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/post-quantum/ml-kem.js": {
+   "bytes": 27903,
+   "sha256": "e5f1a3fa994f663c48f64b0583cf29ddbb2cfb7f3dd63fe18a7beb7aa9c12541"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/profile/vendor/noble/post-quantum/utils.js": {
+   "bytes": 22313,
+   "sha256": "01e9046ea3e45fe7569d3ae2881515d0a9446882d602255ab7627915aa0fd2af"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/library/wire.mjs": {
+   "bytes": 10611,
+   "sha256": "773455dee37438c291919d4845aedae15a2e89a40f980c6f1c461bcd81c746f3"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/private-archive/hosted-browser.mjs": {
+   "bytes": 19995,
+   "sha256": "ede3ee6ebbcc1686b9a8cf319e38e1e4f17522c5a97fed29f6e1e5311b1da179"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/private-archive/hosted-protocol.mjs": {
+   "bytes": 28233,
+   "sha256": "9cad476402e58ebc330d95da7b4392767c8cbc1d18cb3ee25d557a09fca841ad"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/private-archive/object-format.mjs": {
+   "bytes": 2523,
+   "sha256": "a34a17e2752420d12888111b6a02817a3c7ab68e846c937df37041e08072df20"
+  },
+  "releases/0000000000000000000000000000000000000000/vendor/hosted-copy/private-archive/object-web.mjs": {
+   "bytes": 3957,
+   "sha256": "ef06df78dae5ee3d467edf5bfdf50d8f91fa08fbd9ea388c9206d2d6d6cc8030"
+  },
   "releases/0000000000000000000000000000000000000000/vendor/private-exchange/LICENSE": {
    "bytes": 34523,
    "sha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
@@ -1747,12 +1907,12 @@
    "sha256": "802e46c9e6bf5a295ed08ff9debdd12d3d5c3b6f16d898ffac0ed6a7b40b06f4"
   },
   "sw.js": {
-   "bytes": 41564,
-   "sha256": "7ddde8d2ba169164de725417845795b5c3e6f93536fadb9753da3f7a15f4a516"
+   "bytes": 46247,
+   "sha256": "467fa92d690dee0c20031fc73dc8fd538b8e89c56513c088a756c013af440961"
   },
   "version.json": {
-   "bytes": 170,
-   "sha256": "cb9cdf3433310d0607d0104b8307d42b6206117498f3f0f34615fb6fda4f60ed"
+   "bytes": 245,
+   "sha256": "f3bacffa22699e259c6f46b9761edfd4a5413de9d765b57d888a4c84d4994e42"
   }
  }
 }
