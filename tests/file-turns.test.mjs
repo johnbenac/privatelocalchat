@@ -33,3 +33,8 @@ test('the page uses it for both ways to bring a file, and for the look when Sett
   const page = readFileSync(new URL('../local-models.js', import.meta.url), 'utf8');
   assert.match(page, /installSourceFiles\(\) \{\s*await initFinished;\s*return fileTurns\.forPerson/); assert.match(page, /async function withPrivateModelWrite\(run\) \{[\s\S]{0,300}fileTurns\.forPerson/); assert.match(page, /withPrivateModelWrite\([\s\S]*withPrivateModelWrite\(/); assert.match(page, /async inspectUnchecked\(\)[^\n]*await fileTurns\.look\(/);
 });
+test('no look at the files of a named model goes round the rule', () => {
+  const page = readFileSync(new URL('../local-models.js', import.meta.url), 'utf8');
+  const looks = page.match(/host\.inspect\(\w+\)/g) ?? [], ruled = page.match(/fileTurns\.look\(\(\)=>host\.inspect\(\w+\)\)/g) ?? [];
+  assert.ok(looks.length >= 4); assert.equal(ruled.length, looks.length);
+});

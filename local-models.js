@@ -560,11 +560,11 @@ window.localModels={
   async unloadDiscoveredTier(tier){const s=host.getState();if(s.load.tier===tier&&s.load.state!=='unloaded'){if(activeGeneration)throw new Error('The chat model is writing a reply.');await host.unload();await host.inspect();}},
   async freeMemory(){if(activeGeneration)throw new Error('Wait for the reply to finish, or press Stop.');userFreed=true;await host.unload();await host.inspect();},
   /** Check the downloaded files of every model (storage screen, so each can be removed). Tiers are checked one after another. */
-  async inspectAll(){await initFinished;for(const tier of [...Object.keys(host.getState().tiers),...Object.keys(host.getState().withheld||{})]){try{await host.inspect(tier);}catch{/* recorded in the state */}}return host.getState();},
+  async inspectAll(){await initFinished;for(const tier of [...Object.keys(host.getState().tiers),...Object.keys(host.getState().withheld||{})]){try{await fileTurns.look(()=>host.inspect(tier));}catch{/* recorded in the state */}}return host.getState();},
   /** Check the files of the models not looked at yet on this page: at start only the chosen one is certain to be, and a saved model must not read "Not downloaded" in Settings. */
   async inspectUnchecked(){await initFinished;await startSettled;for(const [tier,{install}] of Object.entries(host.getState().tiers)){if(install.checkedAt)continue;/* the chosen model may be loading by itself, or the person may be bringing files */try{await fileTurns.look(()=>host.inspect(tier));}catch{/* recorded in the state */}}return host.getState();},
   /** Check the files of the models this version no longer offers (so Settings can show a copy still on the device, to remove it). Once per page; a busy manager is tried again by the next call. */
-  async inspectWithheld(){await initFinished;for(const tier of Object.keys(host.getState().withheld||{})){try{await host.inspect(tier);}catch{/* recorded in the state */}}return host.getState();},
+  async inspectWithheld(){await initFinished;for(const tier of Object.keys(host.getState().withheld||{})){try{await fileTurns.look(()=>host.inspect(tier));}catch{/* recorded in the state */}}return host.getState();},
   /** Delete one model's downloaded files (the person confirmed in the page). Unloads it first when it is the loaded one. */
   async removeTier(tier){await initFinished;downloadRecovery.cancel();for(let i=0;i<1200&&host.getState().busy;i++)await new Promise(r=>setTimeout(r,100));/* the engine refuses to delete files while any model is in memory, so memory is freed first (the next message loads it again) */if(host.getState().load.state!=='unloaded'){userFreed=true;await host.unload();}await host.remove(tier,{confirmed:true});return host.getState();},
   async refreshStorage(){await host.refreshStorage();return state?.storage;},
@@ -635,7 +635,7 @@ async function settleStartingModel() {
   let s=host.getState();
   if(s.selection.chosenBy==='human'||s.withheldChoice||s.tiers[s.selection.tier]?.install.ok===true)return;
   const tiers=Object.keys(s.tiers).filter(t=>!isPrivateTier(t)&&t!==s.selection.tier);
-  for(const t of tiers){try{await host.inspect(t);}catch{/* recorded in the state */}}
+  for(const t of tiers){try{await fileTurns.look(()=>host.inspect(t));}catch{/* recorded in the state */}}
   s=host.getState();
   const installed=Object.fromEntries(Object.keys(s.tiers).map(t=>[t,s.tiers[t].install.ok===true]));
   const sources=modelCatalog.resolveSources().sources;
