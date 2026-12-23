@@ -1636,6 +1636,17 @@
             return registered;
           }
         },
+        // the hosted copy (chat/recovery/, docs/HOSTED-COPY.md): only when this build has Platform's module, and loaded only when Data controls is opened
+        ...(window.APP_BUILD?.hostedModule && { hostedCopy: { view: async helpers => {
+          const base = moduleBase(), { createHostedCopyView } = await import(base + 'chat/recovery/hosted-copy-ui.mjs');
+          const load = async () => {
+            const [platform, { createHostedCopy, createHostedContent, newRecoveryKey }] = await Promise.all([import(base + window.APP_BUILD.hostedModule), import(base + 'chat/recovery/hosted-copy.mjs')]);
+            const content = createHostedContent({ buildBackup, openContents: historyIo.openContents, addContents: historyIo.addContents, persistThreads, threads: () => threads,
+              storedThreads: () => JSON.parse(appLocal.getItem(THREAD_KEY) || '[]'), writing: () => gen?.threadId, model: M.model });
+            return { copy: createHostedCopy({ platform, storage: vaultApp, content }), newRecoveryKey };
+          };
+          return createHostedCopyView({ ...helpers, toast: showToast, api: { load, describe: historyIo.describeContents, vaultOn: () => Boolean(vaultApp.active), download: (name, text) => downloadText(name, text, 'application/json') } });
+        } } }),
         receiverPolicy: {
           read: () => receiverPolicyStore.read(), update: edit => receiverPolicyStore.update(edit),
           receivers: () => { const t = getThread(currentThreadId); return t ? encounters.facade.participants({ thread: t.id }).filter(p => p.origin?.kind !== 'local').map(p => ({ id: p.id, name: p.name })) : []; },

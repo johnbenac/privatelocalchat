@@ -6,6 +6,7 @@ import { MAX_CONTENT_BYTES, MESSAGES, RECORD_KEY, HostedCopyError, createHostedC
 import { createAppStorage, memoryStorage } from '../chat/vault/vault-store.mjs';
 import { createVault } from '../chat/vault/vault.mjs';
 import { createMemoryAdapter } from '../chat/vault/vault-db.mjs';
+import { readHostedFile, writeHostedFile } from '../chat/recovery/hosted-files.mjs';
 import { hostedHost } from './data/hosted-copy-host.mjs';
 import { createEncounters } from '../chat/encounters/encounters.mjs';
 import { memoryBackend } from '../chat/encounters/coordination.mjs';
@@ -27,7 +28,7 @@ function standIn() {
   const put = (store, pin) => store.write(new TextEncoder().encode(JSON.stringify(pin)));
   const kit = () => ({ library: 'library:1', inside: 'the module\'s own' });
   const openHosted = ({ service, store, device }) => {
-    const newest = async (store) => { if (!head()) refuse('nothing_published'); if (!s.members.has(device.kid)) refuse(s.out.has(device.kid) ? 'device_revoked' : 'key_refused'); const c = s.copies.at(-1); await put(store, { base: head() }); return { bytes: c.bytes.slice(), copy: 'commit:' + head(), time: c.time }; };
+    const newest = async (store) => { if (!head()) refuse('nothing_published'); if (!s.members.has(device.kid) && device.kid !== s.recovery) refuse(s.out.has(device.kid) ? 'device_revoked' : 'key_refused'); const c = s.copies.at(-1); await put(store, { base: head() }); return { bytes: c.bytes.slice(), copy: 'commit:' + head(), time: c.time }; };
     return {
       kit: async () => { await readPin(store); return kit(); },
       status: async () => { await readPin(store); return { library: 'library:1', admin: s.admin, members: [...s.members], recovery: s.recovery }; },
@@ -43,20 +44,21 @@ function standIn() {
         s.copies.push({ bytes: bytes.slice(), time: 1000 + from }); await s.cut('after');
         await put(store, { base: head() }); return { copy: 'commit:' + head() };
       }),
+      changeRecovery: (publicKeys) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); s.recovery = 'kid:' + publicKeys; }),
       accept: (request, { kid }) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); if (request.kid !== kid) refuse('device_not_approved'); s.members.add(kid); return kit(); }),
       revoke: (kid) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); s.members.delete(kid); s.out.add(kid); return kit(); }),
     };
   };
   s.platform = {
     connect: ({ base, token }) => { if (!base.startsWith('https:')) refuse('service_not_private'); return { token }; },
-    newDevice: (seeds) => { assert.ok(['ed25519', 'mldsa65', 'xwing'].every((k) => seeds[k].length === 32)); return { kid: 'kid:' + hex(seeds.ed25519).slice(0, 16), publicKeys: hex(seeds.xwing).slice(0, 8) }; },
+    newDevice: (seeds) => { assert.ok(['ed25519', 'mldsa65', 'xwing'].every((k) => seeds[k].length === 32)); return { kid: 'kid:' + hex(seeds.ed25519).slice(0, 16), publicKeys: hex(seeds.ed25519).slice(0, 16) }; },
     openHosted,
-    async createHosted({ service, store, device, recovery }) { await put(store, { base: 0 }); await call(service); s.admin = device.kid; s.members.add(device.kid); s.recovery = recovery; return openHosted({ service, store, device }); },
+    async createHosted({ service, store, device, recovery }) { await put(store, { base: 0 }); await call(service); s.admin = device.kid; s.members.add(device.kid); s.recovery = recovery && 'kid:' + recovery; return openHosted({ service, store, device }); },
     async proposeDevice({ service, device }) { await call(service); return { kid: device.kid }; },
     async joinHosted({ service, store, device }) { await put(store, { base: 0 }); return openHosted({ service, store, device }); },
     async recoverHosted({ service, store, device, recoveryDevice }) {
       await put(store, { base: 0 });
-      try { await call(service); if (recoveryDevice.publicKeys !== s.recovery) refuse('recovery_mismatch'); } catch (e) { await store.write(null); throw e; }
+      try { await call(service); if (recoveryDevice.kid !== s.recovery) refuse('recovery_mismatch'); } catch (e) { await store.write(null); throw e; }
       s.members = new Set([device.kid]); s.admin = device.kid; const hosted = openHosted({ service, store, device }); return { hosted, ...await hosted.restore() };
     },
   };
@@ -236,4 +238,33 @@ test('every code of Platform\'s tables has one plain sentence that says what to 
   const codes = 'service_unreachable service_unavailable hosted_busy copy_newer copy_not_restored archive_rolled_back copy_merge_only signer_unknown copy_missing copy_altered history_changed answer_false answer_invalid keys_substituted device_inserted device_not_approved not_administrator removal_unfinished removal_unproven key_refused recovery_position_changed head_changed membership_changed time_window_invalid not_sent quota_exceeded not_found pin_exists pin_missing pin_invalid unauthorized nothing_published recovery_mismatch list_refused feature_unavailable bytes_required device_revoked device_known device_unknown request_unknown keys_invalid cannot_revoke_self upload_refused object_too_large kit_invalid service_not_private recovery_choice_required unexpected';
   for (const c of codes.split(' ')) assert.ok(MESSAGES[c], c);
   for (const [c, text] of Object.entries(MESSAGES)) { assert.match(text, /^[A-Z].*\.$/, c); assert.doesNotMatch(text, /\b(pin|kid|kit|epoch|head|commit)\b|[_{}]/, c); assert.ok(text.length < 200, c); }
+});
+
+test('the recovery is tested without changing anything, here or at the service, and only the present key opens the copy', async () => {
+  const s = standIn(), a = await first(s), b = await second(s, a), now = () => JSON.stringify([a.record(), a.said(), s.copies.length, [...s.members], s.recovery, s.admin]);
+  const { filing, ...file } = await a.copy.recoveryFile(a.recoveryKey); assert.deepEqual(file, { address: ADDRESS, library: 'library:1', recoveryKey: a.recoveryKey, kit: a.kit });
+  assert.equal((await a.copy.status()).fileCurrent, null); await a.copy.recoveryFileSaved({ filing }); assert.equal((await a.copy.status()).fileCurrent, true); assert.ok(!JSON.stringify(a.record()).includes(a.recoveryKey), 'the key is not kept');
+  const before = now(), tested = await a.copy.testRecovery(file); assert.deepEqual(tested.found.threads.map((t) => t.messages[0].content), ['first words']); assert.equal(now(), before);
+  await assert.rejects(a.copy.testRecovery({ ...file, recoveryKey: await newRecoveryKey() }), code('recovery_mismatch')); await assert.rejects(a.copy.testRecovery({ ...file, kit: { library: 'library:2' } }), code('kit_invalid')); await assert.rejects(a.copy.testRecovery({ ...file, recoveryKey: 'x' }), code('recovery_key_unreadable'));
+  s.fault = 'signer_unknown'; await assert.rejects(a.copy.testRecovery(file), code('recovery_file_old')); s.fault = null; assert.equal(now(), before);
+  await a.copy.revokeDevice(b.code); assert.equal((await a.copy.status()).fileCurrent, false, 'the devices changed: the file is old');
+  const next = await newRecoveryKey(); await a.copy.changeRecovery(next); await assert.rejects(a.copy.testRecovery(file), code('recovery_mismatch')); await assert.rejects(a.copy.recoveryFile(a.recoveryKey), code('recovery_mismatch'));
+  await a.copy.testRecovery({ ...file, recoveryKey: next }); await assert.rejects(browser(s).tab().copy.testRecovery(file), code('not_started'));
+});
+
+test('a request is kept until this device has joined, and is the same one when it is asked for again', async () => {
+  const s = standIn(), a = await first(s), b = browser(s), t = b.tab(), ask = () => t.copy.proposeThisDevice({ address: ADDRESS, token: TOKEN, library: a.kit.library });
+  const asked = await ask(); assert.deepEqual(await ask(), asked); const state = await b.tab().copy.status(); assert.deepEqual([state.state, state.request, state.code], ['ask', asked.request, asked.code]);
+  await t.copy.join({ kit: await a.copy.acceptDevice(asked.request, { code: asked.code }) }); assert.ok(!('request' in b.record()));
+});
+
+test('what is carried by hand: each text is read back as what it is, and anything else is refused in one plain sentence', () => {
+  const all = { recovery: { address: ADDRESS, library: 'l', recoveryKey: 'k', kit: { library: 'l' } }, invitation: { address: ADDRESS, library: 'l' }, request: { library: 'l', code: 'c', request: { a: 1 } }, answer: { library: 'l', kit: { library: 'l' } } };
+  for (const [kind, content] of Object.entries(all)) {
+    const text = writeHostedFile(kind, { ...content, token: TOKEN, filing: 'x' }); assert.ok(!text.includes(TOKEN)); assert.deepEqual(readHostedFile(kind, text), { format: 'plc-hosted-copy/1', kind, ...content });
+    for (const other of Object.keys(all)) if (other !== kind) assert.throws(() => readHostedFile(other, text), code('file_other'));
+    for (const key of Object.keys(content)) { const less = JSON.parse(text); delete less[key]; assert.throws(() => readHostedFile(kind, JSON.stringify(less)), code('file_unreadable')); }
+    assert.throws(() => readHostedFile(kind, text.slice(0, -5)), code('file_unreadable')); assert.throws(() => readHostedFile(kind, text.replace('/1"', '/2"')), code('file_newer'));
+  }
+  for (const text of ['', 'null', '[]', '{}', '{"format":"plc-backup/1"}', '{"format":"plc-hosted-copy/1","kind":"toString"}']) assert.throws(() => readHostedFile('recovery', text), code('file_unreadable'), text);
 });

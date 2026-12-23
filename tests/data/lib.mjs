@@ -199,6 +199,19 @@ export const IDENTITY_FIXTURE_LINKS = Object.freeze({
   encrypted: 'fixture-identity-encrypted',
 });
 
+/** What a snapshot must hold of a hosted copy (docs/HOSTED-COPY.md): the whole record of a device that has saved a copy, the same one in both storage modes, and nothing of it readable beside the vault. */
+export const HOSTED_COPY_KEY = 'plc.hostedCopy.v1';
+export function hostedCopyProblems({ plain, vault } = {}) {
+  const errors = [], raw = plain?.storage?.local?.[HOSTED_COPY_KEY], record = plain?.expected?.local?.[HOSTED_COPY_KEY], sealed = vault?.expected?.local?.[HOSTED_COPY_KEY];
+  if (typeof raw !== 'string' || JSON.stringify(parse(raw)) !== JSON.stringify(record)) errors.push('the plain storage and its projection must match');
+  if (record?.format !== 1 || record.step !== 'on' || !record.library || !record.pin || !record.copy || !(record.savedAt > 0) || !Object.keys(record.marks ?? {}).length) errors.push('the record must be of a device that has saved a copy');
+  if (record?.token !== 'synthetic-snapshot-token' || !/^http:\/\/127\.0\.0\.1:\d+$/.test(record?.address)) errors.push('the service and the token must be synthetic');
+  if (!record || JSON.stringify(sealed) !== JSON.stringify(record)) errors.push('the vault must give back the same record');
+  const stored = JSON.stringify(vault?.storage ?? {}), seeds = Object.values(record?.seeds ?? {});
+  if (seeds.length !== 3 || [HOSTED_COPY_KEY, record?.token, record?.library, ...seeds].some(text => stored.includes(text))) errors.push('part of the record is readable beside the vault');
+  return errors;
+}
+
 /** Check the actual persisted and reopened content, beyond classified-key metadata. */
 export function identityLinkProblems({ plain, vault } = {}) {
   const errors = [];

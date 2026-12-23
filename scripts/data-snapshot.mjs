@@ -2,7 +2,7 @@
 // Capture a data snapshot of the current build: the real app, in a real browser, is used the way a person uses it, and everything the browser then holds
 // is written to <out>/<n>-<release>-<commit>/ together with what the app reads back from it.
 //
-//   node scripts/data-snapshot.mjs capture [--release v0.57.0] [--commit <full sha>] [--out DIR] [--rehearsal] [--identity-fixture | --correspondence-fixture] [--encounter-fixture]
+//   node scripts/data-snapshot.mjs capture [--release v0.57.0] [--commit <full sha>] [--out DIR] [--rehearsal] [--identity-fixture | --correspondence-fixture] [--encounter-fixture] [--hosted-copy-fixture FOUNDATION]
 //   node scripts/data-snapshot.mjs accept <folder> [--into tests/fixtures/data]
 //
 // Run capture on the commit that becomes a release (or on an extracted release tag, with --release and --commit) and commit the folder it writes. tests/e2e/data-upgrade.e2e.mjs then loads every folder, oldest first, into the build under
@@ -19,6 +19,8 @@
 // Only a tree with no .git (an extracted release) takes them as given (scripts/data-snapshot-output.mjs, resolveProvenance).
 // --rehearsal runs the whole capture on a dirty tree for checking the capture itself; its folder says 'rehearsal' and `accept` refuses it.
 //
+// --hosted-copy-fixture names a copy of Platform's foundation folder: the build gets their module, and the person sets up a hosted copy at their library service, run on this machine for the capture.
+//
 // A build that stores rich characters (plc.characters.v1) also admits the producer's three authentic packages, through Import character, Review and Save.
 import {mkdirSync,writeFileSync,mkdtempSync,rmSync,readFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
@@ -26,7 +28,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 process.env.PLC_E2E_BRANCH??='main'; // the production build, which is what people receive
 const {accept,newStaging,writeDurable,publish,OutputError,resolveProvenance,checkBuildIdentity}=await import('./data-snapshot-output.mjs');
-const {dumpInPage,probeInPage,project,FIXTURES,PASSPHRASE,CHARACTERS_KEY,characterProblems,producerCharacters,IDENTITY_LINKS_KEY,IDENTITY_FIXTURE_LINKS,identityLinkProblems,encounterProblems}=await import('../tests/data/lib.mjs');
+const {dumpInPage,probeInPage,project,FIXTURES,PASSPHRASE,CHARACTERS_KEY,characterProblems,producerCharacters,IDENTITY_LINKS_KEY,IDENTITY_FIXTURE_LINKS,identityLinkProblems,encounterProblems,hostedCopyProblems}=await import('../tests/data/lib.mjs');
 
 const args=process.argv.slice(2);
 const opt=name=>{const i=args.indexOf('--'+name);return i>=0?args[i+1]:null;};
@@ -74,10 +76,18 @@ if (identityFixture || correspondence) {
   // The build reads this only during launch. Keep capture output limited to its established four files.
   process.once('exit', () => rmSync(configDir, { recursive: true, force: true }));
 }
+const hostedFoundation = opt('hosted-copy-fixture');
+if (hostedFoundation) {
+  if (!privateBuild && !rehearsal) throw new Error('The hosted copy fixture needs a private writer build: no released build has the module.');
+  process.env.PLC_HOSTED_MODULE = resolve(hostedFoundation);
+}
 const profileDir=process.env.PLC_E2E_PROFILE_ROOT?newProfileDir('data-snapshot'):null; // on this box a dedicated folder on /media/Vivarium
 const h=await launch({port:18471,profileDir});
 const {page,context}=h;
-const outside=[];context.on('request',r=>{const u=new URL(r.url());if(u.origin!==h.origin&&u.port!==String(h.api.port)&&!/^(data|blob|about):/.test(r.url()))outside.push(r.method()+' '+r.url());});
+const hostedFolder = hostedFoundation && mkdtempSync(join(out,'.hosted-'));
+const hosted = hostedFoundation && await (await import('../tests/helpers/hosted-service.mjs')).startHostedService({foundation:resolve(hostedFoundation), folder:hostedFolder, origins:[h.origin]});
+if (hosted) process.once('exit', () => { hosted.stop(); rmSync(hostedFolder,{recursive:true,force:true}); });
+const outside=[];context.on('request',r=>{const u=new URL(r.url());if(u.origin!==h.origin&&u.port!==String(h.api.port)&&u.origin!==hosted?.address&&!/^(data|blob|about):/.test(r.url()))outside.push(r.method()+' '+r.url());});
 const settle=async()=>{await page.waitForFunction(()=>/^(Response complete\.|The response was interrupted)/.test(document.querySelector('#generationStatus').textContent),null,{timeout:30000});await page.waitForFunction(()=>!document.querySelector('#stopGeneration').offsetParent);};
 const send=async text=>{await page.fill('#messageInput',text);await page.click('#sendBtn');await settle();};
 const plusItem=async label=>{await page.click('#shellPlus');await page.click(`.shell-pop .shell-pop-row:has-text("${label}")`);};
@@ -245,6 +255,20 @@ try{
     await page.locator('#receiverPolicy summary').click();
     await page.locator('#receiverPolicy').getByLabel('Include: Corrections', {exact:true}).uncheck();
     await page.waitForFunction(() => Array.isArray(window.plcApp.receiverPolicy.read().policy?.standings));
+    await closeSettings();
+  }
+  // a hosted copy, set up through the visible controls of Settings > Data controls; the token is then replaced by one that never opened anything
+  if (hosted) {
+    await openSettings('data');
+    await page.locator('#hostedCopy').getByRole('button', {name:'Set up'}).click();
+    await page.getByLabel('Address of the service').fill(hosted.address);
+    await page.getByLabel('Token', {exact:true}).fill(hosted.tokens[0]);
+    await page.getByRole('button', {name:'Save the first copy'}).click();
+    await page.locator('.app-dialog:has(#hostedRecoveryKey) .dialog-actions button:has-text("Close")').click();await noDialog();
+    await page.locator('#hostedCopy').getByRole('button', {name:'Enter a new token'}).click();
+    await page.getByLabel('Token', {exact:true}).fill('synthetic-snapshot-token');
+    await page.locator('.app-dialog .dialog-actions .primary').click();await noDialog();
+    await page.locator('#hostedCopy .hosted-device').waitFor();
     await closeSettings();
   }
   const privateGguf = opt('private-gguf');
@@ -417,6 +441,10 @@ try{
     }, witnesses);
     assert(allOwned,'the vault writer persisted each event under its own typed thread owner');
     console.log('encounter witness: '+witnesses.length+' conversations and '+lines.length+' attributed events');
+  }
+  if (hosted) {
+    const problems = hostedCopyProblems({ plain, vault });
+    assert(!problems.length, 'hosted copy snapshot witness: ' + problems.join(' | '));
   }
   if (identityFixture) {
     const problems = identityLinkProblems({ plain, vault });

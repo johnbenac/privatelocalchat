@@ -12,6 +12,7 @@ import {SHIPPED_LICENCES} from '../chat/models/model-file-export.mjs';
 import {resolveTarget} from './targets.mjs';
 import {HEADER_RULES, IDENTITY_RETURN_FILE, IDENTITY_RETURN_HEADERS, IDENTITY_RETURN_PATH, toPagesHeaders} from './headers.mjs';
 import {buildIdentityAssets} from './identity-assets.mjs';
+import {buildHostedModule,withScopes} from './hosted-module.mjs';
 const LICENCE_FILES=['LICENSE','THIRD-PARTY-NOTICES.md'];
 // The public release record (docs/RELEASE-RECORD.md): a statement about the released commit, published at the root of the site target only; a downloaded copy is not our site and does not carry it.
 const RELEASE_RECORD='release-record.json';
@@ -123,9 +124,11 @@ for(const variant of Object.values(CATALOG_DATA.webllmQwen35_9b)){
 let html=await readFile(path.join(out,'index.html'),'utf8');
 html=html.replace(/^ *\/\* IDENTITY_SETTINGS_START \*\/\n([\s\S]*?)^ *\/\* IDENTITY_SETTINGS_END \*\/\n/gm,
   (_, body) => identityConfigured ? body : '');
+const hostedModule=await buildHostedModule(path.join(out,releasePath),'/'+releasePath); // null in every build until the module is pinned: then the app offers no hosted copy
+if(hostedModule)build.hostedModule=hostedModule.entry;
 const appBuildScript='<script>window.APP_BUILD='+JSON.stringify(build)+';</script>';
 const identityImportMap=identityConfigured?await buildIdentityAssets(path.join(out,releasePath),'/'+releasePath):'';
-html=html.replace('<script src="/build-info.js"></script>',identityImportMap+appBuildScript+siteConfigScript(appSiteConfig)+'<script>window.SITE_LINKS='+JSON.stringify(siteJson).replace(/</g,'\\u003c')+';</script><script>window.APP_CONFIG='+JSON.stringify(appConfigData).replace(/</g,'\\u003c')+';</script>');
+html=html.replace('<script src="/build-info.js"></script>',(hostedModule?withScopes(identityImportMap,hostedModule.scopes):identityImportMap)+appBuildScript+siteConfigScript(appSiteConfig)+'<script>window.SITE_LINKS='+JSON.stringify(siteJson).replace(/</g,'\\u003c')+';</script><script>window.APP_CONFIG='+JSON.stringify(appConfigData).replace(/</g,'\\u003c')+';</script>');
 html=html.replace('href="/chat/page.css"','href="/'+releasePath+'/chat/page.css"').replace('href="/chat/chat.css"','href="/'+releasePath+'/chat/chat.css"').replace('href="/chat/brand.css"','href="/'+releasePath+'/chat/brand.css"').replace('href="/chat/shell.css"','href="/'+releasePath+'/chat/shell.css"').replace('href="/local-models.css"','href="/'+releasePath+'/local-models.css"').replace('src="/local-models.js"','src="/'+releasePath+'/local-models.js"');
 if(targetInfo.devTooling) {
  const debugRuntime=path.join('dev-tools','native-runtime');

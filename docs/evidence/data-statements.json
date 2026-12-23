@@ -527,6 +527,61 @@
       "section": "1",
       "says": "Delete all pictures erases every picture's document and keeps the prompts.",
       "verified": "true"
+    },
+    {
+      "id": "hosted-copy.sealed",
+      "kind": "ui-note",
+      "file": "chat/recovery/hosted-copy-ui.mjs",
+      "pieces": [
+        "sealed on this device and saved at the service you name. The service cannot read them."
+      ],
+      "section": "2",
+      "says": "The hosted copy is sealed on the device before it is sent to the service the person names.",
+      "verified": "true"
+    },
+    {
+      "id": "hosted-copy.when-saved",
+      "kind": "ui-note",
+      "file": "chat/recovery/hosted-copy-ui.mjs",
+      "pieces": [
+        "It is saved only when you press Save now."
+      ],
+      "section": "2",
+      "says": "No copy is saved by itself.",
+      "verified": "true"
+    },
+    {
+      "id": "hosted-copy.keys-at-rest",
+      "kind": "ui-note",
+      "file": "chat/recovery/hosted-copy-ui.mjs",
+      "pieces": [
+        "keys for the copy can then be read in this browser’s storage"
+      ],
+      "section": "1",
+      "says": "Without the vault the device's keys for the copy are readable in the browser's storage.",
+      "verified": "true"
+    },
+    {
+      "id": "hosted-copy.recovery-key",
+      "kind": "ui-note",
+      "file": "chat/recovery/hosted-copy-ui.mjs",
+      "pieces": [
+        "The app does not keep the key."
+      ],
+      "section": "2",
+      "says": "The recovery key is not stored in the app.",
+      "verified": "true"
+    },
+    {
+      "id": "hosted-copy.removed-device",
+      "kind": "ui-note",
+      "file": "chat/recovery/hosted-copy-ui.mjs",
+      "pieces": [
+        "A removed device can still open older copies."
+      ],
+      "section": "2",
+      "says": "Removing a device does not close the older copies to it.",
+      "verified": "true"
     }
   ]
 }

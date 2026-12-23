@@ -1,6 +1,23 @@
 # A sealed copy in a library service (T3426)
 
-**Prototype. No screen offers it and the page does not import it.** `chat/recovery/hosted-copy.mjs` is the part between our backup and Platform's module `hosted-browser.mjs` (its `foundation/private-archive/BROWSER.md` states the interface, T3642). That module seals, signs and speaks with the service; it is handed in as an argument and is not in this repository yet.
+`chat/recovery/hosted-copy.mjs` is the part between our backup and Platform's module `hosted-browser.mjs` (its `foundation/private-archive/BROWSER.md` states the interface, T3642). That module seals, signs and speaks with the service; it is handed in as an argument and is not in this repository yet.
+
+**No build that people receive offers it.** The screens are shown only when a build has Platform's module, and `scripts/hosted-module.mjs` is the one place that says where a build gets it: `PINNED` is `null` until the module is on Platform's main and vendored here. Then `PINNED` names the vendored folder. Until then a developer's machine can name a folder with `PLC_HOSTED_MODULE=<foundation>`; a build in CI refuses that. The build publishes the entry and exactly what it imports, and tells the page with `window.APP_BUILD.hostedModule`.
+
+## The screens
+
+Settings > Data controls > Hosted copy, and nowhere else (`chat/recovery/hosted-copy-ui.mjs`). Nothing is loaded before the person opens Data controls, and nothing is asked of a service before a button is pressed.
+
+- **Set up**: address, token, whether documents go too. The first copy is saved, then the recovery key is shown with a button for the recovery file. "Test the recovery" is offered there and stays in the section. It is never required.
+- **Save now** and **Restore**. There is no automatic saving.
+- **Add a device**: three texts are carried by hand, copied or as files: the invitation to the new device, its request back, the answer to it. The person compares the code on both screens. The codes are Platform's names of the devices; their data holds no other name, so the list shows the codes and which one is this device.
+- **Remove a device**: then offers to enter a new token and to delete the older copies, because a removed device can still open those.
+- **Recover**, **Make a new recovery key**, **Delete older copies**, **Enter a new token**, **Turn off here**.
+- A device this one does not know (`signer_unknown`) is never accepted silently: its code is shown and the person decides.
+
+The texts and the recovery file are `plc-hosted-copy/1` (`chat/recovery/hosted-files.mjs`), told apart by `kind`: `recovery` (address, library, recovery key, kit), `invitation` (address, library), `request` (library, code, request), `answer` (library, kit). The token is in none of them. The record remembers which devices and key the last recovery file was saved for, so the section can say that the file is old.
+
+**The test of the recovery changes nothing.** It opens the newest copy as a device that has the recovery key, with `joinHosted` and `restore`, which only read, and keeps that device's record in memory. It shows the view of "Check a saved backup". `recoverHosted` is not used, because that replaces every device.
 
 ## What is copied
 
@@ -38,7 +55,7 @@ One record, `plc.hostedCopy.v1` (class `user`, owner `chat/recovery/hosted-copy.
 
 | In it | Why there |
 | --- | --- |
-| the device seeds (three times 32 random bytes) | They must outlive the page. Vault on: sealed like the chats. Vault off: readable in the browser's storage, beside the chats they protect elsewhere. The screen must say this. |
+| the device seeds (three times 32 random bytes) | They must outlive the page. Vault on: sealed like the chats. Vault off: readable in the browser's storage, beside the chats they protect elsewhere. The screen says this. |
 | the service's address and token | The token is treated like a password. With "Remember my API keys" off in the vault it is kept for the visit only. With a sign-in (`token` as a function) it is never stored. |
 | Platform's pin record | It must change together with the rest, and be gone together with it. Platform's own IndexedDB store would lie outside the vault. |
 | the name of the copy the chats here were made from, its time, a digest of what was last sent, and short digests of the chats' titles and places in that copy | So that a newer copy is never replaced unseen, unchanged chats are not sent as new, and the side that changed a title is known. |
@@ -48,8 +65,13 @@ One record, `plc.hostedCopy.v1` (class `user`, owner `chat/recovery/hosted-copy.
 - A backup and an export name their parts one by one, and this record is not one of them. Errors carry a fixed sentence and a code, never the first error, which could quote a chat, an address or a header.
 - One action runs at a time among all tabs (Web Lock `plc-hosted-copy`). A tab that cannot save does nothing.
 
+- The texts of the screens never show the token. The recovery key is on the screen once and in the file the person saves.
+
 ## Tests
 
 - `tests/hosted-copy.test.mjs`: the real backup, merge and vault code with a small stand-in for Platform's module. Concurrency: seven tabs of five devices at the same moment, 20 rounds (`CONC_REPEAT`), no chat lost; one chat continued by two tabs of each of two devices, 20 rounds; a stop at every storage write and on both sides of the commit.
 - `tests/joined-chats.test.mjs`: the joining rule, and 1500 random histories on three devices (`JOIN_HISTORIES`, `JOIN_SEED`): no message lost, no chat here cut, and it settles.
 - `tests/e2e/hosted-copy.e2e.mjs`: opt-in, Platform's module (65a7f4b or later: it has `status()` and tells a removed device so) and a real service on this machine, in Chromium. It needs `PLC_PLATFORM_FOUNDATION` and `PLC_HOSTED_SCRATCH`; its header says how to run it.
+- `tests/hosted-module.test.mjs`: what a build publishes of the module, that nothing is pinned, and that CI refuses an unpinned one.
+- `tests/e2e/hosted-copy-settings.e2e.mjs`: the screens in the real page. Without variables it checks that a build without the module shows and loads nothing. With `PLC_PLATFORM_FOUNDATION` and `PLC_HOSTED_SCRATCH` it drives the visible controls against a real service: two devices and a chat that goes on on the screen, removal, a new key, recovery, the test of the recovery, vault on and off, and a phone's screen.
+- `tests/fixtures/data/020-*`: a stored record from a real build with the module, loaded into every later build (`docs/DATA-COMPATIBILITY.md`).

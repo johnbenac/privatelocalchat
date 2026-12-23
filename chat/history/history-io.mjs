@@ -1,5 +1,5 @@
 // Chat history in and out: download it as JSON, import this app's export or a ChatGPT / Claude export (with a preview before anything changes), check a saved backup, delete all of it.
-// createHistoryIo(host) returns { exportHistory, importHistory, checkBackup, clearChatHistory, openContents, addContents }.
+// createHistoryIo(host) returns { exportHistory, importHistory, checkBackup, clearChatHistory, openContents, describeContents, addContents }.
 //
 // Reading is apart from applying: parseFile and openContents read a file and change nothing. importHistory previews and applies what they return; checkBackup only shows it;
 // addContents adds it without a screen (chat/recovery/hosted-copy.mjs).
@@ -106,40 +106,46 @@ export function createHistoryIo(host) {
       && all.findIndex(other => other.individualId === participant.individualId) === i);
   };
 
+  /** What openContents found, for the person: how much of each kind, and by name what is damaged or missing. */
+  async function describeContents(found) {
+    const source = found.rich ? found.file : found.extras, content = el('div'); content.id = 'backupCheck';
+    const extras = readExtras(source);
+    const documents = source?.docs === undefined ? null : readDocuments(source.docs, (await host.loadDocModules()).docs);
+    const counts = el('ul', 'flow-included');
+    const row = (label, value) => { const li = el('li'); li.append(el('strong', null, label + ': '), String(value)); counts.append(li); };
+    const count = (key, list) => (source?.[key] === undefined ? 'not in this file' : list.length);
+    const saved = new Date(found.exportedAt ?? NaN);
+    if (!Number.isNaN(saved.getTime())) row('Saved', saved.toLocaleString());
+    row('Chats', found.threads.length);
+    row('Documents', documents ? documents.records.length : 'not in this file');
+    row('Characters', found.rich ? found.characters.length - found.problems.length : 'not in this file');
+    row('Presets', count('presets', extras.presets));
+    row('Remembered items', count('memory', extras.memory));
+    row('Projects', count('folders', extras.folders));
+    content.append(el('p', null, 'The file opened. This is what can be read in it:'), counts);
+    if (found.foreign && found.note) content.append(el('p', null, found.note));
+    const damaged = [...found.problems, ...extras.problems, ...(documents?.problems || [])].map(problemLine);
+    const missing = missingDocuments(found.threads, source?.docs).map(name => 'File used in a chat: ' + name);
+    if (found.rich) {
+      for (const participant of missingCharacters(found)) missing.push('Character used in a chat: ' + (participant.name || participant.individualId));
+      for (const { individualId, omission } of found.prepared?.omissions || []) {
+        missing.push('File of the character ' + (found.characters.find(character => character.individualId === individualId)?.preview?.name || individualId) + ': ' + (omission.id || omission.reason || 'unavailable'));
+      }
+    }
+    if (damaged.length) content.append(el('h3', null, 'Damaged'), lines(damaged));
+    if (missing.length) content.append(el('h3', null, 'Not in this file'), lines(missing));
+    if (found.refusal) content.append(el('p', null, 'This backup cannot be restored as it is: ' + found.refusal));
+    else if (!damaged.length && !missing.length) content.append(el('p', null, 'Nothing in it is damaged or missing.'));
+    content.append(el('p', 'hint-text', 'This was only a check. Nothing was imported or changed.'));
+    return content;
+  }
+
   /** "Check a saved backup": opens a file and says what is in it. Reads only: nothing is stored and nothing is imported. */
   async function checkBackup(file) {
     try {
       const found = await openContents(await parseFile(file));
       if (!found) return;
-      const source = found.rich ? found.file : found.extras, content = el('div'); content.id = 'backupCheck';
-      const extras = readExtras(source);
-      const documents = source?.docs === undefined ? null : readDocuments(source.docs, (await host.loadDocModules()).docs);
-      const counts = el('ul', 'flow-included');
-      const row = (label, value) => { const li = el('li'); li.append(el('strong', null, label + ': '), String(value)); counts.append(li); };
-      const count = (key, list) => (source?.[key] === undefined ? 'not in this file' : list.length);
-      const saved = new Date(found.exportedAt ?? NaN);
-      if (!Number.isNaN(saved.getTime())) row('Saved', saved.toLocaleString());
-      row('Chats', found.threads.length);
-      row('Documents', documents ? documents.records.length : 'not in this file');
-      row('Characters', found.rich ? found.characters.length - found.problems.length : 'not in this file');
-      row('Presets', count('presets', extras.presets));
-      row('Remembered items', count('memory', extras.memory));
-      row('Projects', count('folders', extras.folders));
-      content.append(el('p', null, 'The file opened. This is what can be read in it:'), counts);
-      if (found.foreign && found.note) content.append(el('p', null, found.note));
-      const damaged = [...found.problems, ...extras.problems, ...(documents?.problems || [])].map(problemLine);
-      const missing = missingDocuments(found.threads, source?.docs).map(name => 'File used in a chat: ' + name);
-      if (found.rich) {
-        for (const participant of missingCharacters(found)) missing.push('Character used in a chat: ' + (participant.name || participant.individualId));
-        for (const { individualId, omission } of found.prepared?.omissions || []) {
-          missing.push('File of the character ' + (found.characters.find(character => character.individualId === individualId)?.preview?.name || individualId) + ': ' + (omission.id || omission.reason || 'unavailable'));
-        }
-      }
-      if (damaged.length) content.append(el('h3', null, 'Damaged'), lines(damaged));
-      if (missing.length) content.append(el('h3', null, 'Not in this file'), lines(missing));
-      if (found.refusal) content.append(el('p', null, 'This backup cannot be restored as it is: ' + found.refusal));
-      else if (!damaged.length && !missing.length) content.append(el('p', null, 'Nothing in it is damaged or missing.'));
-      content.append(el('p', 'hint-text', 'This was only a check. Nothing was imported or changed.'));
+      const content = await describeContents(found);
       openAppDialog({ title: 'What is in this backup', content, actions: [{ label: 'Done', primary: true }] });
     } catch (err) {
       openAppDialog({ title: 'This file cannot be restored', content: el('p', null, err.message + ' This was only a check.'), actions: [{ label: 'OK', primary: true }] });
@@ -386,5 +392,5 @@ export function createHistoryIo(host) {
     updateChatAvailability();
     showToast('Chat history cleared.');
   }
-  return { exportHistory, importHistory, checkBackup, clearChatHistory, openContents, addContents };
+  return { exportHistory, importHistory, checkBackup, clearChatHistory, openContents, describeContents, addContents };
 }

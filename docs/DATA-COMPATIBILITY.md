@@ -99,6 +99,11 @@ and reopening the vault. The capture requires the raw plaintext encounter key
 to disappear. The upgrade suite requests the encounter projection for fixtures
 that carry it. Earlier fixtures retain their existing projection.
 
+Use `capture --hosted-copy-fixture FOUNDATION --out DIR` for a snapshot that holds `plc.hostedCopy.v1`. `FOUNDATION` is a copy of
+Platform's `foundation` folder: the build gets their module from it, and their library service runs on this machine during the capture. The
+hosted copy is set up through the visible controls; its token is then replaced by one that never opened anything. The capture needs a
+private build, because no released build has the module.
+
 A snapshot is needed when a stored format changes (the format-coverage test fails until one exists from a build that writes it) and at least every 15 releases.
 
 ## A newer store, an older vault, then the newer build again

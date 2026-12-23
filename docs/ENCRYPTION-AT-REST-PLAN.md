@@ -68,7 +68,7 @@ The machine-checked version of this table is `docs/evidence/encryption/storage-i
 | localStorage | `plc.voice.v2` | chosen voice and voice settings | `chat/voice/` |
 | localStorage | `plc.shell.collapsed`, `plc.offlineHint.v1`, `plc.lockSplash.v1`, `plc.speechInputUnusable` | UI state | shell, connection, lock |
 | localStorage | `plc.lock.v1` | lock verifier (PBKDF2 → AES-GCM of a constant) and auto-lock minutes | `chat/lock/lock.mjs`, `chat/crypto.mjs` |
-| localStorage | `plc.hostedCopy.v1` | prototype: device keys, token and state of a sealed hosted copy (`docs/HOSTED-COPY.md`) | `chat/recovery/hosted-copy.mjs` |
+| localStorage | `plc.hostedCopy.v1` | device keys, token and state of a sealed hosted copy (`docs/HOSTED-COPY.md`) | `chat/recovery/hosted-copy.mjs` |
 | sessionStorage | `chatConfig`, `chatModels`, `chatEndpointTokens` | provider config, model list, **API keys** | `chat/provider/provider-settings.mjs` |
 | sessionStorage | `plc.draft`, `plc.pendingToken.v1`, `promoDismissed` | transient | various |
 | IndexedDB | `plc-docs` / `docs` | attached and library documents | `chat/documents/doc-store.mjs` |

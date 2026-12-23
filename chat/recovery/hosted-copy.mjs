@@ -1,4 +1,4 @@
-// A sealed copy of the person's backup in a library service, and the devices that may read it (T3426, docs/HOSTED-COPY.md). PROTOTYPE: nothing in the page imports it yet.
+// A sealed copy of the person's backup in a library service, and the devices that may read it (T3426, docs/HOSTED-COPY.md). Its screens are hosted-copy-ui.mjs.
 //
 // Platform's module hosted-browser.mjs does the sealing, the signing and the service; it is handed in as `platform` and this file never names where it comes from.
 // What is here: which content is copied (the existing backup, built and read by the existing code), bringing a newer copy together with the chats here, where the
@@ -6,7 +6,8 @@
 //
 //   createHostedContent(host) -> { build, open, add, marks }   the backup as content, on top of chat/transfer/backups.mjs and chat/history/history-io.mjs
 //   createHostedCopy({ platform, storage, content, token?, lock?, pause?, tries? })
-//      -> { start, publishNow, restore, proposeThisDevice, acceptDevice, join, revokeDevice, recover, status, kit, approveDevice, deleteOlder, setToken, forget }
+//      -> { start, publishNow, restore, proposeThisDevice, acceptDevice, join, revokeDevice, recover, testRecovery, recoveryFile, recoveryFileSaved, changeRecovery, status, kit, approveDevice, deleteOlder,
+//           setToken, forget }
 //   newRecoveryKey() -> the text the person keeps; it is never stored here
 //
 // The one stored record (RECORD_KEY, class user) holds the device seeds, the token, Platform's pin record, the name of the copy the chats here were made from and that copy's marks
@@ -54,6 +55,10 @@ export const MESSAGES = Object.freeze({
   feature_unavailable: 'The service cannot do this for your copy. Ask the person who runs it for a newer version.',
   service_not_private: 'The address must begin with https://. Correct it and try again.',
   upload_refused: 'The service did not take the copy. The copy before it is still there; try again.',
+  recovery_file_old: 'This recovery file is older than the devices of the copy. Renew the recovery file, then test it again.',
+  file_unreadable: 'This is not a file or text of the hosted copy, or a part of it is missing. Take the whole of it and try again.',
+  file_other: 'This is a file or text of the hosted copy, but not the one needed here. Read again which one is asked for.',
+  file_newer: 'This was made by a newer version of the app. Update the app here and try again.',
   kit_invalid: 'This is not the device file for this copy. Get a new one from the device that manages the copy.',
   recovery_choice_required: 'Choose first whether there is a recovery key.',
   cannot_revoke_self: 'The device that manages the copy cannot remove itself. Choose another device.',
@@ -190,6 +195,8 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
     } catch (error) { throw plain(error); }
   }
 
+  /** Which devices and which key the last recovery file was made for. */
+  const filing = (members, recovery) => [recovery, ...[...members].sort()].join(' ');
   const deviceOf = (seeds) => platform.newDevice(seeds);
   const ownDevice = (record) => deviceOf(Object.fromEntries(SEEDS.map((name) => [name, unb64u(record.seeds[name])])));
   function serviceOf(record) {
@@ -278,14 +285,17 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
     /** Bring the newest copy in. A chat here is only ever continued, never cut or replaced. -> { added, updated, problems, complete, savedAt } */
     restore: () => run(async () => takeIn(await opened().restore())),
     /** On a new device. The person carries `request` to the managing device and compares `code` there, not through the service. */
-    proposeThisDevice: ({ address, token, library }) => run(() => begin('ask', { address, token, library }, async (given) => ({ request: await platform.proposeDevice({ service: given.service, library, device: given.device }), code: given.device.kid }))),
+    proposeThisDevice: ({ address, token, library }) => run(() => begin('ask', { address, token, library }, async (given) => {
+      const request = read().request ?? await platform.proposeDevice({ service: given.service, library, device: given.device });
+      await save({ request }); return { request, code: given.device.kid };   // kept: the person may come back to it after a reload
+    })),
     /** On the managing device. -> the kit: for the new device, and into the person's safe in place of the old one. */
     acceptDevice: (request, { code }) => run(() => opened().accept(request, { kid: code })),
     /** On the new device, with the kit from the managing one: join and bring the newest copy in. */
     join: ({ kit }) => run(async () => {
       const record = read(); if (record?.step !== 'ask') fail(record ? 'pin_exists' : 'not_started');
       if (!kit || kit.library !== record.library) fail('kit_invalid');
-      const hosted = await platform.joinHosted({ ...parts(record), kit }); await save({ step: 'on' });
+      const hosted = await platform.joinHosted({ ...parts(record), kit }); await save({ step: 'on', request: undefined });
       return takeIn(await hosted.restore());
     }),
     /** On the managing device. The removed device can still open older copies it can fetch: change the token, then deleteOlder(). -> the new kit */
@@ -298,14 +308,40 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
         await save({ step: 'on' }); return { ...await takeIn(newest), kit: await hosted.kit() };
       });
     }),
+    /**
+     * Open the newest copy with what is in a recovery file, as a device with the recovery key would, and give back what is in it. Nothing changes: not at the service, where joinHosted and restore
+     * only read, and not here, because the record of this visit is kept in memory. -> { found: what content.open gives, savedAt }
+     */
+    testRecovery: ({ recoveryKey, kit }) => run(async () => {
+      const record = read(); if (record?.step !== 'on') fail('not_started');
+      const device = deviceOf(await readRecoveryKey(recoveryKey)); if (!kit || kit.library !== record.library) fail('kit_invalid');
+      let held = null; const store = { read: async () => held, write: async (bytes) => { held = bytes; }, lock: async (fn) => fn() };
+      try {
+        const { bytes, time } = await (await platform.joinHosted({ service: serviceOf(record), store, device, kit })).restore();
+        return { found: await content.open(bytes), savedAt: time * 1000 };
+      } catch (error) {
+        if (['key_refused', 'device_revoked'].includes(error?.code)) fail('recovery_mismatch');
+        if (error?.code === 'signer_unknown') fail('recovery_file_old');
+        throw error;
+      }
+    }),
+    /** What belongs in the recovery file now: the key the person has, if it is the present one, and the present kit. */
+    recoveryFile: (recoveryKey) => run(async () => {
+      const { kid } = deviceOf(await readRecoveryKey(recoveryKey)), hosted = opened(), { library, members, recovery } = await hosted.status(); if (kid !== recovery) fail('recovery_mismatch');
+      return { address: read().address, library, recoveryKey, kit: await hosted.kit(), filing: filing(members, recovery) };
+    }),
+    /** The person saved that file on this device: `filing` says which devices and which key it is for. */
+    recoveryFileSaved: ({ filing: filed }) => run(() => save({ filed })),
+    /** On the managing device: another recovery key, for a lost or a seen one. The old one still opens the copies made before, until deleteOlder(). */
+    changeRecovery: (recoveryKey) => run(async () => { await opened().changeRecovery(deviceOf(await readRecoveryKey(recoveryKey)).publicKeys); }),
     /** What is known here, without the service; with `ask` also whether there is a newer copy. No key and no token is in it. */
     async status({ ask = false } = {}) {
       try {
         const record = read(); if (!record) return { state: 'off' };
-        const device = ownDevice(record).kid, base = { state: record.step, address: record.address, library: record.library, code: device, copy: record.copy, savedAt: record.savedAt, documents: record.documents, tokenNeeded: !(signIn ?? record.token ?? typed) };
+        const device = ownDevice(record).kid, base = { state: record.step, address: record.address, library: record.library, code: device, copy: record.copy, savedAt: record.savedAt, documents: record.documents, tokenNeeded: !(signIn ?? record.token ?? typed), ...(record.request && { request: record.request }) };
         if (record.step !== 'on' || base.tokenNeeded) return base;
         const { admin, members, recovery } = await platform.openHosted(parts(record)).status();
-        const known = { ...base, manages: admin === device, manager: admin, devices: [...members], recovery: recovery !== null };
+        const known = { ...base, manages: admin === device, manager: admin, devices: [...members], recovery: recovery !== null, fileCurrent: record.filed ? record.filed === filing(members, recovery) : null };
         if (!ask) return known;
         const { sequence, head } = await run(() => opened().sync()); return { ...known, sequence, head, newer: head !== read()?.copy };
       } catch (error) { throw plain(error); }
