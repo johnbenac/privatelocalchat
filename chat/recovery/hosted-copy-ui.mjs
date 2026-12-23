@@ -5,7 +5,7 @@
 //   h, row, card, btn: the Settings page's own helpers (chat/shell/shell.mjs)
 //   api (made in index.html): { load() -> Promise<{ copy, newRecoveryKey }>, describe(found) -> Promise<Node>, vaultOn(), download(name, text) }
 //   dialogs (window.plcDialogs): open({ title, content, actions }), confirm(title, message, label, { danger })
-import { HostedCopyError, MESSAGES } from './hosted-copy.mjs';
+import { HostedCopyError, MESSAGES, NEWEST_BROKEN } from './hosted-copy.mjs';
 import { readHostedFile, writeHostedFile } from './hosted-files.mjs';
 import { problemLine } from '../transfer/backup-contents.mjs';
 
@@ -23,7 +23,8 @@ export function createHostedCopyView({ h, row, card, btn, api, dialogs, toast })
   let loaded = null, drawing = 0, answered = '';   // answered: what was typed for "Join now", so that a failure does not lose it
   const load = () => (loaded ||= api.load().catch((error) => { loaded = null; throw error; }));
   const say = (text = '', bad = false) => { status.textContent = text; status.classList.toggle('error', bad); };
-  const words = (error) => (error instanceof HostedCopyError ? error.message : MESSAGES.unexpected);
+  /** `undone`: what did not happen, said when the newest copy itself is the trouble. */
+  const words = (error, undone = 'No copy at the service was changed or deleted.') => (error instanceof HostedCopyError ? error.message + (NEWEST_BROKEN.has(error.code) ? ' ' + undone : '') : MESSAGES.unexpected);
   const note = (text) => h('p', { class: 'set-note', text });
   const code = (value) => h('code', { class: 'hosted-code', text: readableCode(value) });
 
@@ -47,11 +48,11 @@ export function createHostedCopyView({ h, row, card, btn, api, dialogs, toast })
     return { area, wrap: h('div', { class: 'form-group' }, h('label', { for: id, text: label }), area, file, h('div', { class: 'hosted-actions' }, btn('Choose a file', () => file.click()))) };
   }
   /** A dialog with one step. It stays open, with everything typed in it, until the step has worked. `run` returns false to stay. */
-  function ask(name, content, label, run, { danger = false } = {}) {
+  function ask(name, content, label, run, { danger = false, undone } = {}) {
     const said = h('p', { class: 'set-note', role: 'alert' });
     return dialogs.open({ title: name, content: [...content, said], actions: [{ label: 'Cancel' }, { label, primary: true, danger, close: false, run: async (dialog, button) => {
       said.textContent = ''; said.classList.remove('error'); button.setAttribute('aria-busy', 'true'); button.disabled = true;
-      try { if (await withApproval(run) !== false) dialog.close(); } catch (error) { said.textContent = words(error); said.classList.add('error'); } finally { button.removeAttribute('aria-busy'); button.disabled = false; void refresh(); }
+      try { if (await withApproval(run) !== false) dialog.close(); } catch (error) { said.textContent = words(error, undone); said.classList.add('error'); } finally { button.removeAttribute('aria-busy'); button.disabled = false; void refresh(); }
     } }] });
   }
   const tell = (name, content, actions = [{ label: 'OK', primary: true }]) => dialogs.open({ title: name, content, actions });
@@ -112,7 +113,7 @@ export function createHostedCopyView({ h, row, card, btn, api, dialogs, toast })
   function newKey() {
     ask('Make a new recovery key', [note('For a lost recovery file, or one that somebody else has seen. The old key does not open any copy saved from now on. It still opens older copies until you delete them.')], 'Make a new key', async () => {
       const { copy, newRecoveryKey } = await load(), key = await newRecoveryKey(); await copy.changeRecovery(key); void showFile(key);
-    });
+    }, { undone: 'The recovery key was not changed: the old one is still the right one.' });
   }
   function addDevice({ address, library }) {
     const request = take('Request from the new device');
@@ -132,13 +133,15 @@ export function createHostedCopyView({ h, row, card, btn, api, dialogs, toast })
   function removeDevice(kid) {
     ask('Remove this device?', [code(kid), note('It cannot open any copy saved from now on. It can still open older copies that it can fetch or already has, and the chats on it stay there.')], 'Remove', async () => {
       await (await load()).copy.revokeDevice(kid);
-      tell('The device was removed', [note('It can still open older copies. Two steps close that: change the token at the service and enter the new one here, and delete the older copies. The recovery file should be renewed too.')],
-        [{ label: 'Later' }, { label: 'Delete older copies', run: () => deleteOlder() }, { label: 'Enter the new token', primary: true, run: () => newToken() }]);
-    }, { danger: true });
+      tell('The device was removed', [note('It can still open older copies. Two steps close that: change the token at the service and enter the new one here, and delete the older copies, once the newest one is checked. The recovery file should be renewed too.')],
+        [{ label: 'Later' }, { label: 'Check the newest copy', run: () => checkNewest() }, { label: 'Enter the new token', primary: true, run: () => newToken() }]);
+    }, { danger: true, undone: 'The device was not removed: it can still open the copies.' });
   }
   function newToken() { const token = field('Token', { type: 'password' }); ask('Enter the token', [token.wrap], 'Save', async () => { if (!token.input.value.trim()) throw new HostedCopyError('token_needed'); await (await load()).copy.setToken(token.input.value.trim()); }); }
-  async function deleteOlder() {
-    if (await dialogs.confirm('Delete older copies?', 'Only the newest copy stays at the service. A copy that somebody already fetched is not reached by this.', 'Delete older copies', { danger: true })) await act(async () => { const { deleted } = await (await load()).copy.deleteOlder(); return deleted ? 'Deleted: ' + many(deleted, 'older copy', 'older copies') + '.' : 'There were no older copies.'; }, 'Deleting older copies…');
+  /** Deleting is offered only after the newest copy was found good; deleteOlder() then looks at it once more. */
+  async function checkNewest() {
+    let good = false; await act(async () => { await (await load()).copy.checkNewest(); good = true; return 'The newest copy is good.'; }, 'Checking the newest copy…');
+    if (good && await dialogs.confirm('Delete older copies?', 'The newest copy was opened and is good. Only it stays at the service. A copy that somebody already fetched is not reached by this.', 'Delete older copies', { danger: true })) await act(async () => { const { deleted } = await (await load()).copy.deleteOlder(); return deleted ? 'Deleted: ' + many(deleted, 'older copy', 'older copies') + '.' : 'There were no older copies.'; }, 'Deleting older copies…');
   }
   function recover() {
     const file = take('Recovery file'), token = field('Token', { type: 'password' }), vouched = { approved: [], administrator: [] };
@@ -171,7 +174,7 @@ export function createHostedCopyView({ h, row, card, btn, api, dialogs, toast })
       row('Documents', 'Files in your library make the copy larger.', documents),
       ...(state.tokenNeeded ? [row('Token', 'Needed again: it is not kept on this device.', btn('Enter the token', newToken))] : [row('Token', 'If it was changed at the service.', btn('Enter a new token', newToken))]),
       ...(state.recovery ? [row('Recovery file', FILE[state.fileCurrent], h('div', { class: 'hosted-actions' }, btn('Test the recovery', testRecovery), btn('Renew the file', renewFile)))] : []),
-      ...(state.manages ? [row('Recovery key', 'For a lost or a seen recovery file.', btn('Make a new key', newKey)), row('Older copies', 'Kept at the service until you delete them.', btn('Delete older copies', deleteOlder))] : [])),
+      ...(state.manages ? [row('Recovery key', 'For a lost or a seen recovery file.', btn('Make a new key', newKey)), row('Older copies', 'Kept at the service until you delete them. That is offered when the newest copy was checked and is good.', btn('Check the newest copy', checkNewest))] : [])),
     h('h4', { text: 'Devices' }), h('ul', { class: 'hosted-devices', id: 'hostedDevices' }, state.devices.map(device)),
     h('div', { class: 'hosted-actions' }, state.manages ? btn('Add a device', () => addDevice(state)) : null, btn('Turn off here', turnOff, 'danger')),
     ...(state.manages ? [] : [note('Devices are added and removed on the device that manages the copy.')]),

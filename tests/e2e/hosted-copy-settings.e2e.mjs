@@ -4,7 +4,7 @@
 // Without PLC_PLATFORM_FOUNDATION it checks one thing: a build without the module shows nothing of it (that is every build people get now). With it:
 //   PLC_PLATFORM_FOUNDATION=<.../foundation> PLC_HOSTED_SCRATCH=<a new folder on a disk> [PLC_HOSTED_ONLY=<part of a name>] [PLC_HOSTED_SHOTS=<folder>] node tests/e2e/hosted-copy-settings.e2e.mjs
 import path from 'node:path';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, statSync } from 'node:fs';
 import { launch, assert } from './harness.mjs';
 import { startHostedService } from '../helpers/hosted-service.mjs';
 
@@ -32,7 +32,7 @@ if (!FOUNDATION) {
 
 const foundation = path.resolve(FOUNDATION), scratch = path.resolve(SCRATCH || 'hosted-scratch'); process.env.PLC_HOSTED_MODULE = foundation; mkdirSync(scratch, { recursive: true });
 const h = await launch({ port: 18491 }), secrets = new Set();
-const accounts = ['turns', 'removal', 'recovery', 'locked', 'phone'], service = await startHostedService({ foundation, folder: scratch, origins: [h.origin], accounts });
+const accounts = ['damaged', 'turns', 'removal', 'recovery', 'locked', 'phone'], service = await startHostedService({ foundation, folder: scratch, origins: [h.origin], accounts });
 const tokenOf = (name) => service.tokens[accounts.indexOf(name)];
 const files = new Map(); let count = 0;
 
@@ -136,7 +136,7 @@ try {
   await part('removal: a removed device is told, the token changes, older copies go', async (device) => {
     const token = tokenOf('removal'), a = await device('removal-a'); await a.write('MARKED before removal'); const { keep, file } = await setUp(a, token); await keep.getByRole('button', { name: 'Close' }).last().click(); await a.closed();
     const b = await device('removal-b'); await letIn(a, b, token); await a.open(); await a.box.getByRole('button', { name: 'Remove', exact: true }).click(); const sure = await a.titled('Remove this device?'); assert(/still open older copies/.test(await sure.innerText()), 'the limit is said'); await sure.getByRole('button', { name: 'Remove', exact: true }).click();
-    const after = await a.titled('The device was removed'); await after.getByRole('button', { name: 'Delete older copies' }).click(); await (await a.titled('Delete older copies?')).getByRole('button', { name: 'Delete older copies' }).click();
+    const after = await a.titled('The device was removed'); await after.getByRole('button', { name: 'Check the newest copy' }).click(); await (await a.titled('Delete older copies?')).getByRole('button', { name: 'Delete older copies' }).click();
     await a.page.waitForFunction(() => /older cop/.test(document.querySelector('#hostedCopyStatus').textContent)); assert((await a.codes()).length === 1, 'one device left');
     await a.write('MARKED after removal'); await a.open(); await a.press('Save now', /^Saved\./); await b.open(); await b.press('Restore', /was removed from the hosted copy/); assert(!(await b.chats()).flat().includes('MARKED after removal'), 'b has nothing new');
     await b.box.getByRole('button', { name: 'Turn off here' }).click(); await (await b.titled('Turn off the hosted copy here?')).getByRole('button', { name: 'Turn off here' }).click(); await b.box.getByRole('button', { name: 'Set up' }).waitFor(); assert((await b.chats()).flat().includes('MARKED before removal'), 'its chats stay');
@@ -148,6 +148,24 @@ try {
     await a.box.getByRole('button', { name: 'Make a new key' }).click(); await (await a.titled('Make a new recovery key')).getByRole('button', { name: 'Make a new key' }).click(); const fresh = await a.titled('Keep the recovery file'); secrets.add(await fresh.locator('#hostedRecoveryKey').textContent()); const next = await a.saveFile(fresh.getByRole('button', { name: 'Save the recovery file' }));
     await fresh.getByRole('button', { name: 'Test the recovery' }).click(); const ask = await a.titled('Test the recovery'); await ask.locator('textarea').fill(readFileSync(file, 'utf8')); await ask.getByRole('button', { name: 'Test', exact: true }).click(); await ask.locator('[role=alert]').filter({ hasText: 'does not open the newest copy' }).waitFor();
     assert(/The recovery file works/.test(await testRecovery(a, next)), 'the new one works');
+  });
+
+  // The service damages the newest copy. The module at 8c44a9b then also refuses to remove a device or to change the key (reported to Platform); with their fix these two go through, and the part says which it met.
+  await part('damaged: the newest copy is broken; it is said, and no older copy is offered for deletion', async (device) => {
+    const token = tokenOf('damaged'), a = await device('damaged-a'), list = () => readdirSync(service.folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /blobs/.test(f.parentPath)).map((f) => path.join(f.parentPath, f.name));
+    await a.write('MARKED before the damage'); const { keep } = await setUp(a, token); await keep.getByRole('button', { name: 'Close' }).last().click(); await a.closed(); const b = await device('damaged-b'); await letIn(a, b, token);
+    const old = new Set(list()); await b.write('MARKED in the broken copy', { fresh: true }); await b.open(); await b.press('Save now', /^Saved\./); const fresh = list().filter((f) => !old.has(f)); assert(old.size && fresh.length, 'there are older copies and a new one');
+    for (const f of fresh) { const bytes = readFileSync(f); bytes[bytes.length >> 1] ^= 1; writeFileSync(f, bytes); } const there = list().length;
+    const broken = /(damaged at the service|no longer has the newest copy).*No copy at the service was changed or deleted/; await a.open(); await a.press('Restore', broken); await a.press('Check the newest copy', broken); await a.page.waitForTimeout(500);
+    assert(await a.page.locator('.app-dialog').count() === 0 && !/Delete older/.test(await a.box.innerText()), 'deletion is not offered'); await a.shot('damaged-1'); assert((await a.chats()).length === 1 && list().length === there, 'nothing changed');
+    const met = [];
+    for (const [press, title, go, undone, done] of [['Remove', 'Remove this device?', 'Remove', 'The device was not removed', 'The device was removed'], ['Make a new key', 'Make a new recovery key', 'Make a new key', 'The recovery key was not changed', 'Keep the recovery file']]) {
+      await a.box.getByRole('button', { name: press, exact: true }).click(); const ask = await a.titled(title); await ask.getByRole('button', { name: go, exact: true }).click();
+      const said = ask.locator('[role=alert]').filter({ hasText: undone }), worked = a.page.locator(`.app-dialog h2:text-is("${done}")`); await said.or(worked).first().waitFor(); const refused = await said.isVisible(); met.push(`${go}: ${refused ? 'WAITING for the fixed module (refused, and said so)' : 'works'}`);
+      if (refused) { await a.shot('damaged-2-' + press.toLowerCase().replaceAll(' ', '-')); assert((await a.codes()).length === (press === 'Remove' ? 2 : (await a.codes()).length), 'the device is still in the list'); await ask.getByRole('button', { name: 'Cancel' }).click(); } else await a.page.locator('.app-dialog').last().getByRole('button', { name: press === 'Remove' ? 'Later' : 'Close' }).last().click();
+      await a.closed();
+    }
+    assert(list().filter((f) => old.has(f)).length === old.size, 'every older copy is still at the service'); return met.join('; ');
   });
 
   await part('recovery: every device is lost and the file brings the chats back', async (device) => {

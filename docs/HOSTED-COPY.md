@@ -4,6 +4,8 @@
 
 **No build that people receive offers it.** The screens are shown only when a build has Platform's module, and `scripts/hosted-module.mjs` is the one place that says where a build gets it: `PINNED` is `null` until the module is on Platform's main and vendored here. Then `PINNED` names the vendored folder. Until then a developer's machine can name a folder with `PLC_HOSTED_MODULE=<foundation>`; a build in CI refuses that. The build publishes the entry and exactly what it imports, and tells the page with `window.APP_BUILD.hostedModule`.
 
+**Do not pin b4e4f29 or 8c44a9b.** Platform's review found that a broken newest copy blocks restore, revoke and changeRecovery there, and that their `deleteOlder` can delete the last good copies when the newest has a bad device list. The version to pin is a later one with both fixed.
+
 ## The screens
 
 Settings > Data controls > Hosted copy, and nowhere else (`chat/recovery/hosted-copy-ui.mjs`). Nothing is loaded before the person opens Data controls, and nothing is asked of a service before a button is pressed.
@@ -12,7 +14,9 @@ Settings > Data controls > Hosted copy, and nowhere else (`chat/recovery/hosted-
 - **Save now** and **Restore**. There is no automatic saving.
 - **Add a device**: three texts are carried by hand, copied or as files: the invitation to the new device, its request back, the answer to it. The person compares the code on both screens. The codes are Platform's names of the devices; their data holds no other name, so the list shows the codes and which one is this device.
 - **Remove a device**: then offers to enter a new token and to delete the older copies, because a removed device can still open those.
-- **Recover**, **Make a new recovery key**, **Delete older copies**, **Enter a new token**, **Turn off here**.
+- **Recover**, **Make a new recovery key**, **Check the newest copy**, **Enter a new token**, **Turn off here**.
+- **Older copies** can be deleted only after the newest one was fetched, opened with the right device list and read whole as a backup (`checkNewest`). `deleteOlder` looks once more in the same step. If the newest is not good, nothing is deleted and deleting is not offered, because an older copy may be the only good one. A copy that another device saves between this look and the deletion is not looked at.
+- When the newest copy is broken, every step says so and says what did not happen (`NEWEST_BROKEN`): the device was not removed, the key was not changed, no copy was deleted.
 - A device this one does not know (`signer_unknown`) is never accepted silently: its code is shown and the person decides.
 
 The texts and the recovery file are `plc-hosted-copy/1` (`chat/recovery/hosted-files.mjs`), told apart by `kind`: `recovery` (address, library, recovery key, kit), `invitation` (address, library), `request` (library, code, request), `answer` (library, kit). The token is in none of them. The record remembers which devices and key the last recovery file was saved for, so the section can say that the file is old.

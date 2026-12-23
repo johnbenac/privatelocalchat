@@ -2,7 +2,7 @@
 // `after`, the pin record, the devices and the recovery key, and seals nothing. The proof against their module and a real service is tests/e2e/hosted-copy.e2e.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_CONTENT_BYTES, MESSAGES, RECORD_KEY, HostedCopyError, createHostedCopy, newRecoveryKey } from '../chat/recovery/hosted-copy.mjs';
+import { MAX_CONTENT_BYTES, MESSAGES, NEWEST_BROKEN, RECORD_KEY, HostedCopyError, createHostedCopy, newRecoveryKey } from '../chat/recovery/hosted-copy.mjs';
 import { createAppStorage, memoryStorage } from '../chat/vault/vault-store.mjs';
 import { createVault } from '../chat/vault/vault.mjs';
 import { createMemoryAdapter } from '../chat/vault/vault-db.mjs';
@@ -21,14 +21,14 @@ const hex = (bytes) => Buffer.from(bytes).toString('hex');
 
 /** One library at a service. `cut(step)` is asked before and after the commit and may throw, as a lost line does. */
 function standIn() {
-  const s = { token: TOKEN, copies: [], members: new Set(), out: new Set(), admin: null, recovery: null, made: false, cut: () => {}, fault: null };
+  const s = { token: TOKEN, copies: [], members: new Set(), out: new Set(), admin: null, recovery: null, made: false, broken: null, repaired: false, deletions: 0, cut: () => {}, fault: null };
   const text = (b) => new TextDecoder().decode(b), head = () => s.copies.length;
   const call = async (service) => { await tick(); const token = typeof service.token === 'function' ? await service.token() : service.token; if (token !== s.token) refuse('unauthenticated', { unauthorized: true }); if (s.fault) refuse(...[s.fault].flat()); };
   const readPin = async (store) => { const b = await store.read(); if (!b) refuse('pin_missing'); return JSON.parse(text(b)); };
   const put = (store, pin) => store.write(new TextEncoder().encode(JSON.stringify(pin)));
   const kit = () => ({ library: 'library:1', inside: 'the module\'s own' });
   const openHosted = ({ service, store, device }) => {
-    const newest = async (store) => { if (!head()) refuse('nothing_published'); if (!s.members.has(device.kid) && device.kid !== s.recovery) refuse(s.out.has(device.kid) ? 'device_revoked' : 'key_refused'); const c = s.copies.at(-1); await put(store, { base: head() }); return { bytes: c.bytes.slice(), copy: 'commit:' + head(), time: c.time }; };
+    const newest = async (store) => { if (!head()) refuse('nothing_published'); if (!s.members.has(device.kid) && device.kid !== s.recovery) refuse(s.out.has(device.kid) ? 'device_revoked' : 'key_refused'); if (s.broken) refuse(s.broken, { found: 'a field of a later version' }); const c = s.copies.at(-1); await put(store, { base: head() }); return { bytes: c.bytes.slice(), copy: 'commit:' + head(), time: c.time }; };
     return {
       kit: async () => { await readPin(store); return kit(); },
       status: async () => { await readPin(store); return { library: 'library:1', admin: s.admin, members: [...s.members], recovery: s.recovery }; },
@@ -44,9 +44,10 @@ function standIn() {
         s.copies.push({ bytes: bytes.slice(), time: 1000 + from }); await s.cut('after');
         await put(store, { base: head() }); return { copy: 'commit:' + head() };
       }),
-      changeRecovery: (publicKeys) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); s.recovery = 'kid:' + publicKeys; }),
+      deleteOlder: () => store.lock(async () => { await call(service); s.deletions++; const deleted = s.copies.slice(0, -1).filter(Boolean).length; s.copies.fill(null, 0, -1); return { deleted, skipped: [], note: 'a field of a later version' }; }),   // as in 8c44a9b: it does not look at the device list
+      changeRecovery: (publicKeys) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); if (s.broken && !s.repaired) refuse(s.broken); s.recovery = 'kid:' + publicKeys; }),
       accept: (request, { kid }) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); if (request.kid !== kid) refuse('device_not_approved'); s.members.add(kid); return kit(); }),
-      revoke: (kid) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); s.members.delete(kid); s.out.add(kid); return kit(); }),
+      revoke: (kid) => store.lock(async () => { await call(service); if (s.admin !== device.kid) refuse('not_administrator'); if (s.broken && !s.repaired) refuse(s.broken); s.members.delete(kid); s.out.add(kid); return kit(); }),
     };
   };
   s.platform = {
@@ -267,4 +268,25 @@ test('what is carried by hand: each text is read back as what it is, and anythin
     assert.throws(() => readHostedFile(kind, text.slice(0, -5)), code('file_unreadable')); assert.throws(() => readHostedFile(kind, text.replace('/1"', '/2"')), code('file_newer'));
   }
   for (const text of ['', 'null', '[]', '{}', '{"format":"plc-backup/1"}', '{"format":"plc-hosted-copy/1","kind":"toString"}']) assert.throws(() => readHostedFile('recovery', text), code('file_unreadable'), text);
+});
+
+test('a newest copy that is not good: every step says so, and no older copy is deleted until the newest is good again', async () => {
+  const s = standIn(), a = await first(s), b = await second(s, a); await a.write('two', 'more'); await a.copy.publishNow(); const copies = s.copies.length; assert.ok(copies > 1);
+  for (const broken of ['copy_altered', 'copy_missing', 'list_refused']) {
+    s.broken = broken; assert.ok(NEWEST_BROKEN.has(broken)); const before = [a.said(), a.record().copy];
+    for (const step of [() => a.copy.checkNewest(), () => a.copy.deleteOlder(), () => a.copy.restore(), () => a.copy.revokeDevice(b.code), async () => a.copy.changeRecovery(await newRecoveryKey())]) await assert.rejects(step(), code(broken));
+    assert.deepEqual([s.copies.length, s.deletions, s.members.size], [copies, 0, 2]); assert.deepEqual([a.said(), a.record().copy], before);
+  }
+  s.broken = null; const good = s.copies.at(-1).bytes, spoil = (change) => { const d = JSON.parse(new TextDecoder().decode(good)); change(d); s.copies.at(-1).bytes = new TextEncoder().encode(JSON.stringify(d)); };
+  for (const [bytes, name] of [[() => { s.copies.at(-1).bytes = good.slice(0, 40); }, 'copy_unreadable'], [() => spoil((d) => { d.threads = []; }), 'newest_damaged'], [() => spoil((d) => { d.threads[0].messages = 'x'; }), 'newest_damaged'], [() => spoil((d) => { d.format = 'plc-backup/9'; }), 'newer_format']]) {
+    bytes(); for (const step of ['checkNewest', 'deleteOlder']) await assert.rejects(a.copy[step](), (e) => code(name)(e) || (name === 'newest_damaged' && code('copy_unreadable')(e)), name); assert.deepEqual([s.copies.length, s.deletions], [copies, 0], name);
+  }
+  s.copies.at(-1).bytes = good; assert.ok((await a.copy.checkNewest()).savedAt > 0); assert.equal(s.deletions, 0, 'a check deletes nothing');
+  assert.equal((await a.copy.deleteOlder()).deleted, copies - 1); assert.deepEqual([s.copies.filter(Boolean).length, s.deletions], [1, 1]);
+  await b.write('three', 'after the check'); await b.copy.publishNow(); await a.copy.checkNewest(); await a.write('four', 'x'); await a.copy.publishNow(); assert.ok(a.said().includes('after the check'), 'a check does not count as having brought the copy in');
+});
+
+test('when the module can remove a device although the newest copy is broken, the screens\' part needs no change', async () => {
+  const s = standIn(), a = await first(s), b = await second(s, a); s.broken = 'copy_altered'; s.repaired = true;
+  await a.copy.revokeDevice(b.code); assert.ok(!s.members.has(b.code)); await a.copy.changeRecovery(await newRecoveryKey()); await assert.rejects(a.copy.deleteOlder(), code('copy_altered')); assert.equal(s.deletions, 0);
 });

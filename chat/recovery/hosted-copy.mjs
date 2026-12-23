@@ -6,8 +6,8 @@
 //
 //   createHostedContent(host) -> { build, open, add, marks }   the backup as content, on top of chat/transfer/backups.mjs and chat/history/history-io.mjs
 //   createHostedCopy({ platform, storage, content, token?, lock?, pause?, tries? })
-//      -> { start, publishNow, restore, proposeThisDevice, acceptDevice, join, revokeDevice, recover, testRecovery, recoveryFile, recoveryFileSaved, changeRecovery, status, kit, approveDevice, deleteOlder,
-//           setToken, forget }
+//      -> { start, publishNow, restore, proposeThisDevice, acceptDevice, join, revokeDevice, recover, testRecovery, recoveryFile, recoveryFileSaved, changeRecovery, status, kit, approveDevice, checkNewest,
+//           deleteOlder, setToken, forget }
 //   newRecoveryKey() -> the text the person keeps; it is never stored here
 //
 // The one stored record (RECORD_KEY, class user) holds the device seeds, the token, Platform's pin record, the name of the copy the chats here were made from and that copy's marks
@@ -55,6 +55,7 @@ export const MESSAGES = Object.freeze({
   feature_unavailable: 'The service cannot do this for your copy. Ask the person who runs it for a newer version.',
   service_not_private: 'The address must begin with https://. Correct it and try again.',
   upload_refused: 'The service did not take the copy. The copy before it is still there; try again.',
+  newest_damaged: 'Part of the newest copy is damaged. An older copy may be the only good one.',
   recovery_file_old: 'This recovery file is older than the devices of the copy. Renew the recovery file, then test it again.',
   file_unreadable: 'This is not a file or text of the hosted copy, or a part of it is missing. Take the whole of it and try again.',
   file_other: 'This is a file or text of the hosted copy, but not the one needed here. Read again which one is asked for.',
@@ -86,6 +87,9 @@ export const MESSAGES = Object.freeze({
   no_locks: 'This browser cannot keep several tabs apart, so the hosted copy cannot be used in it. Use a newer browser.',
   unexpected: 'Something went wrong that the app does not know. Nothing here was deleted; reload the app and try again.',
 });
+
+/** Codes that say the newest copy itself is not good. Nothing was sent then: every step reads that copy before it changes anything. */
+export const NEWEST_BROKEN = new Set(['copy_missing', 'copy_altered', 'list_refused', 'copy_unreadable', 'newest_damaged']);
 
 /** `message` is the sentence; `code` its name. Never a cause: an error of the browser or of a parser can quote the chats, an address or a header. */
 export class HostedCopyError extends Error {
@@ -268,6 +272,11 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
     }
   }
 
+  async function checked(hosted) {
+    const { bytes, time } = await hosted.restore(), found = await content.open(bytes);
+    if (!found.threads.length || found.problems.length) fail('newest_damaged'); return { savedAt: time * 1000 };
+  }
+
   return Object.freeze({
     /** Make the library with this device as its manager and save the first copy. `recoveryKey`: from newRecoveryKey(), or null for none, said aloud. -> { kit, copy, ... } */
     start: ({ address, token, recoveryKey, documents = false }) => run(async () => {
@@ -348,7 +357,10 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
     },
     kit: () => run(() => opened().kit()),
     approveDevice: (code, { administrator = false } = {}) => run(() => opened().approve(code, { administrator })),
-    deleteOlder: () => run(() => opened().deleteOlder()),
+    /** Is the newest copy good: can it be fetched, opened with the right device list, and read whole as a backup? Throws what is wrong with it. Brings nothing in here. -> { savedAt } */
+    checkNewest: () => run(() => checked(opened())),
+    /** Every copy but the newest. The newest is checked first, in the same step: when it is not good, an older one may be the only good one, and nothing is deleted. */
+    deleteOlder: () => run(async () => { const hosted = opened(); await checked(hosted); return hosted.deleteOlder(); }),
     setToken: (token) => run(async () => { if (!read()) fail('not_started'); await save({ token: keepable(token) }); }),
     /** Remove this browser's keys and record. The copy at the service stays, and so do the chats here. */
     forget: () => run(async () => { await write(null); typed = null; }),
