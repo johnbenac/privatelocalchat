@@ -31,7 +31,7 @@ export function buildTo(dir, {root = process.cwd(), target = 'runkit'} = {}) {
   if (!out.startsWith(root + path.sep)) throw new Error('The snapshot folder must be inside the repository');
   // a snapshot is of the standard build: nothing the caller's environment says about the manifest or the operator configuration is allowed to change it
   const env = {...process.env, ...TARGETS[target], BUILD_OUT_DIR: path.relative(root, out)};
-  for (const key of ['SITE_JSON_PATH', 'SITE_CONFIG_PATH', 'APP_CONFIG_OVERRIDE']) delete env[key];
+  for (const key of ['SITE_JSON_PATH', 'SITE_CONFIG_PATH', 'APP_CONFIG_OVERRIDE', 'PLC_HOSTED_MODULE']) delete env[key];
   execFileSync(process.execPath, ['scripts/build.mjs'], {cwd: root, env, stdio: 'pipe'});
   return out;
 }

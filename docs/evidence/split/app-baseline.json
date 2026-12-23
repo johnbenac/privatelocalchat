@@ -8,7 +8,7 @@
   "SOURCE_DATE_EPOCH": "0",
   "SITE_DIR": ""
  },
- "fileCount": 434,
+ "fileCount": 436,
  "files": {
   "404.html": {
    "bytes": 101,
@@ -99,8 +99,8 @@
    "sha256": "0de05304e1a9c7280393b2c71942f691de16221aae843269ae9055090eda3543"
   },
   "index.html": {
-   "bytes": 112306,
-   "sha256": "8c72bafc63c00bf206d4dbe5f73cab271815a0522bb205cbadd99e9c095b7ba2"
+   "bytes": 113595,
+   "sha256": "1f076be357410de90ecabd550bbc61c135c80cd2ea161e3e55319c834b073494"
   },
   "manifest.webmanifest": {
    "bytes": 635,
@@ -495,8 +495,8 @@
    "sha256": "7459d50ff5a1775d7d42c83078d41980e99f33733758e8d3240edb4e373e9c72"
   },
   "releases/0000000000000000000000000000000000000000/chat/history/history-io.mjs": {
-   "bytes": 26595,
-   "sha256": "64975c6b74328fb18959e48d326d81701992eca0bc15d1c19fbd53a388ea28bc"
+   "bytes": 26807,
+   "sha256": "123ffc0f65260306e427299a34db2ee4880b6c3f8b637d84af00ee1ce796bf44"
   },
   "releases/0000000000000000000000000000000000000000/chat/icons.mjs": {
    "bytes": 8287,
@@ -738,13 +738,21 @@
    "bytes": 14160,
    "sha256": "8cb2028fce9712896fbf367290cc35dc622224a7d0a0d58497d7e38b688b622a"
   },
+  "releases/0000000000000000000000000000000000000000/chat/recovery/hosted-copy-ui.mjs": {
+   "bytes": 22183,
+   "sha256": "d1690e72ff0e7a4256575b2f82065099116f66c997c3db6676a128f40df05b84"
+  },
   "releases/0000000000000000000000000000000000000000/chat/recovery/hosted-copy.mjs": {
-   "bytes": 27039,
-   "sha256": "8566c14065415b7a36e66d95a65a8acae63319b391a71023ce4ed4817061d85c"
+   "bytes": 31296,
+   "sha256": "c913e28f26a9e7835ee2399e45bdc3328a0402a2c452ac507babd3856a545dfd"
+  },
+  "releases/0000000000000000000000000000000000000000/chat/recovery/hosted-files.mjs": {
+   "bytes": 2066,
+   "sha256": "bad9d98bf6dddc7ea2d818b3d9ff36b337f4d31c04d9f5c4dd4b40331ba1338b"
   },
   "releases/0000000000000000000000000000000000000000/chat/recovery/joined-chats.mjs": {
-   "bytes": 8678,
-   "sha256": "a2550b7c35c80e32329b7d0768bf8dd48e0f5f99e6104d6177d5509f0eb4c7c5"
+   "bytes": 8918,
+   "sha256": "92146f7be7c6a739420f2440cf14fc200b40703e999411a0691d91a0f6265df2"
   },
   "releases/0000000000000000000000000000000000000000/chat/roberta/intent-router.mjs": {
    "bytes": 16410,
@@ -775,8 +783,8 @@
    "sha256": "f498538d5f55ea61f7d57f91167e3795f9e544ef0367c92cdd78caf5de98d98a"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell.css": {
-   "bytes": 48759,
-   "sha256": "7256e21ac070bfe392f41bbb8c9ed1d47818fa6aed7f4139cf2854ad138213ff"
+   "bytes": 49538,
+   "sha256": "e804af897283b4528dd176006678b9730dc26f782ec2d48575c626523580eb31"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell/connection-note.mjs": {
    "bytes": 2305,
@@ -815,8 +823,8 @@
    "sha256": "54174b1b0e1848cb5c6c3316ea269b33f76dbe9a9ff529a019a4396da6905094"
   },
   "releases/0000000000000000000000000000000000000000/chat/shell/shell.mjs": {
-   "bytes": 55642,
-   "sha256": "97d685289412a002f75f1181124242a06d7f981ff6c8daef49e88dd830cb1142"
+   "bytes": 56074,
+   "sha256": "78e51323500774fd25c2c537cb7adb064f329c03f943cc253c5f8ecbe554e60f"
   },
   "releases/0000000000000000000000000000000000000000/chat/site/site-links.mjs": {
    "bytes": 5846,
@@ -859,8 +867,8 @@
    "sha256": "87747e32150714463c6f32293b76f28916086a6b99dfa084c99db1f10a4f7c0f"
   },
   "releases/0000000000000000000000000000000000000000/chat/transfer/file-formats.mjs": {
-   "bytes": 3779,
-   "sha256": "b60c751d0aa20b57ca73ca1f53fe394e60c4b3a2fce12e33354bd99b3ae58818"
+   "bytes": 4044,
+   "sha256": "7bd40dfb394ffa84ecfa04f202b4104f074ce773dfbd90024ad847d778f7a347"
   },
   "releases/0000000000000000000000000000000000000000/chat/transfer/foreign-import.mjs": {
    "bytes": 3987,
@@ -1163,8 +1171,8 @@
    "sha256": "3337cdc9db24cf83a39e95fe1cf2d81b7306efff853e11dc34a4c803508b9954"
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
-   "bytes": 63792,
-   "sha256": "5b21a24df478e74099cdd1a5000a7d806dd6ce28dec5592a4620cbd46808067b"
+   "bytes": 64099,
+   "sha256": "840ec7ffd6d0ea52899bf2cdfbce6bb4a048a18782cec6232ff573fe9e05a51c"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4969,
@@ -1739,8 +1747,8 @@
    "sha256": "802e46c9e6bf5a295ed08ff9debdd12d3d5c3b6f16d898ffac0ed6a7b40b06f4"
   },
   "sw.js": {
-   "bytes": 41394,
-   "sha256": "ce45b2b520ed75f2a08dfe3ae97a8f818f72d24bdd38526372740f30c6d436f8"
+   "bytes": 41564,
+   "sha256": "7ddde8d2ba169164de725417845795b5c3e6f93536fadb9753da3f7a15f4a516"
   },
   "version.json": {
    "bytes": 170,
