@@ -190,7 +190,7 @@ textarea::placeholder, input::placeholder { color: var(--plc-muted); opacity: 1;
 .message.excluded { opacity: 0.6; border: 0; }
 .message.excluded .message-body { outline: 1px dashed var(--plc-border); outline-offset: 2px; }
 .message-model { margin-top: 0.4rem; font-size: 0.78rem; color: var(--plc-muted); }
-.message-meta { margin-top: 0.4rem; font-size: 0.82rem; color: var(--plc-muted); }
+.message-meta, .sent-details { margin-top: 0.4rem; font-size: 0.82rem; color: var(--plc-muted); }
 .message-meta .badge { border-radius: var(--plc-radius-control); border: 0; background: var(--plc-warning-tint); color: var(--plc-warning); padding: 0.3rem 0.65rem; display: inline-block; }
 .message-meta.failed .badge { background: var(--plc-danger-tint); color: var(--plc-danger); }
 .message-actions { gap: 0.15rem; margin-top: 0.25rem; opacity: 1; }

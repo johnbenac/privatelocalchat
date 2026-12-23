@@ -11,7 +11,8 @@ const configure=async(cfg)=>{
  await page.evaluate(c=>{const old=JSON.parse(sessionStorage.getItem('chatConfig')||'{}');sessionStorage.setItem('chatConfig',JSON.stringify({...old,...c}));},cfg);
  await page.reload();await page.waitForSelector('#messageInput');await page.waitForFunction(()=>window.__plcBooted===true&&Boolean(window.plcShell));await page.waitForFunction(()=>!document.querySelector('#messageInput').disabled);
 };
-const ask=async text=>{await page.click('#newChatBtn');await page.fill('#messageInput',text);await page.click('#sendBtn');await done();};
+// The status line keeps the last reply's words: clear it first, so done() sees only the new reply's final status (T3061).
+const ask=async text=>{await page.click('#newChatBtn');await page.evaluate(()=>{document.querySelector('#generationStatus').textContent='';});await page.fill('#messageInput',text);await page.click('#sendBtn');await done();};
 const lastChat=async(re)=>{const all=await reqs();return [...all].reverse().find(r=>re.test(r.url));};
 try{
  const base=`http://127.0.0.1:${h.api.port}/v1`;

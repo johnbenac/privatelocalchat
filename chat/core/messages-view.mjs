@@ -149,7 +149,7 @@ export function createMessagesView(host) {
 
   // "What was sent": closed until it is opened, and filled then, so it shows the newest outcome. Text only (textContent): a record can come from an imported file.
   function sentDetails(msg) {
-    const box = el('details', 'message-meta sent-details'), body = el('div');
+    const box = el('details', 'sent-details'), body = el('div');
     box.append(el('summary', null, 'What was sent'), body);
     box.addEventListener('toggle', () => {
       if (!box.open) return;
