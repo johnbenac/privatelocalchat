@@ -280,6 +280,54 @@
     "releases/*/chat/models/discovery.mjs"
    ],
    "why": "The three schema identifiers of the published catalogue (catalogue, discovery block, manifest) are wire data the file validates against; they name no service or host, and the operator supplies the catalogue address."
+  },
+  {
+   "rule": "programme-internal-name",
+   "paths": [
+    "releases/*/vendor/hosted-copy/library/device-recovery.mjs"
+   ],
+   "why": "Fixed labels of the pinned module's signed and sealed data; another word would make the copies of other devices unreadable. They name no service or host.",
+   "match": "^cosmoshot"
+  },
+  {
+   "rule": "programme-internal-name",
+   "paths": [
+    "releases/*/vendor/hosted-copy/library/wire.mjs"
+   ],
+   "why": "Fixed labels of the pinned module's signed and sealed data; another word would make the copies of other devices unreadable. They name no service or host.",
+   "match": "^cosmoshot"
+  },
+  {
+   "rule": "programme-internal-name",
+   "paths": [
+    "releases/*/vendor/hosted-copy/library/profile/profile.mjs"
+   ],
+   "why": "Fixed labels of the pinned module's signed and sealed data; another word would make the copies of other devices unreadable. They name no service or host.",
+   "match": "^cosmoshot"
+  },
+  {
+   "rule": "programme-internal-name",
+   "paths": [
+    "releases/*/vendor/hosted-copy/private-archive/hosted-protocol.mjs"
+   ],
+   "why": "Fixed labels of the pinned module's signed and sealed data; another word would make the copies of other devices unreadable. They name no service or host.",
+   "match": "^cosmoshot"
+  },
+  {
+   "rule": "programme-internal-name",
+   "paths": [
+    "releases/*/vendor/hosted-copy/private-archive/hosted-browser.mjs"
+   ],
+   "why": "Fixed labels of the pinned module's signed and sealed data; another word would make the copies of other devices unreadable. They name no service or host.",
+   "match": "^cosmoshot"
+  },
+  {
+   "rule": "other-app-names",
+   "paths": [
+    "releases/*/vendor/hosted-copy/private-archive/object-format.mjs"
+   ],
+   "why": "A fixed name in the pinned module's file format; it is data, not a mention of another app.",
+   "match": "^cosmogenitor"
   }
  ],
  "allowedHosts": [
@@ -335,7 +383,8 @@
     "releases/*/runtime/providers/LICENSE",
     "releases/*/vendor/resource-profiles-validator/LICENSE",
     "releases/*/vendor/connector-browser-esm/LICENSE",
-    "releases/*/vendor/private-exchange/LICENSE"
+    "releases/*/vendor/private-exchange/LICENSE",
+    "releases/*/vendor/hosted-copy/LICENSE"
    ],
    "why": "Addresses in the text of the GNU General Public License."
   },
@@ -363,7 +412,8 @@
     "paulmillr.com"
    ],
    "paths": [
-    "releases/*/runtime/providers/vendor/noble-hashes/*/LICENSE"
+    "releases/*/runtime/providers/vendor/noble-hashes/*/LICENSE",
+    "releases/*/vendor/hosted-copy/library/profile/vendor/noble/*/LICENSE"
    ],
    "why": "The author's address in a vendored library's licence."
   },
