@@ -4,14 +4,15 @@
 // What is here: which content is copied (the existing backup, built and read by the existing code), bringing a newer copy together with the chats here, where the
 // device's keys live, and one plain sentence for every refusal.
 //
-//   createHostedContent(host) -> { build, open, add }   the backup as content, on top of chat/transfer/backups.mjs and chat/history/history-io.mjs
+//   createHostedContent(host) -> { build, open, add, marks }   the backup as content, on top of chat/transfer/backups.mjs and chat/history/history-io.mjs
 //   createHostedCopy({ platform, storage, content, token?, lock?, pause?, tries? })
 //      -> { start, publishNow, restore, proposeThisDevice, acceptDevice, join, revokeDevice, recover, status, kit, approveDevice, deleteOlder, setToken, forget }
 //   newRecoveryKey() -> the text the person keeps; it is never stored here
 //
-// The one stored record (RECORD_KEY, class user) holds the device seeds, the token, Platform's pin record and the name of the copy the chats here were made from. It is read and written
-// only through `storage`, the vault's store (chat/vault/vault-store.mjs `app`): sealed when the vault is on. No export or backup reads it.
+// The one stored record (RECORD_KEY, class user) holds the device seeds, the token, Platform's pin record, the name of the copy the chats here were made from and that copy's marks
+// (joined-chats.mjs). It is read and written only through `storage`, the vault's store (chat/vault/vault-store.mjs `app`): sealed when the vault is on. No export or backup reads it.
 import { refuseIfNewer } from '../transfer/file-formats.mjs';
+import { joinChats, marksOf } from './joined-chats.mjs';
 
 export const RECORD_KEY = 'plc.hostedCopy.v1';
 const RECORD_FORMAT = 1, LOCK = 'plc-hosted-copy', SEEDS = ['ed25519', 'mldsa65', 'xwing'];
@@ -63,6 +64,7 @@ export const MESSAGES = Object.freeze({
   // this file's own
   content_too_large: 'Your chats are too large for one copy (the limit is about 512 MB). Leave the documents out, or delete large chats, and try again.',
   nothing_to_copy: 'There are no saved chats here, so no copy was made. Restore the copy or write a chat first.',
+  reply_running: 'A reply is still being written in a chat that also changed on another device. Wait until it is finished, then do the same thing again.',
   copy_incomplete: 'Part of the newest copy could not be put back here, so it was not replaced. Look at the list, make room or update the app, then try again.',
   copy_unreadable: 'The newest copy opened, but it is not a backup this app can read. Nothing was changed; save a new copy from a device that has your chats.',
   newer_format: 'The newest copy was made by a newer version of the app. Nothing was changed; update the app here and try again.',
@@ -114,14 +116,11 @@ async function readRecoveryKey(text) {
 // ---- the content: the existing backup ----------------------------------------------------------------------------------------------------------------------------------------
 // Parts whose loss would be a loss of something the person wrote. A preset, look or preference that differs is the existing rule "what is here is kept", so it is told and does not stop a copy.
 const MUST_ARRIVE = new Set(['chats', 'docs', 'folders', 'memory']);
-const words = (thread) => thread.messages.map((m) => JSON.stringify([m.role, m.content]));
-/** Is `thread` an earlier state of the same chat here? Then everything in it is here already and the merge need not keep it as a second chat. */
-const isEarlier = (thread, here) => {
-  if (!here || here.title !== thread.title || here.systemPrompt !== thread.systemPrompt || here.messages.length < thread.messages.length) return false;
-  const now = words(here); return words(thread).every((w, i) => w === now[i]);
-};
+const WRITING = new Set(['streaming', 'preparing']);
+const isWriting = (thread) => (thread?.messages || []).some((m) => WRITING.has(m?.status));
 
-/** host: buildBackup (chat/transfer/backups.mjs), openContents, addContents (chat/history/history-io.mjs), persistThreads, threads(), storedThreads() (the raw saved list), model (chat/threads.mjs) */
+/** host: buildBackup (chat/transfer/backups.mjs), openContents, addContents (chat/history/history-io.mjs), persistThreads, threads(), storedThreads() (the raw saved list), model (chat/threads.mjs),
+ *  writing()? the id of the chat a reply is being made for, also before its first word */
 export function createHostedContent(host) {
   return {
     /** The chats come from storage, not from this tab's memory: another tab may have brought a newer copy in, and the name of that copy is in the shared record. */
@@ -135,13 +134,18 @@ export function createHostedContent(host) {
       if (data?.format !== 'plc-backup/1') fail('copy_unreadable');
       try { return await host.openContents(data); } catch { return fail('copy_unreadable'); }
     },
-    /** -> { added, problems }: what is new here, and every item that is in the copy and not here afterwards. */
-    async add(found) {
-      const here = new Map(host.threads().map((t) => [t.id, t]));
-      const result = await host.addContents({ ...found, threads: found.threads.filter((t) => !isEarlier(t, here.get(t.id))) });
+    /** -> { added, updated, problems }: how many chats are new here, how many went on in place, and every item that is in the copy and not here afterwards. `marks`: of the copy both know. */
+    async add(found, marks = {}) {
+      const list = () => host.storedThreads().filter((t) => t && !t.temporary);
+      const plan = (here) => {
+        const writing = new Set([host.writing?.(), ...[...list(), ...host.threads()].filter(isWriting).map((t) => t.id)]);   // in this tab or in another one
+        try { return joinChats(here, found.threads, { marks, live: (id) => writing.has(id) }); } catch (error) { if (error.waiting) fail('reply_running'); throw error; }
+      };
+      const result = await host.addContents(found, { join: { stored: () => list().map((t) => host.model.normalizeThread(t)), plan } });
       if (!result.saved) fail('not_saved_here');
-      return { added: result.added, problems: result.problems };
+      return { added: result.added, updated: result.updated, problems: result.problems };
     },
+    marks: marksOf,
   };
 }
 
@@ -228,29 +232,29 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
     };
     // Unchanged content keeps the time it was first copied with, so it is the same bytes and Platform's module sends nothing new.
     const digest = b64u(await sha256(encode(0))), last = read()?.made, exportedAt = last?.digest === digest ? last.exportedAt : backup.exportedAt;
-    return { bytes: encode(exportedAt), made: { digest, exportedAt } };
+    return { bytes: encode(exportedAt), made: { digest, exportedAt }, marks: content.marks(backup.threads) };
   }
   /** Bring a restored copy together with what is here. Its name is stored only AFTER its chats are: a stop in between means the same copy is brought in once more, never that it counts as here. */
   async function takeIn({ bytes, copy, time }, leaveOut = false) {
-    const found = await content.open(bytes), { added, problems } = await content.add(found);
+    const found = await content.open(bytes), { added, updated, problems } = await content.add(found, read().marks);
     const complete = !problems.some((p) => MUST_ARRIVE.has(p.part));
-    if (complete || leaveOut) await save({ copy, savedAt: time * 1000, documents: read().documents || Array.isArray(found.extras?.docs) });   // a copy with documents stays one
-    return { added, problems, complete, savedAt: time * 1000 };
+    if (complete || leaveOut) await save({ copy, marks: content.marks(found.threads), savedAt: time * 1000, documents: read().documents || Array.isArray(found.extras?.docs) });   // a copy with documents stays one
+    return { added, updated, problems, complete, savedAt: time * 1000 };
   }
   async function publish(hosted, { documents, leaveOut = false } = {}) {
-    let added = 0; const problems = [];
+    let added = 0, updated = 0; const problems = [];
     for (let n = 1; ; n++) {
-      const record = read(), withDocuments = documents ?? record.documents, { bytes, made } = await make(withDocuments);
+      const record = read(), withDocuments = documents ?? record.documents, { bytes, made, marks } = await make(withDocuments);
       try {
         const { copy } = await hosted.publish(bytes, record.copy ? { after: record.copy } : {});
-        await save({ copy, made, documents: withDocuments, savedAt: made.exportedAt });
-        return { copy, savedAt: made.exportedAt, added, problems, tries: n };
+        await save({ copy, made, marks, documents: withDocuments, savedAt: made.exportedAt });
+        return { copy, savedAt: made.exportedAt, added, updated, problems, tries: n };
       } catch (error) {
         // `open-failed` is the same case: the key changed with a removal or a new recovery key, and Platform's publish() opens its old one before it looks for a newer copy (b4e4f29)
         if (!['copy_newer', 'open-failed'].includes(error?.code) || n >= tries) throw error;
       }
       if (n > 1) await pause(n);
-      const got = await takeIn(await hosted.restore(), leaveOut); added += got.added;
+      const got = await takeIn(await hosted.restore(), leaveOut); added += got.added; updated += got.updated;
       for (const p of got.problems) if (!problems.some((q) => q.part === p.part && q.name === p.name && q.reason === p.reason)) problems.push(p);
       if (!got.complete && !leaveOut) fail('copy_incomplete', { problems });
     }
@@ -270,7 +274,7 @@ export function createHostedCopy({ platform, storage, content, token: signIn = n
     }),
     /** Save a copy of what is here. A newer one is brought in first. `leaveOut`: go on although part of the newer copy could not be put back here. */
     publishNow: (options = {}) => run(() => publish(opened(), options)),
-    /** Bring the newest copy in. Chats here are never overwritten. -> { added, problems, complete, savedAt } */
+    /** Bring the newest copy in. A chat here is only ever continued, never cut or replaced. -> { added, updated, problems, complete, savedAt } */
     restore: () => run(async () => takeIn(await opened().restore())),
     /** On a new device. The person carries `request` to the managing device and compares `code` there, not through the service. */
     proposeThisDevice: ({ address, token, library }) => run(() => begin('ask', { address, token, library }, async (given) => ({ request: await platform.proposeDevice({ service: given.service, library, device: given.device }), code: given.device.kid }))),

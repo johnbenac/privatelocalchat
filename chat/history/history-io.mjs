@@ -3,6 +3,7 @@
 //
 // Reading is apart from applying: parseFile and openContents read a file and change nothing. importHistory previews and applies what they return; checkBackup only shows it;
 // addContents adds it without a screen (chat/recovery/hosted-copy.mjs).
+// "Nothing already here is changed" is the rule of every file. Only the hosted copy hands addContents a `join`, which may also continue a chat that is here.
 //
 // host: el, M() (pure chat modules), moduleBase(), threads(), setThreads(list), currentThreadId(), clearCurrentThread(), prefs, savePrefs, saveThreads, getThread, ensureThreadExists,
 // selectThread, renderThreadList, updateChatAvailability, loadCrypto, askPassphrase, restoreExtras, openAppDialog, confirmDialog, showToast, THREAD_KEY, ACTIVE_THREAD_KEY,
@@ -258,14 +259,41 @@ export function createHistoryIo(host) {
     return { ...result, saved: outcome.saved };
   }
 
-  /** Add what openContents returned for a plc-backup/1, without a screen. Never replaces. -> { saved, added, problems }: every item in the file that is not here afterwards is in `problems`. */
-  async function addContents({ threads: incoming, extras, problems }) {
-    if (heldReadOnly([THREAD_KEY]).length) return { saved: false, added: 0, problems };
-    const { saved, added } = await mergeIn(incoming);
-    if (!saved) return { saved, added: 0, problems };
+  const become = (thread, next) => { for (const k of Object.keys(thread)) if (!(k in next)) delete thread[k]; Object.assign(thread, next); };   // the page holds on to the object
+  /**
+   * Bring chats together with the ones here by `join` = { stored(): the saved chats, plan(saved): { added, updated: [{ id, next }] } } (chat/recovery/joined-chats.mjs) and save.
+   * It is decided on the saved chats, not on this tab's memory, which may be behind another tab; the save itself is refused when a chat was changed in between.
+   */
+  async function joinIn(join) {
+    if (!(await persistThreads(null, 'The newer chats were not saved')).saved) return { saved: false };
+    const missing = join.stored().filter(t => !getThread(t.id));   // saved by another tab: shown here from now on
+    if (missing.length) {
+      host.setThreads([...host.threads(), ...missing]);
+      if (!(await persistThreads(missing.map(t => t.id), 'The newer chats were not saved')).saved) return { saved: false };
+    }
+    const { added, updated } = join.plan(join.stored());
+    const undo = updated.map(({ id, next }) => { const thread = getThread(id), before = structuredClone(thread); become(thread, structuredClone(next)); return { thread, before, after: JSON.stringify(thread) }; });
+    const ids = [...added, ...updated].map(t => t.id);
+    host.encounters?.markImported(ids);   // what came from the copy carries no attribution of its own, as in every import
+    host.setThreads([...host.threads(), ...added]);
+    const { saved } = await persistThreads(ids, 'The newer chats were not saved');
+    if (!saved) {
+      for (const { thread, before, after } of undo) if (JSON.stringify(thread) === after) become(thread, before);
+      host.setThreads(host.threads().filter(t => !added.includes(t)));
+      host.encounters?.unmarkImported(ids);
+    }
+    if (updated.some(t => t.id === host.currentThreadId())) selectThread(host.currentThreadId());   // it is on the screen
+    return { saved, added: added.length, updated: updated.length };
+  }
+
+  /** Add what openContents returned for a plc-backup/1, without a screen. Never replaces. -> { saved, added, updated, problems }: every item in the file that is not here afterwards is in `problems`. */
+  async function addContents({ threads: incoming, extras, problems }, { join = null } = {}) {
+    if (heldReadOnly([THREAD_KEY]).length) return { saved: false, added: 0, updated: 0, problems };
+    const { saved, added = 0, updated = 0 } = join ? await joinIn(join) : await mergeIn(incoming);
+    if (!saved) { renderThreadList(); return { saved, added: 0, updated: 0, problems }; }
     const lost = extras ? (await restoreExtras(extras, { skip: heldExtras() })).problems : [];
     renderThreadList();
-    return { saved, added, problems: [...problems, ...lost] };
+    return { saved, added, updated, problems: [...problems, ...lost] };
   }
 
   function showImportPreview({ threads: incoming, note, extras, problems }) {

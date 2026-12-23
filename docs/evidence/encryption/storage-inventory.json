@@ -104,7 +104,7 @@
       "store": "localStorage",
       "class": "user",
       "owner": "chat/recovery/hosted-copy.mjs",
-      "note": "prototype, not used by the page yet: this device's keys for a sealed copy in a library service, the service's address and token, the last checked state of the copy and the name of the copy the chats here were made from; never in an export or a backup",
+      "note": "prototype, not used by the page yet: this device's keys for a sealed copy in a library service, the service's address and token, the last checked state of the copy, the name of the copy the chats here were made from and short digests of the chats' titles and places in it; never in an export or a backup",
       "format": 1,
       "since": "unreleased"
     },

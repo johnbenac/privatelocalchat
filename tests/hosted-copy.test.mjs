@@ -96,8 +96,39 @@ test('one chat continued on two devices: neither text is lost, and going back an
   assert.deepEqual(counts, Array(8).fill(counts[0])); assert.ok(counts[0] <= 3, String(counts[0]));
   const c = await second(s, a); await a.write('new', '1'); await a.copy.publishNow(); await c.copy.restore(); await a.write('new', '2'); await a.copy.publishNow();
   await c.write('other', 'c'); await c.copy.publishNow(); const before = a.chats().length; await a.copy.restore(); 
-  // c had the shorter chat, so the existing merge gave c the longer one as "new (imported)"; that comes back to a, but the shorter one does not become a third
-  assert.deepEqual(a.chats().filter((t) => t.title.startsWith('new')).map((t) => [t.title, t.said.length]), [['new', 2], ['new (imported)', 2]]); assert.equal(a.chats().length, before + 2);
+  // c had the beginning of the chat: it went on there in place, and nothing comes back to a but c's own chat
+  for (const d of [a, c]) assert.deepEqual(d.chats().filter((t) => t.title.startsWith('new')).map((t) => [t.title, t.said.length]), [['new', 2]]); assert.equal(a.chats().length, before + 1);
+});
+
+test('a chat carried on by turns on three devices stays one chat, with its title, folder and record of what was sent', async () => {
+  const s = standIn(), a = await first(s), b = await second(s, a), c = await second(s, a), all = [a, b, c];
+  for (let i = 0; i < 9; i++) { const d = all[i % 3]; const got = await d.copy.restore(); if (i) assert.deepEqual([got.added, got.updated], [0, 1]); await d.write('one', `turn ${i}`); await d.copy.publishNow(); }
+  await a.copy.restore(); await b.copy.restore(); await a.edit('one', (t) => { t.title = 'renamed'; t.messages[1].requests = [{ id: 'q', kind: 'chat', origin: 'https://a.example', at: 1, data: { messages: 1 }, state: 'acknowledged', status: 200 }]; }); await a.copy.publishNow();
+  await b.write('one', 'last'); const done = await b.copy.publishNow(); assert.equal(done.updated, 1); await c.copy.restore(); await a.copy.restore();
+  for (const d of all) { assert.deepEqual(d.chats(), [{ id: 'one', title: 'renamed', said: ['first words', ...Array.from({ length: 9 }, (_, i) => `turn ${i}`), 'last'] }]); assert.equal(d.stored()[0].messages[1].requests[0].id, 'q'); }
+});
+
+test('a chat in which a reply is being written is not touched, in this tab or another; a refused save leaves this tab as it was', async () => {
+  const s = standIn(), a = await first(s), full = { now: false }, b = await second(s, a, { refuse: (what) => what === 'threads' && full.now }), later = b.tab();
+  await b.edit('one', (t) => { t.messages.push({ id: 'r', role: 'assistant', content: 'half', at: 1, status: 'streaming' }); }); await a.edit('one', (t) => { t.title = 'renamed'; }); await a.copy.publishNow();
+  const was = JSON.stringify(b.stored()); for (const tab of [b, later]) { await assert.rejects(tab.copy.restore(), code('reply_running')); await assert.rejects(tab.copy.publishNow(), code('reply_running')); } assert.equal(JSON.stringify(b.stored()), was);
+  await b.edit('one', (t) => { t.messages[1].content = 'half and whole'; delete t.messages[1].status; }); await b.copy.publishNow(); await a.copy.restore();
+  for (const d of [a, b]) assert.deepEqual(d.chats(), [{ id: 'one', title: 'renamed', said: ['first words', 'half and whole'] }]);
+  await a.write('one', 'more'); await a.copy.publishNow(); const shown = JSON.stringify(b.host.threads()); full.now = true; await assert.rejects(b.copy.restore(), code('not_saved_here')); assert.equal(JSON.stringify(b.host.threads()), shown);
+  full.now = false; assert.equal((await b.copy.restore()).updated, 1); assert.deepEqual(b.chats(), a.chats());
+});
+
+test('concurrency: one chat is continued by two tabs of each of two devices at the same moment; every word is on both devices and it settles', async () => {
+  for (let round = 0; round < REPEAT; round++) {
+    const s = standIn(), a = await first(s), b = await second(s, a), words = ['first words'];
+    for (let i = 0; i < 3; i++) await Promise.all([a, b].map(async (d, k) => {
+      const tabs = [d.tab(), d.tab()]; await tabs[0].write('one', `${k} ${i}`); words.push(`${k} ${i}`);
+      const got = await Promise.allSettled(tabs.map((t) => (i % 2 ? t.copy.publishNow() : t.copy.restore().then(() => t.copy.publishNow())))); for (const g of got) if (g.reason) assert.equal(g.reason.code, 'not_saved_here', g.reason.stack);
+    }));
+    for (let i = 0; i < 3; i++) for (const d of [a, b]) await d.tab().copy.publishNow(); const end = JSON.stringify([a.chats(), b.chats()]);
+    for (let i = 0; i < 3; i++) for (const d of [a, b]) await d.tab().copy.publishNow(); assert.equal(JSON.stringify([a.chats(), b.chats()]), end);
+    for (const d of [a, b]) { assert.deepEqual([...new Set(d.said())].sort(), [...words].sort()); assert.ok(d.chats().length <= 7, String(d.chats().length)); }
+  }
 });
 
 test('concurrency: five devices, and two tabs of each of two, save at the same moment; no chat is lost', async () => {

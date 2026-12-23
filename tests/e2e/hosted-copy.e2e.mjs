@@ -110,6 +110,18 @@ try {
     const c = await letIn(a, 'race-c'); assert.deepEqual(words(await c.said()), words(wrote), 'a fresh device finds every chat in the newest copy'); return `${ROUNDS} rounds, at most ${most} tries`;
   });
 
+  await part('one chat on two devices: it goes on in place, and stays two only when both went on differently', async () => {
+    const a = await start('chat-a'), b = await letIn(a, 'chat-b'), id = 'first chat-a', said = [`${MARK} first`], now = async (d) => (await d.chats()).map((t) => t.said);
+    for (let i = 0; i < 6; i++) { const d = [a, b][i % 2]; await d.restore(); await d.write(id, `${MARK} turn ${i}`); said.push(`${MARK} turn ${i}`); await d.publishNow(); }
+    await a.restore(); for (const d of [a, b]) assert.deepEqual(await now(d), [said]);
+    // both at the same moment, without a restore before
+    await Promise.all([a, b].map(async (d) => { await d.write(id, `${MARK} ${d.name}`); await d.publishNow(); })); await a.publishNow(); await b.publishNow(); await a.restore();
+    const lines = [a, b].map((d) => [...said, `${MARK} ${d.name}`].join()).sort(); for (const d of [a, b]) assert.deepEqual((await now(d)).map(String).sort(), lines);
+    for (let i = 0; i < 4; i++) for (const d of [a, b]) { await d.write(id, `${MARK} ${d.name} ${i}`); await d.publishNow(); }
+    await a.restore(); for (const d of [a, b]) { const got = await now(d); assert.equal(got.length, 2, 'copies go on'); assert.deepEqual(got.map((t) => t.length), [12, 12]); }
+    assert.deepEqual((await now(a)).map(String).sort(), (await now(b)).map(String).sort()); return '14 saves, one chat until both went on, then two';
+  });
+
   await part('closed page: the copy before stays readable, and the next page goes on', async () => {
     const a = await start('close-a'), b = await letIn(a, 'close-b'), at = {
       'before the first byte is uploaded': (when, r) => when === 'before' && r.method === 'PUT', 'after the upload': (when, r) => when === 'after' && r.method === 'PUT',
