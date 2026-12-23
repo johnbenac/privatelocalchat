@@ -44,7 +44,10 @@ async function install(page, files, outcome) {
 async function save(page, label, count) {
   const got = [], all = new Promise((resolve) => { page.on('download', function take(d) { got.push(d); if (got.length === count) { page.off('download', take); resolve(); } }); });
   await row(page, label).getByRole('button', { name: 'Save model file' }).click();
-  await Promise.race([all, page.locator('#modelFileStatus[data-error="true"]').waitFor({ timeout: 90000 }).then(async () => { throw new Error(await page.locator('#modelFileStatus').innerText()); })]);
+  const says = () => page.locator('#modelFileStatus').innerText();
+  await Promise.race([all, page.locator('#modelFileStatus[data-error="true"]').waitFor({ timeout: 240000 }).then(async () => { throw new Error(await says()); }, async () => { // hashing the file can take minutes on a busy machine
+    if (got.length < count) throw new Error('only ' + got.length + ' of ' + count + ' files came within four minutes; the page says: ' + await says());
+  })]);
   const saved = [];
   for (const d of got) { const name = d.suggestedFilename(), file = path.join(work, name); await d.saveAs(file); saved.push({ name, file }); }
   return saved;
@@ -68,10 +71,20 @@ try {
   assert(readFileSync(licence).equals(readFileSync('ops/cloudflare/licenses/smollm2-135m-instruct.txt')), 'with the publisher\'s licence text');
   ok('browser A saved the model under its own name, with its licence text');
 
-  await a.page.evaluate(async () => { // the browser's stored copy is damaged behind the app's back
+  const kept = await a.page.evaluate(async () => { // the browser's stored copy is damaged behind the app's back
+    if (!navigator.storage?.getDirectory) { // no private file system here (the WebKit test build): the app keeps the model in Cache Storage
+      const cache = await caches.open('plc-model-files-v1');
+      for (const request of await cache.keys()) if (/[0-9a-f]{40}_SmolLM2/.test(decodeURIComponent(request.url)) && (await (await cache.match(request)).clone().blob()).size > 50_000_004) {
+        const whole = await (await cache.match(request)).blob();
+        await cache.put(request, new Response(new Blob([whole.slice(0, 50_000_000), new Uint8Array([1, 2, 3, 4]), whole.slice(50_000_004)]))); return 'Cache Storage';
+      }
+      throw new Error('the stored model was not found in Cache Storage');
+    }
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('cache');
     for await (const [name, handle] of dir.entries()) if (/^[0-9a-f]{40}_SmolLM2/.test(name)) { const w = await handle.createWritable({ keepExistingData: true }); await w.write({ type: 'write', position: 50_000_000, data: new Uint8Array([1, 2, 3, 4]) }); await w.close(); }
+    return 'the private file system';
   });
+  console.log('     the model was kept in ' + kept);
   let given = 0; a.page.on('download', () => given++);
   await row(a.page, 'SmolLM2').getByRole('button', { name: 'Save model file' }).click();
   await a.page.locator('#modelFileStatus').getByText(/does not match its checksum\. Nothing was saved/).waitFor({ timeout: 90000 });
@@ -80,11 +93,16 @@ try {
 
   await a.page.getByLabel('Private GGUF').setInputFiles('tests/fixtures/tiny-llama.gguf');
   await a.page.getByRole('button', { name: 'Import private GGUF' }).click();
-  await a.page.getByRole('button', { name: 'Reload to use private model' }).click();
-  await a.page.waitForLoadState('load'); await ready(a.page); await openModels(a.page);
-  const [own] = await save(a.page, 'tiny-llama', 1);
-  assert(own.name === 'tiny-llama.gguf' && await sha(own.file) === await sha('tests/fixtures/tiny-llama.gguf'), 'the person\'s own file: ' + own.name);
-  ok('the person\'s own GGUF is saved under its own name');
+  if (kept === 'Cache Storage') { // an own model needs the private file system; without it the app must say so
+    await a.page.getByText('Private GGUF import needs desktop CPU/WASM and browser file storage.').waitFor({ timeout: 90000 });
+    ok('without the private file system an own GGUF is refused in plain words');
+  } else {
+    await a.page.getByRole('button', { name: 'Reload to use private model' }).click();
+    await a.page.waitForLoadState('load'); await ready(a.page); await openModels(a.page);
+    const [own] = await save(a.page, 'tiny-llama', 1);
+    assert(own.name === 'tiny-llama.gguf' && await sha(own.file) === await sha('tests/fixtures/tiny-llama.gguf'), 'the person\'s own file: ' + own.name);
+    ok('the person\'s own GGUF is saved under its own name');
+  }
   assert(!a.outside.some((u) => /gguf/i.test(u)), 'browser A asked no model host: ' + a.outside);
   await a.context.close();
 
