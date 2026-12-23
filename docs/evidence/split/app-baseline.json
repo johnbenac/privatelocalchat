@@ -8,7 +8,7 @@
   "SOURCE_DATE_EPOCH": "0",
   "SITE_DIR": ""
  },
- "fileCount": 429,
+ "fileCount": 430,
  "files": {
   "404.html": {
    "bytes": 101,
@@ -283,12 +283,16 @@
    "sha256": "4e09d56f58dca676e00c64a8e8e65ea82f7f97ed3ef1960f7af7af069d2f03c2"
   },
   "releases/0000000000000000000000000000000000000000/chat/core/messages-view.mjs": {
-   "bytes": 23612,
-   "sha256": "90a37e9ad7b02ecba23569c55201d1ad10323d865c7957a8bc70353173f55924"
+   "bytes": 23977,
+   "sha256": "8028e849006b23b8dc40dfea4c540fff22209a44ae7cea63532fc831769ea93b"
   },
   "releases/0000000000000000000000000000000000000000/chat/core/page-chrome.mjs": {
    "bytes": 10788,
    "sha256": "22557f0d968c93a2c4f6245f47c5daa257f228770a65ed51aebc92a9be25af4b"
+  },
+  "releases/0000000000000000000000000000000000000000/chat/core/request-record.mjs": {
+   "bytes": 5090,
+   "sha256": "9b30a97c08af6f19c941f725405ba035bcce5ec36058c0dd86d8c399083965ec"
   },
   "releases/0000000000000000000000000000000000000000/chat/core/sender.mjs": {
    "bytes": 37208,
@@ -467,16 +471,16 @@
    "sha256": "0210bce6436f77073f0c4ea638b525dd3884be681da4922740b5cc2f4defb543"
   },
   "releases/0000000000000000000000000000000000000000/chat/encounters/thread-exchange-review.mjs": {
-   "bytes": 10000,
-   "sha256": "a151b593654c620c2710ff98e1dd3ce1b2b10ba0b67d14514eb450bd5ba18103"
+   "bytes": 10185,
+   "sha256": "168efaa8acc567df45a2b7005e135dcb18cf52deb88d639d2a7b60b09f597a40"
   },
   "releases/0000000000000000000000000000000000000000/chat/encounters/thread-exchange-ui.mjs": {
-   "bytes": 14390,
-   "sha256": "f4ae930c15792ec26346af0d9f73b3db3b51accb7d0a087bae05456ebdbbfd8d"
+   "bytes": 14494,
+   "sha256": "ae43968a6fa68a5dfbd592afa02fc1a68c447cb0b950007b25904ee2703e3ac0"
   },
   "releases/0000000000000000000000000000000000000000/chat/encounters/thread-patch.mjs": {
-   "bytes": 5278,
-   "sha256": "99cf8433bce753cb76b9d246cbe035e008ae83c6df81aab0221c9e19cae1034a"
+   "bytes": 6117,
+   "sha256": "1c48b2914b398e87cc07fd48ea8aec14fffd2b556f7624d0bee968eb55387db5"
   },
   "releases/0000000000000000000000000000000000000000/chat/encounters/typed-store.mjs": {
    "bytes": 10917,
@@ -815,8 +819,8 @@
    "sha256": "f53045cddcc509cd7605ad36616663c2d6d6361e83903a619e26d927bff156a1"
   },
   "releases/0000000000000000000000000000000000000000/chat/threads.mjs": {
-   "bytes": 16809,
-   "sha256": "caac67a9e3c2927008052b1e067696e30867d4f0233aa49e6412e364ba0a9341"
+   "bytes": 17201,
+   "sha256": "542c279e2f6d5f91e3a9193fd4bfea5953a482d3f486895a19a9c6fb0f1bce05"
   },
   "releases/0000000000000000000000000000000000000000/chat/tools.mjs": {
    "bytes": 16179,
@@ -855,8 +859,8 @@
    "sha256": "0bf6b5affcfc670dcb69d514907558e0ef5974a0e5b026091bd3b0ff9aacc316"
   },
   "releases/0000000000000000000000000000000000000000/chat/transfer/portable-threads.mjs": {
-   "bytes": 3617,
-   "sha256": "030e658db3ab94029ff2622c3b0e280ded5acc349be2bb35ecb708e5e5f411d5"
+   "bytes": 3893,
+   "sha256": "30aae67f55e815527e93e7df4e20258a9b06492343c4e2052dc7ef6fea242b6b"
   },
   "releases/0000000000000000000000000000000000000000/chat/transfer/prefs-restore.mjs": {
    "bytes": 2441,
@@ -1143,8 +1147,8 @@
    "sha256": "30b0f4a41962e02584d7ccec3469c2f6591cb1b9a21c576c82e8b33a69a29704"
   },
   "releases/0000000000000000000000000000000000000000/release.json": {
-   "bytes": 63038,
-   "sha256": "f13aedcabb6ed61c1dd124acfbcf0614473b142102e2d859b32658414e9b1e8b"
+   "bytes": 63188,
+   "sha256": "c7735a3d677d14a1ffa4f0d00ab5cf8b54122d4fc05e33e9509e6f1dbc1f235e"
   },
   "releases/0000000000000000000000000000000000000000/runtime/gpu-help.mjs": {
    "bytes": 4969,
@@ -1719,8 +1723,8 @@
    "sha256": "802e46c9e6bf5a295ed08ff9debdd12d3d5c3b6f16d898ffac0ed6a7b40b06f4"
   },
   "sw.js": {
-   "bytes": 40981,
-   "sha256": "624fab2204fd587f8f18d55af039fcd03c2808f4cdedbac7257fb66a51c0b674"
+   "bytes": 41063,
+   "sha256": "78db03043ac5db69839ab584368d8c8f367937771454b2b21f7dd9c8798f5eb7"
   },
   "version.json": {
    "bytes": 170,
