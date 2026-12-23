@@ -16,8 +16,10 @@ const text = (value) => (value === undefined ? '' : JSON.stringify(value));
 
 // ---- messages --------------------------------------------------------------------------------------------------------------------
 const essence = (m) => JSON.stringify([m.id, m.role, m.content, m.status ?? null, (m.versions || []).map((v) => [v.content, v.status ?? null])]);
-/** A reply that stopped early, and the same reply after it went on: everything of the first is in the second. */
-const wentOn = (a, b) => a.id === b.id && a.role === 'assistant' && b.role === 'assistant' && CONTINUABLE.has(a.status) && !a.versions && !b.versions && b.content.startsWith(a.content);
+const answers = (m) => m.versions || [{ content: m.content, status: m.status }];
+/** The same reply later: every answer of the first is in the second at the same place, whole or, when it had stopped early, gone on. A regenerated reply keeps its earlier answers, so it is one. */
+const wentOn = (a, b) => a.id === b.id && a.role === 'assistant' && b.role === 'assistant' && answers(a).length <= answers(b).length
+  && answers(a).every((v, i) => { const w = answers(b)[i]; return w.content === v.content || (CONTINUABLE.has(v.status) && w.content.startsWith(v.content)); });
 const covers = (long, short) => short.length <= long.length && short.every((m, i) => essence(m) === essence(long[i]) || wentOn(m, long[i]));
 
 /** What was sent to a provider, joined. A record whose answer was seen is not replaced by the same record from before the answer. */
@@ -50,7 +52,7 @@ const clash = (mark, my, their) => WRITTEN.some((k) => {
 });
 
 function joined(my, their, mark) {
-  const theirsIsLonger = covers(their.messages, my.messages), base = theirsIsLonger ? their : my, same = my.id === their.id;
+  const base = covers(my.messages, their.messages) ? my : their, same = my.id === their.id;
   const shared = Math.min(my.messages.length, their.messages.length), next = { ...my, updatedAt: Math.max(my.updatedAt, their.updatedAt) };
   FIELDS.forEach((k, at) => {
     if (!same && !WRITTEN.includes(k)) return;   // the same line under another id: its title and its place are this device's own

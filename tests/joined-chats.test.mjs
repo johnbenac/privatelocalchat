@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { joinChats, marksOf } from '../chat/recovery/joined-chats.mjs';
-import { normalizeThread, mergeThreads } from '../chat/threads.mjs';
+import { normalizeThread, mergeThreads, selectVersion, syncActiveVersion } from '../chat/threads.mjs';
 
 const msg = (id, content = id, more = {}) => ({ id, role: 'user', content, at: 1, ...more }), reply = (id, content, more) => msg(id, content, { role: 'assistant', ...more });
 const chat = (id, messages, more = {}) => normalizeThread({ id, title: 'T', systemPrompt: '', messages: messages.map((m) => (typeof m === 'string' ? msg(m) : m)), createdAt: 1, updatedAt: 1, ...more });
@@ -20,7 +20,10 @@ test('continued in place, kept when the one here is ahead, both kept when they d
   assert.deepEqual(lines(take(both, [chat('x', ['a', 'c', 'd'])])), [['x', 'a b'], ['x~', 'a c d']], 'the second line goes on in place too');
   assert.deepEqual(lines(take([chat('x', ['a', 'b'])], [chat('x', [msg('a', 'edited'), 'b'])])), [['x', 'a b'], ['x~', 'edited b']]);
   const again = reply('r', 'two', { versions: [{ content: 'one', at: 1 }, { content: 'two', at: 1 }], versionIndex: 1 });
-  assert.deepEqual(lines(take([chat('x', ['a', reply('r', 'one')])], [chat('x', ['a', again])])), [['x', 'a one'], ['x~', 'a two']], 'a regenerated answer counts as different');
+  const kept = take([chat('x', ['a', reply('r', 'one')])], [chat('x', ['a', again])]); assert.deepEqual(lines(kept), [['x', 'a two']]); assert.deepEqual(kept[0].messages[1].versions.map((v) => v.content), ['one', 'two']);
+  assert.deepEqual(take(kept, [chat('x', ['a', reply('r', 'one')])]), kept); assert.equal(take([chat('x', ['a', reply('r', 'one'), 'b'])], [chat('x', ['a', again])]).length, 2, 'the chat went on after the old answer');
+  const other = reply('r', 'three', { versions: [{ content: 'one', at: 1 }, { content: 'three', at: 1 }], versionIndex: 1 }); assert.equal(take(kept, [chat('x', ['a', other])]).length, 2, 'regenerated on both');
+  const first = reply('r', 'one', { versions: again.versions, versionIndex: 0 }); assert.deepEqual(take(kept, [chat('x', ['a', first])]), kept, 'only another answer is shown there'); assert.equal(take([chat('x', ['a', first])], kept)[0].messages[1].content, 'one');
   // the import of a file keeps its own rule
   assert.deepEqual(mergeThreads([chat('x', ['a'])], [chat('x', ['a', 'b'])]).threads.map((t) => t.messages.length), [1, 2]);
 });
@@ -62,7 +65,8 @@ test('an empty new chat and a chat imported here under another id do not arrive'
 // ---- random histories -------------------------------------------------------------------------------------------------------------
 const random = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 // this file's own reading of the rule, apart from the code under test
-const holds = (long, short) => short.length <= long.length && short.every((m, i) => { const n = long[i]; return m.id === n.id && ((m.content === n.content && JSON.stringify(m.versions) === JSON.stringify(n.versions)) || (m.status === 'interrupted' && n.content.startsWith(m.content))); });
+const holds = (long, short) => short.length <= long.length && short.every((m, i) => { const n = long[i]; return m.id === n.id && (m.role === 'user' ? m.content === n.content : said(m).every(([words, cut], k) => said(n)[k] && (said(n)[k][0] === words || (cut && said(n)[k][0].startsWith(words))))); });
+const said = (m) => (m.versions ? m.versions.map((v) => [v.content, v.status === 'interrupted']) : [[m.content, m.status === 'interrupted']]);
 const sorted = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
 const texts = (chats) => new Set(chats.flatMap((t) => t.messages.flatMap((m) => [m.content, ...(m.versions || []).map((v) => v.content)])));
 
@@ -82,9 +86,10 @@ function history(seed) {
     begin(dev) { if (dev.chats.length < 6) dev.chats.push(chat(`c${dev.d}-${++n}`, [], { title: 'chat ' + n, updatedAt: ++clock })); },
     say(dev, t) { const id = `m${++n}`, words = `words ${n}`; t.messages.push(msg(id, words, { requests: [{ id: 'q' + n, kind: 'chat', origin: 'https://a.example', at: clock, data: { messages: 1 }, state: 'unknown' }] })); written.add(words); requests.add('q' + n); t.updatedAt = ++clock;
       if (rnd() < 0.7) { const cut = rnd() < 0.3; t.messages.push(reply(`r${n}`, `answer ${n}`, cut ? { status: 'interrupted' } : {})); written.add(`answer ${n}`); } },
-    goOn(dev, t) { const m = t.messages.at(-1); if (m?.status === 'interrupted') { taken.add(m.content); m.content += ' and on ' + ++n; written.add(m.content); if (rnd() < 0.7) delete m.status; } },
+    goOn(dev, t) { const m = t.messages.at(-1); if (m?.status === 'interrupted') { taken.add(m.content); m.content += ' and on ' + ++n; written.add(m.content); if (rnd() < 0.7) delete m.status; syncActiveVersion(m); } },
     edit(dev, t) { const i = t.messages.findIndex((m) => m.role === 'user' && rnd() < 0.5); if (i < 0) return; for (const m of t.messages.splice(i + 1)) texts([{ messages: [m] }]).forEach((x) => taken.add(x)); taken.add(t.messages[i].content); t.messages[i].content = `edited ${++n}`; written.add(`edited ${n}`); t.updatedAt = ++clock; },
-    again(dev, t) { const m = t.messages.at(-1); if (m?.role !== 'assistant') return; m.versions ??= [{ content: m.content, at: 1 }]; m.versions.push({ content: `again ${++n}`, at: 1 }); m.versionIndex = m.versions.length - 1; m.content = `again ${n}`; delete m.status; written.add(m.content); },
+    again(dev, t) { const m = t.messages.at(-1); if (m?.role !== 'assistant') return; m.versions ??= [{ content: m.content, ...(m.status && { status: m.status }), at: 1 }]; m.versions.push({ content: `again ${++n}`, at: 1 }); m.versionIndex = m.versions.length - 1; m.content = `again ${n}`; delete m.status; written.add(m.content); },
+    show(dev, t) { const m = pick(t.messages.filter((x) => x.versions)); if (m) selectVersion(m, Math.floor(rnd() * m.versions.length)); },
     rename(dev, t) { t.title = 'name ' + ++n; }, pin(dev, t) { if (t.pinned) delete t.pinned; else t.pinned = true; }, move(dev, t) { t.folderId = pick(['f1', 'f2']); }, trash(dev, t) { if (t.deletedAt) delete t.deletedAt; else t.deletedAt = ++clock; },
     instruct(dev, t) { t.systemPrompt = 'be ' + ++n; }, leaveOut(dev, t) { const m = pick(t.messages); if (m) { if (m.excluded) delete m.excluded; else m.excluded = true; } },
   };
@@ -101,11 +106,11 @@ function history(seed) {
     for (const t of dev.chats) for (const m of t.messages) if (m.role === 'user' && !m.content.startsWith('edited')) assert.ok(m.requests?.some((q) => q.id === 'q' + m.id.slice(1)), `seed ${seed}: the record of ${m.id} is gone`);
     assert.ok(sent.size <= requests.size); most = Math.max(most, dev.chats.length);
   }
-  const state = (dev) => dev.chats.filter((t) => !dev.chats.some((x) => x !== t && x.id.replace(/~.*/, '') === t.id.replace(/~.*/, ''))).map(sorted).sort();
+  const state = (dev) => dev.chats.filter((t) => !dev.chats.some((x) => x !== t && x.id.replace(/~.*/, '') === t.id.replace(/~.*/, ''))).map((t) => sorted({ ...t, updatedAt: 0, messages: t.messages.map((m) => (m.versions ? { ...m, content: '', status: '', versionIndex: 0 } : m)) })).sort();
   assert.deepEqual(state(devices[1]), state(devices[0]), `seed ${seed}: chats with one line are the same everywhere`); assert.deepEqual(state(devices[2]), state(devices[0]), `seed ${seed}`);
   return { rounds, most, split: devices[0].chats.filter((t) => t.id.includes('~')).length };
 }
-test('random histories on three devices: no message is lost, no chat here is cut, and it settles', () => {
+test('random histories on three devices: no message and no version of an answer is lost, no chat here is cut, and it settles', () => {
   const N = Number(process.env.JOIN_HISTORIES || 1500), from = Number(process.env.JOIN_SEED || 1); let rounds = 0, split = 0, most = 0;
   for (let seed = from; seed < from + N; seed++) { const r = history(seed); rounds = Math.max(rounds, r.rounds); most = Math.max(most, r.most); split += r.split ? 1 : 0; }
   assert.ok(split > N / 20, `only ${split} histories went apart: the test does not reach the rule it is for`); console.log(`${N} histories, ${split} with chats that went apart, settled after at most ${rounds} rounds, at most ${most} chats`);

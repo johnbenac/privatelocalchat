@@ -22,8 +22,8 @@ If a chat, document, project or remembered item of the newest copy could not be 
 `chat/recovery/joined-chats.mjs`, only for the hosted copy. The import of a file keeps its own rule: nothing already here is changed.
 
 - A chat that only went on elsewhere **goes on here in place**. If the one here is ahead, it stays. A chat here is never cut.
-- If both went on differently, **both stay**: the one from the copy arrives as "... (imported)". An edited message, a regenerated answer and a deleted message in the middle count as different. Both can then go on in place on every device; neither arrives a second time. The id of the second one is made from the first one's (`<id>~<12 hex digits>`), which is how it is found again.
-- A reply that stopped early and went on elsewhere is the same reply: the longer one is kept.
+- If both went on differently, **both stay**: the one from the copy arrives as "... (imported)". An edited message and a deleted message in the middle count as different. Both can then go on in place on every device; neither arrives a second time. The id of the second one is made from the first one's (`<id>~<12 hex digits>`), which is how it is found again.
+- A reply that stopped early and went on elsewhere is the same reply: the longer one is kept. So is a regenerated answer, because it keeps the earlier answers. Regenerated differently on both sides, or regenerated here while the chat went on there: both chats stay, and no answer is lost. Which answer is shown is each device's own.
 - Title, project, pin, archive, trash, summary, preset and the messages left out: the side that changed it since the copy both know wins. When both did, the chat that was used last. A rename does not count as use, so with two renames the later one does not always win. The record keeps short digests of these fields of that copy (`marks`) to tell who changed what.
 - Instructions and the canvas are the person's own text: if both sides changed one, both chats stay.
 - A chat put in the trash on one device and continued on another stays out of the trash.
