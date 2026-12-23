@@ -21,6 +21,12 @@ async function listFiles(dir, base = dir) {
   return files;
 }
 
+/** The hosted copy's own packages (scripts/hosted-module.mjs), in the page's one import map in every build. */
+const hostedScope = release => {
+  const base = release + 'vendor/hosted-copy/', noble = base + 'library/profile/vendor/noble/';
+  return { [base]: { '@noble/': noble, [base + 'library/profile/vendor/node_modules/@noble/']: noble } };
+};
+
 test('a configured site ships exactly the verified identity import closure and saves it offline', async () => {
   const work = path.resolve('work');
   await mkdir(work, { recursive: true });
@@ -46,7 +52,8 @@ test('a configured site ships exactly the verified identity import closure and s
     const originalNoble = scope + 'profile/vendor/node_modules/@noble/';
     const publicNoble = scope + 'profile/vendor/noble/';
     assert.deepEqual(scopes, {
-      [scope]: { '@noble/': publicNoble, [originalNoble]: publicNoble }
+      [scope]: { '@noble/': publicNoble, [originalNoble]: publicNoble },
+      ...hostedScope(release)
     });
 
     const pending = entryPaths.map(file => release + file);
@@ -151,7 +158,8 @@ test('neutral builds omit the identity map and packages even with a configured l
       const html = await readFile(path.join(out, 'index.html'), 'utf8');
       await assert.rejects(readFile(path.join(out, 'connect', 'return.html')), { code: 'ENOENT' });
       assert.doesNotMatch(await readFile(path.join(out, 'sw.js'), 'utf8'), /\/connect\/return/);
-      assert.doesNotMatch(html, /type="importmap"|identityProviders|issuer\.example\.test/);
+      assert.doesNotMatch(html, /vendor\/identity|identityProviders|issuer\.example\.test/);
+      assert.deepEqual(JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(html)[1]), { scopes: hostedScope('/releases/' + commit + '/') });
       const manifest = JSON.parse(await readFile(path.join(out, 'releases', commit, 'release.json'), 'utf8'));
       const paths = manifest.files.map(({ path }) => path);
       assert.ok(paths.every(path => !path.startsWith('vendor/identity/')));

@@ -26,7 +26,10 @@ for(const branch of ['main','dev']){
    const sw=await readFile(path.join(out,'sw.js'),'utf8');
    const list=JSON.parse(/const SHELL=(\[.*?\])\.filter/s.exec(sw)[1]);
    const saved=new Set(list);
-   const configuredIdentity=(await readFile(path.join(out,'index.html'),'utf8')).includes('<script type="importmap">');
+   const {scopes}=JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(await readFile(path.join(out,'index.html'),'utf8'))[1]);
+   const configuredIdentity=Object.keys(scopes).some(s=>s.includes('/vendor/identity/'));
+   // As the browser does: in a file of a scope, an address or a bare name with a mapped beginning is asked for at its other place.
+   const mapped=(f,to)=>{for(const [scope,map] of Object.entries(scopes))if(f.startsWith(scope))for(const [from,at] of Object.entries(map))if(to.startsWith(from))return at+to.slice(from.length);return to;};
    const missing=(await shipped(out)).filter(f=>!saved.has(f));
    assert.deepEqual(missing,[],'shipped but not saved for offline use: '+missing.slice(0,10).join(', '));
    // Every relative import between saved JavaScript files must point at a saved file.
@@ -34,8 +37,8 @@ for(const branch of ['main','dev']){
    for(const f of list.filter(f=>/\.(m?js)$/.test(f))){
     const text=await readFile(path.join(out,f),'utf8').catch(()=>null);
     if(text===null)continue;
-    for(const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\bimport\s+)(['"])(\.{1,2}\/[^'"]+)\1/g)){
-     const target=path.posix.normalize(path.posix.join(path.posix.dirname(f),m[2]));
+    for(const m of text.replace(/^\s*\*.*$/gm,'').matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\bimport\s+)(['"])(\.{1,2}\/[^'"]+|@noble\/[^'"]+)\1/g)){
+     const target=mapped(f,m[2].startsWith('.')?path.posix.normalize(path.posix.join(path.posix.dirname(f),m[2])):m[2]);
      // The link store protects previously saved links in neutral builds too.
      // Only a configured site's add operation can obtain the verifier's proof.
      if(!configuredIdentity&&f.endsWith('/chat/connections/link-store.mjs')&&['./identity-flow.mjs','./correspondence.mjs'].includes(m[2]))continue;
